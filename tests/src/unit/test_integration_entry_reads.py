@@ -11,6 +11,7 @@ frontend has none.
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import pytest
@@ -95,9 +96,12 @@ async def test_include_health_is_the_frontends_rating(
     flow_tools: IntegrationTools,
     hub: MockConfigEntry,
 ) -> None:
-    """The hub's relay has no state and Core asks for the hub's credentials;
-    a frontend without the health dialog (2026.11) says so."""
+    """The hub's relay has no state, Core asks for the hub's credentials and
+    its integration logged an error; a frontend without the health dialog
+    (2026.11) says so."""
     flow_id = await start_reauth(hass, hub)
+    logging.getLogger(f"homeassistant.components.{STEPS}").error("Lost the hub")
+    await hass.async_block_till_done()
 
     read = await IntegrationTools(component_core_client).ha_get_integration(
         entry_id=hub.entry_id, include_health=True
@@ -110,6 +114,7 @@ async def test_include_health_is_the_frontends_rating(
     health = read["health"]
     assert [e["entity_id"] for e in health["entities"]["unavailable"]] == [_relay(hass)]
     assert [f["flow_id"] for f in health["flows"]["flows"]] == [flow_id]
+    assert health["logs"]["errors"] == 1
     assert health["status"] == "error"
 
 
