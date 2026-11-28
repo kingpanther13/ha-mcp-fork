@@ -551,7 +551,9 @@ class HelperConfigTools:
                     "Creating a FLOW helper, it answers the "
                     "form's `name` field when the form has one and config "
                     "sets none; a FLOW update does not use it (rename the "
-                    "entity with ha_set_entity). Not used by config_subentry."
+                    "entity with ha_set_entity). config_subentry with "
+                    "subentry_id: renames the subentry (no flow runs; pass "
+                    "nothing else but entry_id)."
                 ),
                 default=None,
             ),
@@ -782,6 +784,7 @@ class HelperConfigTools:
                     flow_id=flow_id,
                     menu_choice=menu_choice,
                     abort=abort,
+                    name=name,
                 )
 
             await require_helper_type(self._client, helper_type)

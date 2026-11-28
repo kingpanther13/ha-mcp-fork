@@ -35,6 +35,9 @@ CATALOG_UNUSED = (
     "include_diagnostics",
     "include_ws_commands",
     "device_id",
+    "include_flows",
+    "include_entities",
+    "include_reconfigure_schema",
 )
 
 
