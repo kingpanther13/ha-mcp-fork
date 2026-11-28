@@ -469,7 +469,9 @@ class FrontendBuild:
                 raise ValueError(out["error"])
         out = self._js("call_async", {"id": module_id, "name": name, "reply": reply})
         if "error" not in out:
-            while self._engine.execute_pending_job():
+            # QuickJS runs on the thread it was created on.
+            pool = self._engine._threadpool
+            while pool.submit(self._engine.execute_pending_job).result():
                 pass
             out = self._js("settled", {})
         if "error" in out:
