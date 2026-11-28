@@ -155,14 +155,14 @@ function engine(op, p) {
       var f = MODS[String(p.id)][p.name];
       return { value: plain(typeof f === 'function' ? f.apply(null, p.args) : f) };
     }
-    if (op === 'call_async') {
+    if (op === 'apply_async') {
       // A fetch helper, handed a call that answers with what Core returned,
       // in each form the frontend passes one: callWS, or a connection.
       SETTLED = undefined;
       var answer = function () { return Promise.resolve(p.reply); };
       answer.callWS = answer;
       answer.sendMessagePromise = answer;
-      Promise.resolve(MODS[String(p.id)][p.name](answer)).then(
+      Promise.resolve(PURE[p.key](answer)).then(
         function (v) { SETTLED = { value: plain(v) }; },
         function (e) { SETTLED = { error: String(e) }; }
       );
@@ -457,17 +457,13 @@ class FrontendBuild:
         """Await the frontend's fetch helper ``name`` of ``module_id`` on the
         answer Core gave its WebSocket command, so the helper's own handling of
         that answer applies."""
-        for _ in range(40):
-            if module_id in self._modules:
-                break
-            out = self._js("module", {"id": module_id})
-            if "error" not in out:
-                self._modules.add(module_id)
-            elif needed := out.get("export_needed"):
-                self._resolve_export(needed[0], needed[1], {}, 0, inert_ok=False)
-            else:
-                raise ValueError(out["error"])
-        out = self._js("call_async", {"id": module_id, "name": name, "reply": reply})
+        # Only the helper's own code runs: its module may start browser APIs.
+        expr = self.export_definitions(module_id)[name]
+        key = f"{module_id}:{expr}"
+        if key not in self._expressions:
+            self._evaluate("export", self._module_body(module_id), expr, key)
+            self._expressions.add(key)
+        out = self._js("apply_async", {"key": key, "reply": reply})
         if "error" not in out:
             # QuickJS runs on the thread it was created on.
             pool = self._engine._threadpool
