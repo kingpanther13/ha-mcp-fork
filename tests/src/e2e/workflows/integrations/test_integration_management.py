@@ -217,10 +217,17 @@ class TestIntegrationManagement:
                 description="updated option is readable back",
             )
             assert verify_data["entry"]["options"]["hide_members"] is True
-            # The entry read carries the manifest, its flows and counts.
+            # The entry read carries the manifest and its flows; related on request.
             assert verify_data["manifest"]["domain"] == "group"
             assert verify_data["flows_in_progress"] == []
-            assert verify_data["entity_count"] == 1
+            related = assert_mcp_success(
+                await mcp_client.call_tool(
+                    "ha_get_integration",
+                    {"entry_id": entry_id, "include_related": True},
+                ),
+                "Read the entry's related items",
+            )["related"]
+            assert len(related["entity"]) == 1
 
             # ENTRY SETTINGS: rename and system options go to Core directly.
             renamed = await mcp_client.call_tool(
