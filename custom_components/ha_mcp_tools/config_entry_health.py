@@ -6,7 +6,7 @@ errors and warnings, the flows that need attention and its setup time. Only
 the frontend computes that (``src/data/config_entry_health.ts``), so the
 installed frontend's own function runs here. The Repairs issues, system log,
 flows in progress and setup times arrive as Core's WebSocket commands return
-them; the entry, its entity registry rows, their states and the integration's
+them and go through the frontend's own fetch helpers; the entry, its entity registry rows, their states and the integration's
 loggers are read here, serialized as Core serializes them.
 """
 
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -33,35 +32,56 @@ if TYPE_CHECKING:
 WS_CONFIG_ENTRY_HEALTH = "ha_mcp_tools/config_entry_health"
 CAPABILITY = "config_entry_health"
 # The module that holds the health function: its attention sources and its
-# entry state ratings. The function is the module's one export, defined inline
-# in its export map (``.d(exports,{},{m:(entry,...)=>{...}})``).
+# entry state ratings. The function is the export that reads Repairs issues.
 _MARKERS = ('["reauth","reconfigure"]', 'migration_error:"error"')
-_INLINE_EXPORT = re.compile(r"\.d\([\w$]+,\{[^}]*\},\{([\w$]+):\(")
+# The dialog's inputs that Core's WebSocket API serves, each read through the
+# frontend's own fetch helper for that command (it lowercases log levels, for
+# one), as the dialog reads them.
+_FETCHED = {
+    "issues": "repairs/list_issues",
+    "log": "system_log/list",
+    "flows": "config_entries/flow/progress",
+    "setups": "integration/setup_info",
+}
 _NOT_FOUND = "The installed frontend's config entry health was not found"
 
 
-def _export(build: FrontendBuild) -> tuple[str, str] | None:
-    module_id = build.module_containing(*_MARKERS)
-    if module_id is None:
-        return None
-    names = _INLINE_EXPORT.findall(build.module_body(module_id))
+def _export_with(build: FrontendBuild, module_id: str | None, marker: str) -> str:
+    """The one export of ``module_id`` whose code holds ``marker``."""
+    names = (
+        [n for n, d in build.export_definitions(module_id).items() if marker in d]
+        if module_id
+        else []
+    )
     if len(names) != 1:
         # The frontend changed its layout; a component update reads it.
         raise HomeAssistantError(_NOT_FOUND)
-    return module_id, names[0]
+    return names[0]
+
+
+def _fetched(build: FrontendBuild, replies: dict[str, Any]) -> dict[str, Any]:
+    out = {}
+    for key, command in _FETCHED.items():
+        marker = f'type:"{command}"'
+        module_id = build.module_containing(marker)
+        helper = _export_with(build, module_id, marker)
+        out[key] = build.run_fetch(str(module_id), helper, replies[key])
+    out["issues"] = out["issues"]["issues"]
+    return out
 
 
 def _rate(
-    build: FrontendBuild, entries: list[dict[str, Any]], shared: dict[str, Any]
+    build: FrontendBuild, entries: list[dict[str, Any]], replies: dict[str, Any]
 ) -> dict[str, Any]:
-    located = _export(build)
-    if located is None:
+    module_id = build.module_containing(*_MARKERS)
+    if module_id is None:
         return {
             "status": "unavailable",
             "reason": "The installed frontend rates no config entry health "
             "(the integration health dialog arrives with Home Assistant 2026.12).",
         }
-    module_id, name = located
+    name = _export_with(build, module_id, "issue_domain")
+    shared = _fetched(build, replies)
     return {
         "status": "available",
         "entries": [
@@ -124,9 +144,9 @@ def command_specs(vol: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
                     "The installed frontend's code could not be loaded"
                 )
             inputs = [await _entry_inputs(hass, entry) for entry in entries]
-            shared = {key: msg[key] for key in ("issues", "log", "flows", "setups")}
+            replies = {key: msg[key] for key in _FETCHED}
             result: dict[str, Any] = await hass.async_add_executor_job(
-                _rate, build, inputs, shared
+                _rate, build, inputs, replies
             )
         return {"result": result}
 
@@ -140,7 +160,7 @@ def command_specs(vol: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
             {
                 vol.Required("type"): WS_CONFIG_ENTRY_HEALTH,
                 vol.Optional("entry_id"): str,
-                vol.Required("issues"): list,
+                vol.Required("issues"): dict,
                 vol.Required("log"): list,
                 vol.Required("flows"): list,
                 vol.Required("setups"): list,

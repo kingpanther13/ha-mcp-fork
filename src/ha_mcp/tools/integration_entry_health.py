@@ -42,8 +42,7 @@ async def read_entry_health(client: Any, entry_id: str | None = None) -> dict[st
                 "reason": f"Config entry health was not read: {command} failed: "
                 f"{reply.get('error')}",
             }
-        result = reply.get("result")
-        inputs[name] = result.get("issues", []) if name == "issues" else result
+        inputs[name] = reply.get("result")
     if entry_id is not None:
         inputs["entry_id"] = entry_id
     rated = await ask_component(client, "config_entry_health", **inputs)
