@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.exceptions import HomeAssistantError
@@ -32,8 +33,10 @@ if TYPE_CHECKING:
 WS_CONFIG_ENTRY_HEALTH = "ha_mcp_tools/config_entry_health"
 CAPABILITY = "config_entry_health"
 # The module that holds the health function: its attention sources and its
-# entry state ratings. The function itself is the export that reads issues.
+# entry state ratings. The function is the module's one export, defined inline
+# in its export map (``.d(exports,{},{m:(entry,...)=>{...}})``).
 _MARKERS = ('["reauth","reconfigure"]', 'migration_error:"error"')
+_INLINE_EXPORT = re.compile(r"\.d\([\w$]+,\{[^}]*\},\{([\w$]+):\(")
 _NOT_FOUND = "The installed frontend's config entry health was not found"
 
 
@@ -41,9 +44,7 @@ def _export(build: FrontendBuild) -> tuple[str, str] | None:
     module_id = build.module_containing(*_MARKERS)
     if module_id is None:
         return None
-    names = [
-        n for n, d in build.module_exports(module_id).items() if "issue_domain" in d
-    ]
+    names = _INLINE_EXPORT.findall(build.module_body(module_id))
     if len(names) != 1:
         # The frontend changed its layout; a component update reads it.
         raise HomeAssistantError(_NOT_FOUND)
