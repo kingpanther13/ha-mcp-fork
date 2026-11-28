@@ -551,9 +551,9 @@ class HelperConfigTools:
                     "Creating a FLOW helper, it answers the "
                     "form's `name` field when the form has one and config "
                     "sets none; a FLOW update does not use it (rename the "
-                    "entity with ha_set_entity). config_subentry with "
-                    "subentry_id: renames the subentry (no flow runs; pass "
-                    "nothing else but entry_id)."
+                    "entity with ha_set_entity). config_subentry: only with "
+                    "subentry_id, renaming that subentry without a flow; "
+                    "refused with subentry_type, config or the flow arguments."
                 ),
                 default=None,
             ),
@@ -594,8 +594,8 @@ class HelperConfigTools:
             str | None,
             Field(
                 description=(
-                    "Existing config subentry ID to reconfigure when "
-                    "helper_type='config_subentry'."
+                    "Existing config subentry ID to reconfigure (or, with "
+                    "name, rename) when helper_type='config_subentry'."
                 ),
                 default=None,
             ),
@@ -722,7 +722,7 @@ class HelperConfigTools:
 
         CONFIG_SUBENTRY type: pass `entry_id` and `subentry_type`; with
         `subentry_id` the subentry's reconfigure flow runs, without it its
-        create flow.
+        create flow. `entry_id` + `subentry_id` + `name` renames it instead.
 
         Flows, one step per call, as the HA UI runs them: a call answers the
         step the flow is at and returns Home Assistant's next answer. A form

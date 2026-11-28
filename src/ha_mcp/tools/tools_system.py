@@ -499,10 +499,11 @@ class SystemTools:
                     "via ha_remove_entity; unknown-state entities and "
                     "merely-offline devices are excluded); 'config_flows' (the "
                     "config flows no user started: discovered devices and "
-                    "re-authentication requests); 'config_entry_health' (the "
-                    "config entries the integration health dialog flags: a "
-                    "failed setup, unavailable enabled entities, or a "
-                    "re-authentication request)."
+                    "re-authentication requests); 'config_entry_health' (Home "
+                    "Assistant 2026.12+, with the HA-MCP component: each entry "
+                    "the integration health dialog rates other than ok, with "
+                    "its rating: state, unavailable entities, Repairs issues, "
+                    "log errors and warnings, flows needing attention)."
                 )
             ),
         ] = None,
@@ -642,7 +643,7 @@ class SystemTools:
             # One system_snapshot read for the sections that consume it, with
             # only the slices they need; None means each falls back to its own
             # fetch (all-or-nothing per call).
-            want_registry = bool(includes & {"dead_entities", "config_entry_health"})
+            want_registry = "dead_entities" in includes
             snapshot: _SystemSnapshotSlices | None = None
             if want_zwave or want_registry:
                 snapshot = await self._fetch_system_snapshot(
@@ -817,17 +818,7 @@ class SystemTools:
         if "config_flows" in includes:
             await add_config_flows(self._client, result)
         if "config_entry_health" in includes:
-            await add_config_entry_health(
-                self._client,
-                result,
-                (
-                    snapshot.config_entries["result"],
-                    snapshot.registry["result"],
-                    snapshot.states,
-                )
-                if snapshot
-                else None,
-            )
+            await add_config_entry_health(self._client, result)
         if "dead_entities" not in includes:
             return
         # REST + the REST client's own per-client WebSocket bridge
@@ -945,7 +936,7 @@ class SystemTools:
         the dead-entities detector fails loud rather than answer while blind.
 
         Only the ``include_*`` flags the caller actually needs are requested
-        (dead_entities and config_entry_health need entities and states), so a call
+        (``dead_entities`` alone needs entities and states), so a call
         asking only for ``zwave_network`` doesn't pay for a full
         states/entities dump.
         """

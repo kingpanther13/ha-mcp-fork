@@ -356,6 +356,7 @@ async def _handle_set_config_subentry(
             subentry_id,
             name,
             others={
+                "action='create'": action == "create",
                 "subentry_type": subentry_type,
                 "config": config is not None,
                 "flow_id": flow_id,

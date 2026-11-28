@@ -2,8 +2,9 @@
 
 The entry's title and system options (the integration page's Rename and System
 options) go to Core's ``config_entries/update`` as given: Core's schema decides
-which keys it takes. A subentry is renamed with
-``config_entries/subentries/update``. Neither runs the integration's flows.
+which keys it takes, and Core reloads a loaded entry whose polling changed. A
+subentry is renamed with ``config_entries/subentries/update``. Neither runs a
+flow.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ from typing import Any
 from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import refuse_component_entry
 from .config_flows_in_progress import ignore_flow, reject_ignore_conflicts
+from .core_contract import command_payload
 from .helpers import raise_core_refusal, raise_tool_error, validate_identifier_not_empty
 
 
@@ -24,7 +26,7 @@ async def set_entry_settings_or_ignore(
     domain: str | None,
     flow_id: str | None,
     entry_settings: dict[str, Any] | None,
-    ignore: bool,
+    ignore: str | None,
     others: dict[str, Any],
 ) -> dict[str, Any]:
     """``ha_set_integration``'s entry_settings and ignore modes."""
@@ -43,7 +45,9 @@ async def set_entry_settings_or_ignore(
         flow_id,
         {**others, "entry_id": entry_id, "subentry_id": subentry_id},
     )
-    return await ignore_flow(client, str(domain).strip().lower(), str(flow_id))
+    return await ignore_flow(
+        client, str(domain).strip().lower(), str(flow_id), str(ignore)
+    )
 
 
 def _reject_conflicts(entry_id: str | None, others: dict[str, Any]) -> None:
@@ -68,22 +72,30 @@ async def update_entry_settings(
 ) -> dict[str, Any]:
     """Send ``settings`` to ``config_entries/update`` and return Core's entry."""
     entry_id = validate_identifier_not_empty(entry_id, "entry_id")
+    message = {
+        **command_payload("config_entries/update", settings),
+        "entry_id": entry_id,
+    }
     entry = await client.get_config_entry(entry_id)
     refuse_component_entry(entry.get("domain"), action="change", entry_id=entry_id)
-    result = await client.send_websocket_message(
-        {**settings, "type": "config_entries/update", "entry_id": entry_id}
-    )
+    result = await client.send_websocket_message(message)
     if not result.get("success"):
         raise_core_refusal(
             "Home Assistant refused the entry settings", result, {"entry_id": entry_id}
         )
     answer = result.get("result") or {}
-    return {
+    response: dict[str, Any] = {
         "success": True,
         "entry_id": entry_id,
         "entry": answer.get("config_entry"),
         "require_restart": answer.get("require_restart"),
     }
+    if answer.get("require_restart"):
+        response["warnings"] = [
+            "Home Assistant could not reload the entry with its new settings; "
+            "restart Home Assistant to apply them."
+        ]
+    return response
 
 
 async def rename_config_subentry(
@@ -100,12 +112,14 @@ async def rename_config_subentry(
         raise_tool_error(
             create_error_response(
                 ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "name renames a config subentry: pass entry_id and subentry_id "
-                "with it and nothing else"
+                "name renames an existing config subentry: pass entry_id and "
+                "subentry_id with it and no flow arguments"
                 + (f"; drop {', '.join(given)}" if given else ""),
                 suggestions=[
                     "Example: ha_config_set_helper(helper_type='config_subentry', "
-                    "entry_id='abc123', subentry_id='sub123', name='Kitchen agent')"
+                    "entry_id='abc123', subentry_id='sub123', name='Kitchen agent')",
+                    "To create a subentry, leave name out and answer its form "
+                    "with config.",
                 ],
             )
         )
@@ -120,12 +134,14 @@ async def update_subentry(
     and return the subentry's row as Core lists it after."""
     entry_id = validate_identifier_not_empty(entry_id, "entry_id")
     subentry_id = validate_identifier_not_empty(subentry_id, "subentry_id")
+    context = {"entry_id": entry_id, "subentry_id": subentry_id}
+    message = {
+        **command_payload("config_entries/subentries/update", settings),
+        **context,
+    }
     entry = await client.get_config_entry(entry_id)
     refuse_component_entry(entry.get("domain"), action="change", entry_id=entry_id)
-    context = {"entry_id": entry_id, "subentry_id": subentry_id}
-    result = await client.send_websocket_message(
-        {**settings, "type": "config_entries/subentries/update", **context}
-    )
+    result = await client.send_websocket_message(message)
     if not result.get("success"):
         raise_core_refusal(
             "Home Assistant refused the subentry settings", result, context
@@ -135,4 +151,10 @@ async def update_subentry(
     subentry = next(
         (row for row in rows or [] if row.get("subentry_id") == subentry_id), None
     )
-    return {"success": True, **context, "subentry": subentry}
+    response: dict[str, Any] = {"success": True, **context, "subentry": subentry}
+    if subentry is None:
+        response["warnings"] = [
+            "The subentry was updated, but reading it back failed: "
+            f"{listed.get('error')}"
+        ]
+    return response

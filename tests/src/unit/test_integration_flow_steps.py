@@ -790,14 +790,16 @@ async def test_a_refused_reauth_answer_shows_cores_field_error_and_keeps_the_flo
 
 async def test_a_reauth_flow_is_refused_for_another_entry(
     hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
+    core_client: HomeAssistantClient,
     flow_tools: IntegrationTools,
     hub: MockConfigEntry,
     annex: MockConfigEntry,
 ) -> None:
+    """Core's record (the component's, or the flows-in-progress row without
+    it) names the entry, so the flow does not carry over to another."""
     flow_id = await start_reauth(hass, hub)
 
-    with flow_calls(component_core_client) as calls:
+    with flow_calls(core_client) as calls:
         body = await rejected_call_body(
             flow_tools.ha_set_integration(
                 entry_id=annex.entry_id, flow_id=flow_id, config={"host": "new"}
@@ -878,7 +880,8 @@ async def test_a_forgotten_user_flow_without_the_component_is_refused_with_the_i
 
 
 @pytest.mark.parametrize(
-    ("call", "captures"), [("options", 1), ("abort", 0), ("log_level", 0)]
+    ("call", "captures"),
+    [("options", 1), ("abort", 0), ("log_level", 0), ("entry_settings", 0)],
 )
 async def test_every_flow_call_but_an_abort_captures_a_backup(
     hass: HomeAssistant,
@@ -893,6 +896,8 @@ async def test_every_flow_call_but_an_abort_captures_a_backup(
     args: dict[str, Any] = {"log_level": "DEBUG"}
     if call == "options":
         args = {"config": {"string": "BAT"}}
+    elif call == "entry_settings":
+        args = {"entry_settings": {"title": "BAT"}}
     elif call == "abort":
         opened = await flow_tools.ha_set_integration(entry_id=hub.entry_id)
         args = {"flow_id": opened["flow_id"], "abort": True}

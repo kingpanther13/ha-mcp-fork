@@ -196,9 +196,9 @@ def _raise_flow_not_open(target: FlowTarget, flow_id: str) -> NoReturn:
 
 def _record_anchor(kind: str, record: dict[str, Any]) -> tuple[str, str | None] | None:
     """The ``FlowTarget.anchor`` of the flow Core recorded, read as a flow of
-    ``kind``; ``None`` when it is not one. A setup flow is one a user started
-    or one Core opened for a discovered device; a reauth or reconfigure flow
-    is not."""
+    ``kind``; ``None`` when it is not one. Any flow but a reauth or
+    reconfigure flow is a setup flow of its handler (a user-started or a
+    discovered one, for instance)."""
     handler, source = record.get("handler"), record.get("source")
     if kind == "repair":
         return (kind, f"{handler}/{record.get('issue_id')}")
@@ -268,10 +268,11 @@ def _raise_not_opened(
             suggestions=[
                 "Start the flow again without flow_id."
                 + (
-                    " ha-mcp did not open the flow (Home Assistant opens a "
-                    "reauth flow itself) or restarted since, and "
-                    "without a current ha_mcp_tools component it cannot read "
-                    f"the flow's target from Home Assistant. {COMPONENT_INSTALL_HINT}"
+                    " ha-mcp did not open the flow or restarted since, and "
+                    "Home Assistant does not list it among the flows no user "
+                    "started: it ended, or a user started it, and only a current "
+                    "ha_mcp_tools component reads such a flow's target. "
+                    f"{COMPONENT_INSTALL_HINT}"
                     if unreadable
                     else ""
                 )

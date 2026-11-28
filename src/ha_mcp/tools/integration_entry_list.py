@@ -36,10 +36,9 @@ async def list_entries(
     integration_type: str | None = None,
 ) -> dict[str, Any]:
     """List config entries with optional domain/query filtering and pagination."""
-    # Component fast path: one in-process read (domain filtered server-side,
-    # options materialized on each row) replaces the per-entry OptionsFlow
-    # probes; the REST list is read for integration_type only when the
-    # component cannot filter by type.
+    # The component's one in-process read (domain filtered there, options on
+    # each row); Core's REST list decides integration_type when the component
+    # cannot filter by type.
     # Normalize the domain to HA's canonical lowercase: both the component
     # and Core's REST list filter by exact match.
     domain_norm = domain.strip().lower() if domain else None
@@ -188,10 +187,9 @@ def _finalize_entry_list(
 ) -> dict[str, Any]:
     """Query-filter, summarize, and paginate formatted entries.
 
-    Shared tail of the component-served and legacy list paths so their
+    Shared tail of the component and REST list paths so their
     response shapes stay identical.
     """
-    # Apply search filter if query provided
     if query and query.strip():
         formatted_entries = filter_by_query(formatted_entries, query, exact_match)
 
@@ -201,7 +199,6 @@ def _finalize_entry_list(
         state = entry.get("state", "unknown")
         state_summary[state] = state_summary.get(state, 0) + 1
 
-    # Apply pagination
     total_entries = len(formatted_entries)
     paginated_entries = formatted_entries[offset_int : offset_int + limit_int]
 
@@ -257,7 +254,6 @@ def _format_entry(
         )
         formatted_entry["log_level_raw"] = level_info["raw"] if level_info else None
 
-    # Include options when requested (for auditing template definitions, etc.)
     if include_opts:
         formatted_entry["options"] = entry.get("options", {})
 

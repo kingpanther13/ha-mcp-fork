@@ -13,31 +13,33 @@ from typing import Any
 
 from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import refuse_component_entry
-from .flow_translations import flow_text, strings_in_language
 from .helpers import raise_core_refusal, raise_tool_error
 
 logger = logging.getLogger(__name__)
 
-FLOWS_UNREAD_WARNING = (
-    "flows_in_progress unavailable: Home Assistant did not answer "
-    "config_entries/flow/progress"
-)
 
-
-async def read_flows_in_progress(client: Any) -> list[dict[str, Any]] | None:
-    """Core's ``config_entries/flow/progress`` rows; ``None`` when unreadable."""
+async def read_flows_in_progress(
+    client: Any, warnings: list[str] | None = None
+) -> list[dict[str, Any]] | None:
+    """Core's ``config_entries/flow/progress`` rows; ``None`` when the read
+    failed, with the failure added to ``warnings``."""
     try:
         result = await client.send_websocket_message(
             {"type": "config_entries/flow/progress"}
         )
-    except Exception:
+    except Exception as exc:
         logger.warning("config_entries/flow/progress failed", exc_info=True)
-        return None
-    rows = result.get("result") if result.get("success") else None
-    if not isinstance(rows, list):
-        logger.warning("config_entries/flow/progress failed: %s", result)
-        return None
-    return [row for row in rows if isinstance(row, dict)]
+        failure = str(exc)
+    else:
+        rows = result.get("result") if result.get("success") else None
+        if isinstance(rows, list):
+            return [row for row in rows if isinstance(row, dict)]
+        failure = str(result.get("error"))
+    if warnings is not None:
+        warnings.append(
+            f"config flows in progress unread: config_entries/flow/progress failed: {failure}"
+        )
+    return None
 
 
 def _context(flow: dict[str, Any]) -> dict[str, Any]:
@@ -58,15 +60,10 @@ def flows_of_domain(
 
 async def progress_record(client: Any, flow_id: str) -> dict[str, Any] | None:
     """A flow Core lists in progress, in ``flow_record``'s shape; ``None`` when
-    Core does not list it (a flow a user started) or did not answer."""
-    flow = next(
-        (
-            f
-            for f in await read_flows_in_progress(client) or []
-            if f.get("flow_id") == flow_id
-        ),
-        None,
-    )
+    Core does not list it (a user or reconfigure flow, or one that ended) or
+    the read failed."""
+    flows = await read_flows_in_progress(client)
+    flow = next((f for f in flows or [] if f.get("flow_id") == flow_id), None)
     if flow is None:
         return None
     context = _context(flow)
@@ -76,20 +73,6 @@ async def progress_record(client: Any, flow_id: str) -> dict[str, Any] | None:
         "source": context.get("source"),
         "entry_id": context.get("entry_id"),
     }
-
-
-async def _flow_title(client: Any, flow: dict[str, Any], domain: str) -> str:
-    """The title the Integrations page shows for a discovered flow: the
-    integration's ``flow_title`` filled with the flow's placeholders, else the
-    placeholders' ``name``, else the integration's name."""
-    placeholders = _context(flow).get("title_placeholders") or {}
-    if placeholders:
-        strings, _ = await strings_in_language(client, domain, "config")
-        title = flow_text(strings or {}, domain, "config.flow_title", placeholders)
-        if title or placeholders.get("name"):
-            return str(title or placeholders["name"])
-    strings, _ = await strings_in_language(client, domain, "title")
-    return flow_text(strings or {}, domain, "title", None) or domain
 
 
 def reject_ignore_conflicts(
@@ -105,51 +88,69 @@ def reject_ignore_conflicts(
                 + (f"; drop {', '.join(given)}" if given else ""),
                 suggestions=[
                     "Example: ha_set_integration(domain='matter', "
-                    "flow_id='...', ignore=True)"
+                    "flow_id='...', ignore='Matter')"
                 ],
             )
         )
 
 
-async def ignore_flow(client: Any, domain: str, flow_id: str) -> dict[str, Any]:
-    """Ignore discovered flow ``flow_id`` of ``domain``, as the Integrations
-    page's Ignore does: Core ends it and stores an ignored entry."""
-    refuse_component_entry(domain, action="ignore a flow of")
-    flows = await read_flows_in_progress(client) or []
+def _refuse(code: ErrorCode, message: str, suggestion: str, **context: Any) -> None:
+    raise_tool_error(
+        create_error_response(code, message, suggestions=[suggestion], context=context)
+    )
+
+
+def _check_ignorable(
+    flows: list[dict[str, Any]] | None, domain: str, flow_id: str, failure: list[str]
+) -> None:
+    if flows is None:
+        _refuse(
+            ErrorCode.SERVICE_CALL_FAILED,
+            f"Could not read the flows in progress ({failure[0]}). Nothing was ignored",
+            "Retry; check the Home Assistant connection if it keeps failing.",
+            flow_id=flow_id,
+            domain=domain,
+        )
+        return
     flow = next((f for f in flows if f.get("flow_id") == flow_id), None)
-    if flow is not None and (
-        _context(flow).get("entry_id") or _context(flow).get("source") == "reauth"
-    ):
-        # Core replaces an existing entry with the ignore entry it creates for
-        # the same unique_id, so ignoring an entry's reauth flow removes the
-        # entry. The Integrations page offers Ignore for discovered devices only.
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"Flow {flow_id!r} belongs to config entry "
-                f"{_context(flow).get('entry_id')!r}, not to a discovered "
-                "device. Nothing was ignored",
-                suggestions=[
-                    "Answer it with ha_set_integration(entry_id=..., flow_id=...), "
-                    "or end it with abort=True."
-                ],
-                context={"flow_id": flow_id, "domain": domain},
-            )
-        )
     if flow is None or flow.get("handler") != domain:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.RESOURCE_NOT_FOUND,
-                f"Home Assistant lists no flow {flow_id!r} of {domain!r} in "
-                "progress. Nothing was ignored",
-                suggestions=[
-                    "ha_get_integration(include_flows=True) lists the flows "
-                    "in progress with their handler"
-                ],
-                context={"flow_id": flow_id, "domain": domain},
-            )
+        handler = f" (it is a flow of {flow.get('handler')!r})" if flow else ""
+        _refuse(
+            ErrorCode.RESOURCE_NOT_FOUND,
+            f"Home Assistant lists no flow {flow_id!r} of {domain!r} in "
+            f"progress{handler}. Nothing was ignored",
+            "ha_get_integration(include_flows=True) lists the flows in progress "
+            "with their handler",
+            flow_id=flow_id,
+            domain=domain,
         )
-    title = await _flow_title(client, flow, domain)
+    elif _context(flow).get("entry_id") or _context(flow).get("source") == "reauth":
+        # HA-MCP policy: Core replaces an existing entry with the ignore entry
+        # it creates for the same unique_id, so ignoring an entry's reauth flow
+        # would remove that entry.
+        _refuse(
+            ErrorCode.VALIDATION_INVALID_PARAMETER,
+            f"Flow {flow_id!r} is a re-authentication request of an existing "
+            "entry, not a discovered device. Nothing was ignored",
+            "Answer it with ha_set_integration(entry_id=<context.entry_id>, "
+            "flow_id=...), or end it with abort=True.",
+            flow_id=flow_id,
+            domain=domain,
+        )
+
+
+async def ignore_flow(
+    client: Any, domain: str, flow_id: str, title: str
+) -> dict[str, Any]:
+    """Ignore discovered flow ``flow_id`` of ``domain``, as the Integrations
+    page's Ignore does: Core ends it and stores an ignored entry titled
+    ``title``."""
+    refuse_component_entry(domain, action="ignore a flow of")
+    failure: list[str] = []
+    _check_ignorable(
+        await read_flows_in_progress(client, failure), domain, flow_id, failure
+    )
+    context = {"flow_id": flow_id, "domain": domain}
     result = await client.send_websocket_message(
         {"type": "config_entries/ignore_flow", "flow_id": flow_id, "title": title}
     )
@@ -157,12 +158,14 @@ async def ignore_flow(client: Any, domain: str, flow_id: str) -> dict[str, Any]:
         raise_core_refusal(
             f"Home Assistant refused to ignore flow {flow_id!r}",
             result,
-            {"flow_id": flow_id, "domain": domain},
+            context,
+            ["End the flow with abort=True instead."]
+            if result.get("error_code") == "no_unique_id"
+            else None,
         )
     return {
+        **context,
         "success": True,
-        "flow_id": flow_id,
-        "domain": domain,
         "title": title,
         "message": f"Ignored; Home Assistant keeps it as the ignored entry {title!r}",
     }

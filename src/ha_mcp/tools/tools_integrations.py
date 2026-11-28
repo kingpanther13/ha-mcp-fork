@@ -44,7 +44,6 @@ from .config_entry_backup import (
 from .config_entry_flow import refuse_component_entry
 from .config_entry_flow_introspect import abort_probe_flow
 from .config_flows_in_progress import (
-    FLOWS_UNREAD_WARNING,
     flows_of_domain,
     read_flows_in_progress,
 )
@@ -581,23 +580,38 @@ class IntegrationTools:
                     "When listing, also return flows_in_progress: the config "
                     "flows Home Assistant has open that no user started, such "
                     "as discovered devices and re-authentication requests "
-                    "(handler, step_id, context with source and entry_id). "
-                    "domain keeps those of that integration. Continue one with "
-                    "ha_set_integration(domain=<handler>, flow_id=...) or "
-                    "ignore it with ignore=True."
+                    "(handler, step_id, context with source, entry_id and "
+                    "title_placeholders). domain filters them to that "
+                    "integration. A discovered flow continues with "
+                    "ha_set_integration(domain=<handler>, flow_id=...) or is "
+                    "ignored with its ignore; a reauth flow continues with "
+                    "entry_id=<context.entry_id> and flow_id."
                 ),
                 default=False,
             ),
         ] = False,
-        include_entities: Annotated[
+        include_related: Annotated[
             bool,
             Field(
                 description=(
-                    "When entry_id is set, list the entry's devices (IDs) and "
-                    "entities (state, disabled_by), and unavailable_entities: "
-                    "the enabled ones without a state or with state "
-                    "unavailable. Every entry read carries device_count and "
-                    "entity_count."
+                    "When entry_id is set, add related: Home Assistant's "
+                    "search/related answer for the entry (its devices and "
+                    "entities, plus the areas, automations, scripts and other "
+                    "items that refer to them, as the entry's Related list shows)."
+                ),
+                default=False,
+            ),
+        ] = False,
+        include_health: Annotated[
+            bool,
+            Field(
+                description=(
+                    "When entry_id is set, add health: the entry's rating from "
+                    "the integration health dialog (Home Assistant 2026.12+): "
+                    "its state, enabled entities that are unavailable, Repairs "
+                    "issues, log errors and warnings, flows needing attention "
+                    "and setup time. Rated by the installed frontend's own code, "
+                    "which the HA-MCP component runs; without it a warning says so."
                 ),
                 default=False,
             ),
@@ -607,10 +621,10 @@ class IntegrationTools:
             Field(
                 description=(
                     "When entry_id is set and supports_reconfigure is true, "
-                    "describe the reconfigure form (connection settings, with "
-                    "current values) as reconfigure_schema. The flow is "
-                    "started, described and aborted; starting it runs the "
-                    "integration's own flow code."
+                    "describe the reconfigure flow's first step (its form, with "
+                    "any values the integration fills in, or its menu) as "
+                    "reconfigure_schema. The flow is started, described and "
+                    "aborted; starting it runs the integration's own flow code."
                 ),
                 default=False,
             ),
@@ -714,7 +728,8 @@ class IntegrationTools:
                     diagnostics_data_path=diagnostics_data_path,
                     data_offset_int=data_offset_int,
                     data_limit_int=diagnostics_data_limit,
-                    include_entities=include_entities,
+                    include_related=include_related,
+                    include_health=include_health,
                     include_reconfigure_schema=include_reconfigure_schema,
                     list_only={
                         "integration_type": integration_type is not None,
@@ -748,7 +763,8 @@ class IntegrationTools:
                 include_subentry_schema=include_subentry_schema,
                 subentry_type=subentry_type,
                 subentry_id=subentry_id,
-                include_entities=include_entities,
+                include_related=include_related,
+                include_health=include_health,
                 include_reconfigure_schema=include_reconfigure_schema,
             )
             if include_flows:
@@ -797,7 +813,8 @@ class IntegrationTools:
         diagnostics_data_path: str | None,
         data_offset_int: int,
         data_limit_int: int | None,
-        include_entities: bool,
+        include_related: bool,
+        include_health: bool,
         include_reconfigure_schema: bool,
         list_only: dict[str, bool],
     ) -> dict[str, Any]:
@@ -831,7 +848,8 @@ class IntegrationTools:
             self._client,
             resp,
             entry_id,
-            include_entities=include_entities,
+            include_related=include_related,
+            include_health=include_health,
             include_reconfigure_schema=include_reconfigure_schema,
         )
         if ignored := [name for name, given in list_only.items() if given]:
@@ -843,9 +861,10 @@ class IntegrationTools:
     async def _attach_list_flows(
         self, result: dict[str, Any], domain: str | None
     ) -> None:
-        flows = await read_flows_in_progress(self._client)
+        warnings: list[str] = []
+        flows = await read_flows_in_progress(self._client, warnings)
         if flows is None:
-            result.setdefault("warnings", []).append(FLOWS_UNREAD_WARNING)
+            result.setdefault("warnings", []).extend(warnings)
             return
         result["flows_in_progress"] = flows_of_domain(
             flows, domain.strip().lower() if domain else None
@@ -890,7 +909,8 @@ class IntegrationTools:
         include_subentry_schema: bool,
         subentry_type: str | None,
         subentry_id: str | None,
-        include_entities: bool,
+        include_related: bool,
+        include_health: bool,
         include_reconfigure_schema: bool,
     ) -> list[str]:
         """Detail-only subentry and entry params that are ignored in list mode."""
@@ -899,7 +919,8 @@ class IntegrationTools:
             "include_subentry_schema": include_subentry_schema,
             "subentry_type": subentry_type is not None,
             "subentry_id": subentry_id is not None,
-            "include_entities": include_entities,
+            "include_related": include_related,
+            "include_health": include_health,
             "include_reconfigure_schema": include_reconfigure_schema,
         }
         return [name for name, value in given.items() if value]
@@ -1153,8 +1174,8 @@ class IntegrationTools:
         domain="integration",
         id_param="entry_id",
         domain_resolver=resolve_config_entry_backup_domain,
-        # A ws_command changes the integration's own storage, not the entry
-        # the snapshot holds. Any other flow call can save, since Core runs
+        # A ws_command changes the integration's own storage, and entry
+        # settings and an ignore change what the snapshot does not hold. Any other flow call can save, since Core runs
         # the step when a flow opens and on a re-read; an abort cannot.
         skip_fn=lambda kwargs: (
             bool(kwargs.get("abort") or kwargs.get("ignore"))
@@ -1328,7 +1349,8 @@ class IntegrationTools:
                 default=None,
                 description=(
                     "With entry_id and subentry_type: the existing subentry "
-                    "whose reconfigure form to describe."
+                    "whose reconfigure form to describe; with entry_settings, "
+                    "the subentry whose settings to change."
                 ),
             ),
         ] = None,
@@ -1339,10 +1361,11 @@ class IntegrationTools:
                 description=(
                     "Continue an open flow: the flow_id a previous call returned, "
                     "with the same domain or entry_id (reconfigure=True for a "
-                    "reconfigure flow), until ha-mcp restarts; or a reauth flow's "
-                    "flow_id from a Repairs issue's data (ha_get_system_health), with "
-                    "that entry's entry_id. With config or menu_choice it answers the "
-                    "step; alone it returns the step again."
+                    "reconfigure flow); a discovered flow's flow_id "
+                    "(ha_get_integration(include_flows=True)) with its handler "
+                    "as domain; or a reauth flow's flow_id with that entry's "
+                    "entry_id. With config or menu_choice it answers the step; "
+                    "alone it returns the step again."
                 ),
             ),
         ] = None,
@@ -1383,29 +1406,31 @@ class IntegrationTools:
             ),
         ] = None,
         ignore: Annotated[
-            bool,
+            str | None,
             Field(
-                default=False,
+                default=None,
                 description=(
-                    "With domain and the flow_id of a discovered flow "
-                    "(ha_get_integration(include_flows=True)): ignore it, as the "
-                    "Integrations page's Ignore does. Home Assistant ends the "
-                    "flow and keeps an ignored entry, removable with "
-                    "ha_remove_helpers_integrations to see the device again."
+                    "With domain and a discovered flow's flow_id: ignore the "
+                    "flow, as the Integrations page's Ignore does, and keep an "
+                    "ignored entry with this title (the page uses the "
+                    "discovery's name, from its context.title_placeholders). "
+                    "Removing that entry with ha_remove_helpers_integrations "
+                    "lets the device be discovered again."
                 ),
             ),
-        ] = False,
+        ] = None,
         entry_settings: Annotated[
             dict[str, Any] | None,
             JSON_STRING_COERCION,
             Field(
                 default=None,
                 description=(
-                    "With entry_id: the entry's own settings, sent as given to "
-                    "Home Assistant, which validates them: 'title' (rename), "
-                    "'pref_disable_polling', 'pref_disable_new_entities'. No "
-                    "flow runs. With subentry_id too, the subentry's settings "
-                    "('title')."
+                    "The entry's own settings, sent as given to Home Assistant, "
+                    "which validates them: 'title' (rename), "
+                    "'pref_disable_polling', 'pref_disable_new_entities'; a "
+                    "subentry's: 'title'. Changing polling reloads a loaded "
+                    "entry, and require_restart says whether the reload could "
+                    "not finish."
                 ),
             ),
         ] = None,
@@ -1429,10 +1454,9 @@ class IntegrationTools:
           integration's panel sends (KNX project, entities, telegrams).
           Home Assistant marks none of these commands as read-only, so a read
           such as knx/get_knx_project goes through this tool too.
-        - Entry settings: entry_id + entry_settings (+ subentry_id) — rename,
-          polling and new-entity system options.
-        - Discovered flow: domain + flow_id continues it like any setup
-          flow; with ignore=True it is ignored.
+        - Entry settings: entry_id (+ subentry_id) + entry_settings.
+        - Discovered flow: domain + flow_id, as a setup flow; + ignore to
+          ignore it.
 
         Flows, one step per call: a call answers the step the flow is at and returns
         Home Assistant's next answer. A step comes back with flow_id and Core's
@@ -1494,7 +1518,7 @@ class IntegrationTools:
         - Debug logging: ha_set_integration(domain="zha", log_level="DEBUG"), then log_level="DEFAULT" to stop
         - KNX project: ha_set_integration(entry_id="abc123", ws_command="knx/get_knx_project")
         - Rename, stop polling: ha_set_integration(entry_id="abc123", entry_settings={"title": "Garage", "pref_disable_polling": True})
-        - Ignore a discovered device: ha_set_integration(domain="matter", flow_id="...", ignore=True)
+        - Ignore a discovered device: ha_set_integration(domain="matter", flow_id="...", ignore="Matter")
         """
         # Only reconfigure takes these; every other mode refuses them.
         reconfigure_guards: dict[str, Any] = {
