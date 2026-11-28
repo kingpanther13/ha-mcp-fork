@@ -3,7 +3,10 @@ discovered-flow writes of ha_set_integration, the subentry rename of
 ha_config_set_helper, and the config flow sections of ha_get_system_health.
 
 Every flow, entry and registry row is Core's, set up on the test integrations
-of ``_integration_flow_steps_core``.
+of ``_integration_flow_steps_core``. An entry's health is rated by the
+installed frontend's own function, which the component runs: the integration
+health dialog arrives with Home Assistant 2026.12, so the stable lane's
+frontend has none.
 """
 
 from __future__ import annotations
@@ -12,18 +15,22 @@ from typing import Any
 
 import pytest
 from homeassistant.config_entries import SOURCE_IGNORE, ConfigSubentryDataWithId
+from homeassistant.const import MAJOR_VERSION, MINOR_VERSION
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.tools.integration_entry_health import NEEDS_COMPONENT
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 from ha_mcp.tools.tools_integrations import IntegrationTools
 from ha_mcp.tools.tools_system import SystemTools
 
+from ._card_definitions_core import fresh_card_state as fresh_card_state
 from ._integration_flow_steps_core import (
     DISCOVERED,
+    MENU,
     STEPS,
     config_flow_ids,
     start_discovery,
@@ -34,11 +41,14 @@ from ._integration_flow_steps_core import flow_tools as flow_tools
 from ._integration_flow_steps_core import hub as hub
 from ._tool_errors import rejected_call_body
 
+_RATES_HEALTH = (MAJOR_VERSION, MINOR_VERSION) >= (2026, 12)
+
 
 @pytest.fixture(autouse=True)
-async def search(hass: HomeAssistant) -> None:
-    """Core's ``search/related``, which the entry read counts devices with."""
-    assert await async_setup_component(hass, "search", {})
+async def dialog_sources(hass: HomeAssistant) -> None:
+    """Core's search/related, Repairs and system log, which the entry reads use."""
+    for component in ("search", "repairs", "system_log"):
+        assert await async_setup_component(hass, component, {})
 
 
 def _relay(hass: HomeAssistant) -> str:
@@ -48,7 +58,7 @@ def _relay(hass: HomeAssistant) -> str:
     return entity_id
 
 
-async def test_an_entry_read_shows_its_reauth_flow_manifest_and_counts(
+async def test_an_entry_read_shows_its_reauth_flow_and_manifest(
     hass: HomeAssistant,
     flow_tools: IntegrationTools,
     hub: MockConfigEntry,
@@ -64,33 +74,55 @@ async def test_an_entry_read_shows_its_reauth_flow_manifest_and_counts(
     assert [flow["flow_id"] for flow in read["flows_in_progress"]] == [flow_id]
     assert other["flows_in_progress"] == []
     assert read["manifest"]["domain"] == STEPS
-    assert (read["device_count"], read["entity_count"]) == (1, 1)
-    assert "entities" not in read
+    assert "related" not in read
 
 
-@pytest.mark.parametrize(
-    ("state", "unavailable"), [(None, True), ("unavailable", True), ("on", False)]
-)
-async def test_include_entities_names_the_enabled_entities_that_are_unavailable(
-    hass: HomeAssistant,
-    flow_tools: IntegrationTools,
-    hub: MockConfigEntry,
-    state: str | None,
-    unavailable: bool,
+async def test_include_related_is_cores_related_answer(
+    hass: HomeAssistant, flow_tools: IntegrationTools, hub: MockConfigEntry
 ) -> None:
-    """An entity without a state counts as unavailable, as the integration's
-    health dialog counts it."""
-    entity_id = _relay(hass)
-    if state is not None:
-        hass.states.async_set(entity_id, state)
-
     read = await flow_tools.ha_get_integration(
-        entry_id=hub.entry_id, include_entities=True
+        entry_id=hub.entry_id, include_related=True
     )
 
-    assert [e["entity_id"] for e in read["entities"]] == [entity_id]
-    assert read["unavailable_entities"] == ([entity_id] if unavailable else [])
-    assert len(read["devices"]) == 1
+    assert read["related"]["entity"] == [_relay(hass)]
+    assert len(read["related"]["device"]) == 1
+
+
+@pytest.mark.usefixtures("fresh_card_state")
+async def test_include_health_is_the_frontends_rating(
+    hass: HomeAssistant,
+    component_core_client: HomeAssistantClient,
+    flow_tools: IntegrationTools,
+    hub: MockConfigEntry,
+) -> None:
+    """The hub's relay has no state and Core asks for the hub's credentials;
+    a frontend without the health dialog (2026.11) says so."""
+    flow_id = await start_reauth(hass, hub)
+
+    read = await IntegrationTools(component_core_client).ha_get_integration(
+        entry_id=hub.entry_id, include_health=True
+    )
+
+    if not _RATES_HEALTH:
+        assert "health" not in read
+        assert any("2026.12" in w for w in read["warnings"])
+        return
+    health = read["health"]
+    assert [e["entity_id"] for e in health["entities"]["unavailable"]] == [_relay(hass)]
+    assert [f["flow_id"] for f in health["flows"]["flows"]] == [flow_id]
+    assert health["status"] == "error"
+
+
+@pytest.mark.parametrize("flow_client", ["without_component"], indirect=True)
+async def test_include_health_without_the_component_says_it_is_needed(
+    flow_tools: IntegrationTools, hub: MockConfigEntry
+) -> None:
+    read = await flow_tools.ha_get_integration(
+        entry_id=hub.entry_id, include_health=True
+    )
+
+    assert "health" not in read
+    assert NEEDS_COMPONENT in read["warnings"]
 
 
 async def test_include_reconfigure_schema_describes_the_form_and_closes_the_flow(
@@ -104,18 +136,20 @@ async def test_include_reconfigure_schema_describes_the_form_and_closes_the_flow
     assert config_flow_ids(hass) == []
 
 
-async def test_a_list_with_include_flows_shows_a_discovered_device(
+async def test_include_flows_lists_the_discovered_devices_of_the_domain(
     hass: HomeAssistant, flow_tools: IntegrationTools
 ) -> None:
     flow_id = await start_discovery(hass)
 
     listed = await flow_tools.ha_get_integration(include_flows=True, domain=STEPS)
+    other = await flow_tools.ha_get_integration(include_flows=True, domain=MENU)
 
     (flow,) = listed["flows_in_progress"]
     assert (flow["flow_id"], flow["context"]["source"]) == (
         flow_id,
         "integration_discovery",
     )
+    assert other["flows_in_progress"] == []
 
 
 async def test_ignoring_a_discovered_flow_ends_it_and_keeps_an_ignored_entry(
@@ -123,28 +157,70 @@ async def test_ignoring_a_discovered_flow_ends_it_and_keeps_an_ignored_entry(
 ) -> None:
     flow_id = await start_discovery(hass)
 
-    result = await flow_tools.ha_set_integration(
-        domain=STEPS, flow_id=flow_id, ignore=True
+    await flow_tools.ha_set_integration(
+        domain=STEPS, flow_id=flow_id, ignore=DISCOVERED
     )
 
     assert config_flow_ids(hass) == []
     (ignored,) = hass.config_entries.async_entries(STEPS, include_ignore=True)
-    assert (ignored.source, ignored.title, result["title"]) == (
-        SOURCE_IGNORE,
-        DISCOVERED,
-        DISCOVERED,
-    )
+    assert (ignored.source, ignored.title) == (SOURCE_IGNORE, DISCOVERED)
 
 
-async def test_ignore_of_a_flow_core_does_not_list_ignores_nothing(
-    hass: HomeAssistant, flow_tools: IntegrationTools
+@pytest.mark.parametrize("named", ["gone", "other_domain"])
+async def test_ignore_of_a_flow_core_does_not_list_for_the_domain_ignores_nothing(
+    hass: HomeAssistant, flow_tools: IntegrationTools, named: str
 ) -> None:
-    body = await rejected_call_body(
-        flow_tools.ha_set_integration(domain=STEPS, flow_id="gone", ignore=True)
+    flow_id = await start_discovery(hass)
+    call = (
+        {"domain": STEPS, "flow_id": "gone"}
+        if named == "gone"
+        else {"domain": MENU, "flow_id": flow_id}
     )
+
+    body = await rejected_call_body(flow_tools.ha_set_integration(**call, ignore="x"))
 
     assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
+    assert config_flow_ids(hass) == [flow_id]
     assert hass.config_entries.async_entries(STEPS, include_ignore=True) == []
+
+
+async def test_ignore_refuses_a_reauth_flow_and_keeps_the_entry(
+    hass: HomeAssistant, flow_tools: IntegrationTools, hub: MockConfigEntry
+) -> None:
+    """Core would store the ignore entry under the hub's own unique_id and
+    remove the hub."""
+    flow_id = await start_reauth(hass, hub)
+
+    body = await rejected_call_body(
+        flow_tools.ha_set_integration(domain=STEPS, flow_id=flow_id, ignore="x")
+    )
+
+    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
+    assert config_flow_ids(hass) == [flow_id]
+    assert hass.config_entries.async_entries(STEPS) == [hub]
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        {"domain": STEPS, "flow_id": "f", "ignore": "x", "config": {"a": 1}},
+        {"domain": STEPS, "ignore": "x"},
+        {"entry_id": "e", "entry_settings": {"title": "x"}, "domain": STEPS},
+        {"entry_id": "e", "entry_settings": {"title": "x"}, "enabled": False},
+    ],
+    ids=[
+        "ignore-with-config",
+        "ignore-without-flow",
+        "settings-with-domain",
+        "settings-with-enabled",
+    ],
+)
+async def test_a_mode_mixed_with_another_is_refused(
+    flow_tools: IntegrationTools, call: dict[str, Any]
+) -> None:
+    body = await rejected_call_body(flow_tools.ha_set_integration(**call))
+
+    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
 
 
 async def test_entry_settings_rename_the_entry_and_set_its_system_options(
@@ -159,9 +235,11 @@ async def test_entry_settings_rename_the_entry_and_set_its_system_options(
     assert result["entry"]["title"] == "Garage"
 
 
-async def test_an_entry_setting_core_does_not_take_is_refused_by_core(
+async def test_an_entry_setting_core_does_not_take_reaches_core_and_is_refused(
     flow_tools: IntegrationTools, hub: MockConfigEntry
 ) -> None:
+    """Keys go to Core as given, so Core's own schema decides and its refusal
+    comes back as the tool's."""
     body = await rejected_call_body(
         flow_tools.ha_set_integration(
             entry_id=hub.entry_id, entry_settings={"title": "X", "colour": "red"}
@@ -172,13 +250,26 @@ async def test_an_entry_setting_core_does_not_take_is_refused_by_core(
     assert hub.title == "Hub"
 
 
-@pytest.mark.parametrize("tool", ["ha_set_integration", "ha_config_set_helper"])
-async def test_a_subentry_is_renamed_without_a_flow(
-    hass: HomeAssistant,
-    flow_tools: IntegrationTools,
-    flow_client: HomeAssistantClient,
-    tool: str,
+@pytest.mark.parametrize("field", ["id", "_wait_timeout"])
+@pytest.mark.parametrize("target", ["entry", "subentry"])
+async def test_entry_settings_cannot_set_the_websocket_envelope(
+    flow_tools: IntegrationTools, hub: MockConfigEntry, field: str, target: str
 ) -> None:
+    """A message id of the caller's would be one Core never answers, and Core
+    would refuse every later command on the shared connection."""
+    extra = {"subentry_id": "s1"} if target == "subentry" else {}
+
+    body = await rejected_call_body(
+        flow_tools.ha_set_integration(
+            entry_id=hub.entry_id, entry_settings={"title": "X", field: 10**9}, **extra
+        )
+    )
+
+    assert body["error"]["code"] == "VALIDATION_FAILED"
+    assert hub.title == "Hub"
+
+
+def _winged_entry(hass: HomeAssistant) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=STEPS,
         subentries_data=[
@@ -192,57 +283,92 @@ async def test_a_subentry_is_renamed_without_a_flow(
         ],
     )
     entry.add_to_hass(hass)
-    call: dict[str, Any] = {"entry_id": entry.entry_id, "subentry_id": "wing"}
+    return entry
 
-    if tool == "ha_set_integration":
-        result = await flow_tools.ha_set_integration(
-            **call, entry_settings={"title": "East wing"}
-        )
-    else:
-        result = await HelperConfigTools(flow_client).ha_config_set_helper(
-            helper_type="config_subentry", name="East wing", **call
-        )
 
-    assert entry.subentries["wing"].title == "East wing"
-    assert result["subentry"]["title"] == "East wing"
+async def test_entry_settings_with_subentry_id_rename_the_subentry(
+    hass: HomeAssistant, flow_tools: IntegrationTools
+) -> None:
+    entry = _winged_entry(hass)
+
+    result = await flow_tools.ha_set_integration(
+        entry_id=entry.entry_id, subentry_id="wing", entry_settings={"title": "East"}
+    )
+
+    assert entry.subentries["wing"].title == "East"
+    assert result["subentry"]["title"] == "East"
+
+
+async def test_config_set_helper_name_renames_a_subentry_without_a_flow(
+    hass: HomeAssistant, flow_tools: IntegrationTools, flow_client: HomeAssistantClient
+) -> None:
+    entry = _winged_entry(hass)
+
+    result = await HelperConfigTools(flow_client).ha_config_set_helper(
+        helper_type="config_subentry",
+        entry_id=entry.entry_id,
+        subentry_id="wing",
+        name="East",
+    )
+
+    assert entry.subentries["wing"].title == "East"
+    assert result["operation"] == "renamed"
     assert config_flow_ids(hass) == []
 
 
-async def test_system_health_lists_the_flows_and_the_entries_needing_attention(
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {},
+        {"subentry_id": "wing", "config": {"a": 1}},
+        {"subentry_id": "wing", "action": "create"},
+    ],
+    ids=["create", "with-config", "action-create"],
+)
+async def test_config_set_helper_name_on_anything_but_a_rename_is_refused(
     hass: HomeAssistant,
     flow_tools: IntegrationTools,
     flow_client: HomeAssistantClient,
-    hub: MockConfigEntry,
-    annex: MockConfigEntry,
+    extra: dict[str, Any],
 ) -> None:
-    """The hub's entity has no state and Core asks for its credentials; the
-    annex has nothing to report."""
+    """name was not used for config_subentry before; now it only renames, so
+    a create or a reconfigure carrying it is refused rather than half done."""
+    entry = _winged_entry(hass)
+
+    body = await rejected_call_body(
+        HelperConfigTools(flow_client).ha_config_set_helper(
+            helper_type="config_subentry",
+            entry_id=entry.entry_id,
+            subentry_type="wing",
+            name="East",
+            **extra,
+        )
+    )
+
+    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
+    assert entry.subentries["wing"].title == "Wing"
+
+
+@pytest.mark.usefixtures("fresh_card_state")
+async def test_system_health_lists_the_flows_and_the_entries_needing_attention(
+    hass: HomeAssistant,
+    flow_tools: IntegrationTools,
+    component_core_client: HomeAssistantClient,
+    hub: MockConfigEntry,
+) -> None:
     reauth = await start_reauth(hass, hub)
     discovered = await start_discovery(hass)
 
-    health = await SystemTools(flow_client).ha_get_system_health(
+    health = await SystemTools(component_core_client).ha_get_system_health(
         include="config_flows,config_entry_health"
     )
 
     flows = {flow["flow_id"] for flow in health["config_flows"]["flows"]}
     assert flows == {reauth, discovered}
-    (report,) = health["config_entry_health"]["entries"]
-    assert report["entry_id"] == hub.entry_id
-    assert report["unavailable_entities"] == [_relay(hass)]
-    assert [flow["flow_id"] for flow in report["flows_in_progress"]] == [reauth]
-
-
-async def test_ignore_refuses_a_reauth_flow_and_keeps_the_entry(
-    hass: HomeAssistant, flow_tools: IntegrationTools, hub: MockConfigEntry
-) -> None:
-    """Ignore is for discovered devices: Core would store an ignored entry
-    under the hub's own unique_id."""
-    flow_id = await start_reauth(hass, hub)
-
-    body = await rejected_call_body(
-        flow_tools.ha_set_integration(domain=STEPS, flow_id=flow_id, ignore=True)
-    )
-
-    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
-    assert config_flow_ids(hass) == [flow_id]
-    assert hass.config_entries.async_entries(STEPS) == [hub]
+    if not _RATES_HEALTH:
+        assert "2026.12" in health["config_entry_health"]["error"]
+        return
+    rated = {
+        e["entry_id"]: e["health"] for e in health["config_entry_health"]["entries"]
+    }
+    assert rated[hub.entry_id]["status"] == "error"
