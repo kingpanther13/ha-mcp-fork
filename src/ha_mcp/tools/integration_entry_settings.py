@@ -116,10 +116,15 @@ async def rename_config_subentry(
                 "subentry_id with it and no flow arguments"
                 + (f"; drop {', '.join(given)}" if given else ""),
                 suggestions=[
-                    "Example: ha_config_set_helper(helper_type='config_subentry', "
-                    "entry_id='abc123', subentry_id='sub123', name='Kitchen agent')",
-                    "To create a subentry, leave name out and answer its form "
-                    "with config.",
+                    (
+                        "Example: ha_config_set_helper(helper_type="
+                        "'config_subentry', entry_id='abc123', "
+                        "subentry_id='sub123', name='Kitchen agent')"
+                    ),
+                    (
+                        "To create a subentry, leave name out and answer its "
+                        "form with config."
+                    ),
                 ],
             )
         )
