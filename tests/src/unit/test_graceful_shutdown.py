@@ -14,7 +14,7 @@ import io
 import logging
 import os
 import signal
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import IO
 from unittest.mock import AsyncMock
 
@@ -30,6 +30,23 @@ from ._graceful_shutdown_core import entry_points as entry_points
 from ._graceful_shutdown_core import started_threads as started_threads
 
 MAIN_LOGGER = "ha_mcp.__main__"
+
+
+@pytest.fixture(params=["http", pytest.param("stdio", marks=pytest.mark.local_stdio)])
+def run_server(
+    request: pytest.FixtureRequest, entry_points: EntryPoints
+) -> Callable[[InProcessServer], int]:
+    def run(server: InProcessServer) -> int:
+        if request.param == "stdio":
+            entry_points.stdio(server)
+            [code] = entry_points.exits
+            return code
+        with pytest.raises(SystemExit) as exited:
+            entry_points.web(server)
+        assert isinstance(exited.value.code, int)
+        return exited.value.code
+
+    return run
 
 
 class SignalledServer(InProcessServer):
@@ -54,7 +71,7 @@ class SignalledServer(InProcessServer):
 )
 def test_stop_signal_stops_the_server_and_releases_its_connections(
     signum: signal.Signals,
-    entry_points: EntryPoints,
+    run_server: Callable[[InProcessServer], int],
     started_threads: StartedThreads,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
@@ -71,18 +88,18 @@ def test_stop_signal_stops_the_server_and_releases_its_connections(
     monkeypatch.setattr(websocket_manager, "disconnect", disconnect)
     server = SignalledServer(signum)
 
-    entry_points.stdio(server)
+    code = run_server(server)
 
     assert server.cancelled
     stop_listener.assert_awaited_once()
     disconnect.assert_awaited_once()
     assert server.closes == 1
-    assert entry_points.exits == [0]
+    assert code == 0
     assert [r.getMessage() for r in caplog.records if r.levelno >= logging.ERROR] == []
 
 
 def test_second_stop_signal_during_shutdown_exits_at_once_with_failure(
-    entry_points: EntryPoints, started_threads: StartedThreads
+    run_server: Callable[[InProcessServer], int], started_threads: StartedThreads
 ) -> None:
     """Ctrl-C pressed again while shutdown is under way exits with code 1."""
 
@@ -94,11 +111,12 @@ def test_second_stop_signal_during_shutdown_exits_at_once_with_failure(
             signal.raise_signal(signal.SIGINT)
             raise
 
-    entry_points.stdio(InProcessServer(serve))
+    code = run_server(InProcessServer(serve))
 
-    assert entry_points.exits == [1]
+    assert code == 1
 
 
+@pytest.mark.local_stdio
 def test_stop_signal_after_the_server_loop_ended_still_exits_cleanly(
     entry_points: EntryPoints, started_threads: StartedThreads
 ) -> None:
@@ -112,6 +130,7 @@ def test_stop_signal_after_the_server_loop_ended_still_exits_cleanly(
     assert entry_points.exits == [0]
 
 
+@pytest.mark.local_stdio
 def test_stdio_stop_signal_arms_a_watchdog_that_force_exits_a_stuck_shutdown(
     entry_points: EntryPoints,
     started_threads: StartedThreads,
@@ -151,7 +170,7 @@ def test_http_stop_signal_shuts_down_without_a_watchdog(
 
 
 def test_failing_cleanup_steps_are_logged_and_the_rest_still_run(
-    entry_points: EntryPoints,
+    run_server: Callable[[InProcessServer], int],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -173,16 +192,16 @@ def test_failing_cleanup_steps_are_logged_and_the_rest_still_run(
     server = InProcessServer(on_close=close)
 
     with caplog.at_level(logging.WARNING, logger=MAIN_LOGGER):
-        entry_points.stdio(server)
+        code = run_server(server)
 
     assert server.closes == 1
-    assert entry_points.exits == [0]
+    assert code == 0
     for failure in ("listener socket gone", "peer reset", "http pool close failed"):
         assert failure in caplog.text
 
 
 def test_cleanup_failure_escaping_its_guards_is_logged(
-    entry_points: EntryPoints, caplog: pytest.LogCaptureFixture
+    run_server: Callable[[InProcessServer], int], caplog: pytest.LogCaptureFixture
 ) -> None:
     """A close that raises past ``except Exception`` is still reported.
 
@@ -194,15 +213,15 @@ def test_cleanup_failure_escaping_its_guards_is_logged(
         raise BaseExceptionGroup("close aborted", [asyncio.CancelledError()])
 
     with caplog.at_level(logging.WARNING, logger=MAIN_LOGGER):
-        entry_points.stdio(InProcessServer(on_close=close))
+        code = run_server(InProcessServer(on_close=close))
 
     assert "Resource cleanup raised" in caplog.text
     assert "close aborted" in caplog.text
-    assert entry_points.exits == [0]
+    assert code == 0
 
 
 def test_cleanup_that_swallows_cancellation_cannot_hold_shutdown(
-    entry_points: EntryPoints,
+    run_server: Callable[[InProcessServer], int],
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -229,13 +248,14 @@ def test_cleanup_that_swallows_cancellation_cannot_hold_shutdown(
             raise
 
     with caplog.at_level(logging.WARNING, logger=MAIN_LOGGER):
-        entry_points.stdio(InProcessServer(on_close=close))
+        code = run_server(InProcessServer(on_close=close))
 
     assert "Resource cleanup timed out" in caplog.text
     assert cancellations == 2
-    assert entry_points.exits == [0]
+    assert code == 0
 
 
+@pytest.mark.local_stdio
 @pytest.mark.parametrize(
     ("stop", "code"),
     [
@@ -270,6 +290,7 @@ def _stdin(kind: str) -> Iterator[IO[str] | None]:
         yield None
 
 
+@pytest.mark.local_stdio
 @pytest.mark.parametrize("kind", ["dev-null", "in-memory", "none"])
 def test_stdio_refuses_to_start_without_a_readable_stdin(
     kind: str, entry_points: EntryPoints, capsys: pytest.CaptureFixture[str]
@@ -287,6 +308,7 @@ def test_stdio_refuses_to_start_without_a_readable_stdin(
     assert server.started_with == []
 
 
+@pytest.mark.local_stdio
 def test_stdio_starts_on_a_terminal(entry_points: EntryPoints) -> None:
     """A terminal is a readable stdin, like the pipe every other test runs on."""
     server = InProcessServer()
@@ -302,6 +324,7 @@ def test_stdio_starts_on_a_terminal(entry_points: EntryPoints) -> None:
     assert entry_points.exits == [0]
 
 
+@pytest.mark.local_stdio
 def test_smoke_test_flag_exits_with_its_result_without_serving(
     entry_points: EntryPoints, monkeypatch: pytest.MonkeyPatch
 ) -> None:

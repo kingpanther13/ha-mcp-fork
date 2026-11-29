@@ -101,6 +101,7 @@ class TestToolRows:
 
         assert rows["ha_write_file"]["disabled_by_beta"] is True
 
+    @pytest.mark.local_stdio
     async def test_a_cached_row_without_the_beta_label_is_classified_by_its_flag(
         self,
     ) -> None:

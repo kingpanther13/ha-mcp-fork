@@ -135,6 +135,7 @@ async def test_tool_schema_without_a_name_is_a_bad_request(
     assert (await schema_api.get(SCHEMA)).status_code == 400
 
 
+@pytest.mark.local_stdio
 async def test_tool_schema_in_the_sidecar_says_it_is_unavailable(
     sidecar_api: httpx.AsyncClient,
 ) -> None:
@@ -274,6 +275,7 @@ async def test_an_unknown_value_source_is_a_bad_request(
     assert r.status_code == 400
 
 
+@pytest.mark.local_stdio
 async def test_value_source_in_the_sidecar_says_it_is_unavailable(
     sidecar_api: httpx.AsyncClient,
 ) -> None:

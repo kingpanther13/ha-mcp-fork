@@ -382,6 +382,7 @@ async def test_system_summary_version_unknown_when_config_unanswered(
 # settings page (issues #863, #1458)
 
 
+@pytest.mark.local_stdio
 async def test_settings_url_surfaced_when_sidecar_running(
     tools: SearchTools, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -392,6 +393,7 @@ async def test_settings_url_surfaced_when_sidecar_running(
     assert result.get("settings_url") == SIDECAR_URL
 
 
+@pytest.mark.local_stdio
 async def test_settings_url_omitted_when_no_sidecar(
     tools: SearchTools, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -404,6 +406,7 @@ async def test_settings_url_omitted_when_no_sidecar(
     assert "settings_url" not in result
 
 
+@pytest.mark.local_stdio
 async def test_settings_url_survives_fields_projection(
     tools: SearchTools, monkeypatch: pytest.MonkeyPatch
 ) -> None:

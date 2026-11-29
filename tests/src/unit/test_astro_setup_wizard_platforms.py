@@ -66,6 +66,7 @@ def _stdio_output(
     )
 
 
+@pytest.mark.local_stdio
 @pytest.mark.parametrize("client_id", ["codex", "gemini-cli", "claude-code"])
 def test_docker_stdio_command_passes_credentials_into_the_container(
     client_id: str, setup_script: str, wizard_vars: dict[str, Any]
@@ -88,6 +89,7 @@ def test_docker_stdio_command_passes_credentials_into_the_container(
         assert config.index(flag) < config.index(image), config
 
 
+@pytest.mark.local_stdio
 def test_copilot_cli_docker_stdio_steps_use_the_docker_command(
     setup_script: str, wizard_vars: dict[str, Any]
 ) -> None:
@@ -99,6 +101,7 @@ def test_copilot_cli_docker_stdio_steps_use_the_docker_command(
     assert "ha-mcp@latest" not in instructions, instructions[:600]
 
 
+@pytest.mark.local_stdio
 def test_docker_stdio_settings_hint_does_not_point_at_host_files(
     setup_script: str, wizard_vars: dict[str, Any]
 ) -> None:
@@ -110,6 +113,7 @@ def test_docker_stdio_settings_hint_does_not_point_at_host_files(
     assert "ha-mcp-data" in instructions, instructions[-800:]
 
 
+@pytest.mark.local_stdio
 @pytest.mark.parametrize("client_id", ["gemini-cli", "claude-code"])
 @pytest.mark.parametrize(
     ("platform", "multiline"),

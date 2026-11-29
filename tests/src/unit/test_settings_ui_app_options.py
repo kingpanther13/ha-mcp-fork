@@ -248,6 +248,7 @@ class TestFeatureFlagSave:
         assert response.status_code == 200, response.json()
         assert _written(supervisor) == {**stored, "enable_beta_features": True}
 
+    @pytest.mark.local_stdio
     async def test_the_sidecar_with_an_inherited_token_cannot_save_to_supervisor(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

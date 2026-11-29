@@ -41,6 +41,8 @@ from ._stdio_sidecar_core import (
 from ._stdio_sidecar_core import data_dir as data_dir
 from ._stdio_sidecar_core import served as served
 
+pytestmark = pytest.mark.local_stdio
+
 LOGGER = "ha_mcp.stdio_settings_sidecar"
 SERVING_FILES = {"ui.pid", "ui.url"}
 

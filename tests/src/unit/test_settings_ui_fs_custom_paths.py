@@ -112,6 +112,7 @@ class TestEntrySetUp:
 
         assert response.status_code == 400
 
+    @pytest.mark.local_stdio
     async def test_the_sidecar_asks_with_a_client_of_its_own_and_closes_it(
         self,
         core_client: HomeAssistantClient,

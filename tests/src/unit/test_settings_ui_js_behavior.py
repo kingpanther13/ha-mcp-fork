@@ -509,7 +509,7 @@ class TestVersionFooter:
         ("deployment_mode", "expected_label"),
         [
             ("embedded", "embedded"),
-            ("sidecar", "sidecar"),
+            pytest.param("sidecar", "sidecar", marks=pytest.mark.local_stdio),
             ("addon", "app/add-on"),
             ("docker", "container/docker"),
             ("git", "source checkout"),
@@ -553,7 +553,10 @@ class TestVersionFooter:
 
     @pytest.mark.parametrize(
         ("deployment_mode", "translated_label"),
-        [("embedded", "intégré"), ("sidecar", "accompagnement")],
+        [
+            ("embedded", "intégré"),
+            pytest.param("sidecar", "accompagnement", marks=pytest.mark.local_stdio),
+        ],
     )
     def test_server_mode_labels_stay_raw_when_footer_phrase_is_localized(
         self,
