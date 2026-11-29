@@ -55,18 +55,18 @@ async def test_scratch_wall_clock_pause_expires_a_token() -> None:
     """Old helper shape: exp from the wall clock; a pause past exp turns 200 into 403."""
     token = _token_expiring_in(2, time.time())
     time.sleep(2.5)
-    print("SCRATCH wall clock after pause:", await _status(token))
+    assert await _status(token) == 403  # pause expired a wall-clock token
 
 
 @pytest.mark.freeze_time(_NOW, tick=True)
 async def test_scratch_ticking_frozen_clock_pause() -> None:
     token = _token_expiring_in(2, _NOW.timestamp())
     time.sleep(2.5)
-    print("SCRATCH tick=True after pause:", await _status(token))
+    assert await _status(token) == 403  # tick=True still lets the pause expire it
 
 
 @pytest.mark.freeze_time(_NOW)
 async def test_scratch_fully_frozen_clock_pause() -> None:
     token = _token_expiring_in(2, _NOW.timestamp())
     time.sleep(2.5)
-    print("SCRATCH frozen (no tick) after pause:", await _status(token))
+    assert await _status(token) == 200  # a fully frozen clock ignores the pause
