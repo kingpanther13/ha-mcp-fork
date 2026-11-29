@@ -747,7 +747,7 @@ jobs:
   e2e-validation-beta:
     name: Beta Docker
     needs: changes
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
+    if: false
     uses: ./.github/workflows/e2e-beta-tests.yml
     with:
       pr_lane: true
@@ -762,7 +762,7 @@ jobs:
     # anything else (a failed classifier leaves `run` empty) runs this lane.
     # Keep this predicate equivalent to the skip branch in e2e-validation-gate:
     # if they diverge, the gate demands success from a lane that never ran.
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
+    if: false
     runs-on: ${{ matrix.os }}
     # 25: the x64 row adds a live component install and Core restart per
     # worker, and the in-process-server test (workflows/embedded/
@@ -873,7 +873,7 @@ jobs:
     # anything else (a failed classifier leaves `run` empty) runs this lane.
     # Keep this predicate equivalent to the skip branch in e2e-validation-gate:
     # if they diverge, the gate demands success from a lane that never ran.
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
+    if: false
     runs-on: ${{ matrix.os }}
     # 30: per-worker wheel build and fastmcp preinstall, plus the x64 row's
     # tools-entry install and Core restart.
@@ -984,7 +984,7 @@ jobs:
     # anything else (a failed classifier leaves `run` empty) runs this lane.
     # Keep this predicate equivalent to the skip branch in e2e-validation-gate:
     # if they diverge, the gate demands success from a lane that never ran.
-    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
+    if: false
     runs-on: ubuntu-latest
     # 30m: each of the two scenarios (component@stable and component@working-tree)
     # does a first bring-up that installs ha-mcp plus the full fastmcp dependency

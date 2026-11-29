@@ -166,6 +166,25 @@ class TestWebhookProxyWarning:
         assert options_supervisor.requests == []
 
 
+class TestScratchFinding2:
+    """Throwaway reproduction of the CodeRabbit finding: with the Supervisor
+    lookup failing, the old assertion still sees "Webhook Proxy app"."""
+
+    async def test_failed_lookup_satisfies_only_the_old_assertion(
+        self, options_supervisor, addon_stderr, monkeypatch
+    ):
+        monkeypatch.setenv("CLOUDFLARE_ACCESS_TEAM_DOMAIN", "myteam")
+        options_supervisor.refuse("GET", "/addons", "boom", status=500)
+        addon = load_addon_start()
+
+        await asyncio.to_thread(addon.warn_about_webhook_proxy, "token")
+
+        err = addon_stderr.getvalue()
+        print("SCRATCH stderr:", err)
+        assert "Webhook Proxy app" in err
+        assert "Cloudflare Access is set and the Webhook Proxy app is installed" not in err
+
+
 class TestMaybePersistSecretPath:
     @pytest.mark.parametrize("config", [{}, {"secret_path": "/private_same"}])
     async def test_skips_a_redundant_or_empty_options_write(
