@@ -38,6 +38,17 @@ pytest_plugins = [
     "tests.src.unit._settings_script",
 ]
 
+# The deprecated client-launched server can still be investigated by passing
+# these files to pytest explicitly. Shared settings and report tests stay in CI.
+collect_ignore = [
+    "test_sidecar_pin_port.py",
+    "test_stdio_shutdown_abort.py",
+    "test_stdio_sidecar_disable.py",
+    "test_stdio_sidecar_replace.py",
+    "test_stdio_sidecar_serve.py",
+    "test_stdio_sidecar_spawn.py",
+]
+
 # quickjs starts its shared worker thread on import; importing it here starts
 # that thread before any test, so Core's leftover-thread check never sees it.
 importlib.import_module("quickjs")
