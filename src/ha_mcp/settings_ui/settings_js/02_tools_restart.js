@@ -124,6 +124,11 @@ function _applyRestartChrome(info) {
       );
     }
     document.getElementById('sidecarStopRow').style.display = '';
+    const warning = document.getElementById('localStdioWarning');
+    if (warning.hidden) {
+      warning.hidden = false;
+      document.getElementById('localStdioStatus').appendChild(warning);
+    }
   } else if (noticeEl) {
     // HTTP / Docker / standalone — no button we can wire to a restart,
     // so describe the action in process terms, then the client-refresh
