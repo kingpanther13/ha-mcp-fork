@@ -1,0 +1,12 @@
+﻿review_yaml_reference:
+  alias: Review YAML reference
+  sequence:
+    - action: homeassistant.update_entity
+      target:
+        entity_id: !secret review_public_target
+review_literal_reference:
+  alias: Review literal reference
+  sequence:
+    - action: homeassistant.update_entity
+      target:
+        entity_id: zone.home
