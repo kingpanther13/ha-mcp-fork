@@ -173,6 +173,8 @@ def options_table() -> str:
                 "env": field.alias,
                 "type": field.annotation.__name__,
                 "default": field.default,
+                # The dev flavor's own default; it also keys the HAOS test image.
+                "dev_default": app.dev_default,
                 "range": list(setting.range) if setting.range else None,
                 "choices": list(setting.choices) if setting.choices else None,
                 # An option missing from a flavor is exported only when
