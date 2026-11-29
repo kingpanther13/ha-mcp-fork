@@ -386,6 +386,12 @@ wrong thread.
 
 The deprecated Local stdio unit tests live in `tests/src/manual_stdio/`, outside default pytest discovery and the PR shards. Run them with `uv run pytest tests/src/manual_stdio/` from the repository root or dispatch `stdio-unit-tests.yml`. The suite needs the unit-test dependencies, the packages in `tests/js`, and Docker for its image check.
 
+`tests/executor_job_guard.py` also fails a test that leaves a job running in
+Core's executor. When `hass` stops, Core interrupts such a job with
+`SystemExit`, which can surface in a later test's teardown. Wait for the job,
+or replace what starts it, such as the server bring-up a server entry starts
+when the integration is set up (`replace_server` in `src/unit/_server_entry.py`).
+
 ## Test Design Rules
 
 Every test under `tests/` follows these. Reviewers check new and changed
