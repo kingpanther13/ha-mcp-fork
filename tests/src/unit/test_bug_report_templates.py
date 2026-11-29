@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
+from ha_mcp._vendor.fastmcp.server.context import reset_transport, set_transport
 from ha_mcp._vendor.mcp.types import Implementation
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.config import reset_global_settings
@@ -82,6 +83,27 @@ async def test_llm_route_in_user_warning_and_filed_report(
     assert (
         any("Setup Wizard" in warning for warning in report.get("warnings", [])) == warn
     )
+
+
+@pytest.mark.parametrize("transport", ["stdio", "streamable-http"])
+async def test_local_stdio_warning_follows_the_server_transport(
+    core_client: HomeAssistantClient, transport: Any
+) -> None:
+    token = set_transport(transport)
+    try:
+        report = await report_issue(
+            core_client,
+            client_info=Implementation(name="Claude Desktop", version="1"),
+            fields="issue_body,issue_url",
+        )
+    finally:
+        reset_transport(token)
+    expected = transport == "stdio"
+    warning = "Local stdio is deprecated and unsupported"
+    assert any(warning in text for text in report.get("warnings", [])) == expected
+    assert (warning in report["issue_body"]) == expected
+    body = parse_qs(urlparse(report["issue_url"]).query)["body"][0]
+    assert (warning in body) == expected
 
 
 class TestConfigToggles:
