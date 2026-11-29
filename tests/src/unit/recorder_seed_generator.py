@@ -36,6 +36,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from annotatedyaml import Secrets
 from homeassistant.util.yaml import load_yaml_dict
 from pytest_homeassistant.components.recorder.common import (
     async_wait_recording_done,
@@ -201,7 +202,7 @@ async def test_write_recorder_seed(
     hass: HomeAssistant,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    config = await hass.async_add_executor_job(load_yaml_dict, CONFIGURATION)
+    config = await hass.async_add_executor_job(load_yaml_dict, CONFIGURATION, Secrets(SEED))
     assert await async_setup_component(
         hass, "input_number", {"input_number": config["input_number"]}
     )
