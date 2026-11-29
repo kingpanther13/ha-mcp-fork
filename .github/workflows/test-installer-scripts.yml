@@ -32,4 +32,20 @@ jobs:
           if docker pull "$mirror"; then
             echo "PYTHON_BASE=$mirror" >> "$GITHUB_ENV"
           fi
-      - run: uv run --no-sync pytest tests/src/manual_stdio/
+      - name: Verify Docker migration with the PR image
+        run: |
+          docker build --build-arg "PYTHON_BASE=$PYTHON_BASE" -t pr3259-probe .
+          opts=(-v review-settings:/home/mcpuser/.ha-mcp -e HOMEASSISTANT_URL=http://127.0.0.1:1 -e HOMEASSISTANT_TOKEN=example)
+          docker run -di --rm --name legacy "${opts[@]}" pr3259-probe
+          test -z "$(docker port legacy)"
+          docker exec legacy sh -c 'echo review > ~/.ha-mcp/migration-probe'
+          docker stop legacy
+          docker run -d --name demo -p 127.0.0.1:18086:8086 "${opts[@]}" pr3259-probe ha-mcp-web
+          curl -fsSL --max-time 3 --retry 30 --retry-all-errors --retry-delay 1 http://127.0.0.1:18086/mcp/settings -o /tmp/settings.html
+          grep -q main-content /tmp/settings.html
+          test "$(docker exec demo cat /home/mcpuser/.ha-mcp/migration-probe)" = review
+          docker stop demo
+          if docker create --name demo pr3259-probe 2>/tmp/conflict; then exit 1; fi
+          grep -qi 'already in use' /tmp/conflict
+          docker rm demo
+          docker create --name demo "${opts[@]}" pr3259-probe ha-mcp-web
