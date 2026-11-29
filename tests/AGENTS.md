@@ -384,6 +384,8 @@ every scheduled callback, so it stays off unless a module is marked
 one from another thread; debug mode then raises on a loop call made from the
 wrong thread.
 
+Dedicated tests for the deprecated Local stdio subprocess and settings sidecar are manual. Pass the desired file from `tests/src/unit/conftest.py`’s `collect_ignore` list directly to pytest to run it. Shared settings, HTTP clients using a stdio bridge, and deprecation diagnostics are covered by the automatic suite.
+
 ## Test Design Rules
 
 Every test under `tests/` follows these. Reviewers check new and changed

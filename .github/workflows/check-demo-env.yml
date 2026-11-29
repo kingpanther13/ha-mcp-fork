@@ -1,0 +1,19 @@
+name: Check demo environment
+
+on:
+  schedule:
+    - cron: '0 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check-demo-env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check demo environment is up
+        run: |
+          # Verify the demo Home Assistant server is responding
+          curl -sf "https://ha-mcp-demo-server.qc-h.net/" -o /dev/null
+          echo "Demo server is up and responding"
