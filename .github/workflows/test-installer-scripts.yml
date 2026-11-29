@@ -1,39 +1,10 @@
-name: Test Installer Scripts
+name: Deprecated Local stdio installer diagnostics
 
 on:
-  push:
-    # master only. Without a branch filter this fired on every in-repo branch
-    # push as well, so a push to an open PR's branch ran these seven jobs twice
-    # — once for `push`, once for `pull_request` — on the same commit. The
-    # `pull_request` trigger below still covers every PR, and the daily cron
-    # plus manual dispatch still cover the scripts outside one.
-    branches: [master]
-    paths:
-      - 'scripts/install.sh'
-      - 'scripts/install-macos.sh'
-      - 'scripts/install-linux.sh'
-      - 'scripts/install-windows.ps1'
-      - '.github/workflows/test-installer-scripts.yml'
-  pull_request:
-    paths:
-      - 'scripts/install.sh'
-      - 'scripts/install-macos.sh'
-      - 'scripts/install-linux.sh'
-      - 'scripts/install-windows.ps1'
-      - '.github/workflows/test-installer-scripts.yml'
-  schedule:
-    - cron: '0 21 * * *'  # Daily at 4pm Eastern
   workflow_dispatch:
 
 permissions:
   contents: read
-
-# Cancel the previous commit's lanes when a PR is pushed again; push/schedule/
-# dispatch runs fall back to the unique run id and are never cancelled. See
-# pr.yml for the full rationale.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: true
 
 jobs:
   test-macos:
@@ -158,15 +129,6 @@ jobs:
             Write-Error "ha-mcp not configured"
             exit 1
           }
-
-  check-demo-env:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check demo environment is up
-        run: |
-          # Verify the demo Home Assistant server is responding
-          curl -sf "https://ha-mcp-demo-server.qc-h.net/" -o /dev/null
-          echo "Demo server is up and responding"
 
   test-claude-code-args:
     runs-on: ubuntu-latest

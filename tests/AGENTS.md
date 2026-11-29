@@ -384,6 +384,8 @@ every scheduled callback, so it stays off unless a module is marked
 one from another thread; debug mode then raises on a loop call made from the
 wrong thread.
 
+The deprecated Local stdio unit tests live in `tests/src/manual_stdio/`, outside default pytest discovery and the PR shards. Run them with `uv run pytest tests/src/manual_stdio/` from the repository root or dispatch `stdio-unit-tests.yml`. The suite needs the unit-test dependencies, the packages in `tests/js`, and Docker for its image check.
+
 ## Test Design Rules
 
 Every test under `tests/` follows these. Reviewers check new and changed
