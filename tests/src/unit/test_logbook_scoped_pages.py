@@ -86,7 +86,7 @@ async def test_scoped_pages_are_cores_own_rows_with_what_caused_them(
             break
         params["offset"] = result["data"]["next_offset"]
 
-    def comparable(row: dict[str, Any]) -> dict[str, Any]:
+    def comparable(row: dict[str, Any], *, approx: bool = False) -> dict[str, Any]:
         when = row["when"]
         stamp = (
             when
@@ -95,10 +95,14 @@ async def test_scoped_pages_are_cores_own_rows_with_what_caused_them(
         )
         # Core's WebSocket rows carry no entity name; the component's do.
         rest = {key: value for key, value in row.items() if key not in ("when", "name")}
-        return {**rest, "when": round(stamp, 3)}
+        # The two sources render the same instant at different precision, so
+        # rounding both to milliseconds can split a half-millisecond apart.
+        return {**rest, "when": pytest.approx(stamp, abs=1e-3) if approx else stamp}
 
     expected = native if order == "oldest" else native[::-1]
-    assert [comparable(row) for row in rows] == [comparable(row) for row in expected]
+    assert [comparable(row) for row in rows] == [
+        comparable(row, approx=True) for row in expected
+    ]
 
 
 @pytest.mark.usefixtures("logbook")
