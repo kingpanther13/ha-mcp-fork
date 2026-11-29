@@ -61,7 +61,12 @@ async def _answer(server, route_name: str, *, is_sidecar: bool) -> httpx.Respons
 
 @pytest.mark.parametrize(
     ("setup", "stub"),
-    [("sidecar", True), ("no_server", True), ("no_queue", True), ("live", False)],
+    [
+        pytest.param("sidecar", True, marks=pytest.mark.local_stdio),
+        ("no_server", True),
+        ("no_queue", True),
+        ("live", False),
+    ],
 )
 @pytest.mark.parametrize(
     ("route_name", "live_status"),
@@ -92,7 +97,15 @@ async def test_the_approval_routes_are_live_only_with_a_queue(
     assert response.status_code == (503 if stub else live_status)
 
 
-@pytest.mark.parametrize("setup", ["sidecar", "no_server", "no_queue", "live"])
+@pytest.mark.parametrize(
+    "setup",
+    [
+        pytest.param("sidecar", marks=pytest.mark.local_stdio),
+        "no_server",
+        "no_queue",
+        "live",
+    ],
+)
 async def test_the_decision_pin_route_answers_in_every_mode(
     setup: str, core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ):

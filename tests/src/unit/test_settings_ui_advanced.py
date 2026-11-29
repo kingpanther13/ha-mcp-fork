@@ -167,6 +167,7 @@ class TestSave:
         reset_global_settings()
         assert get_global_settings().timeout == 90
 
+    @pytest.mark.local_stdio
     async def test_the_sidecar_port_takes_off_or_a_port_above_1023(self) -> None:
         """0 turns the pinned port off although it is under the port range."""
         for port in (0, 8099):

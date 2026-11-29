@@ -23,6 +23,8 @@ from ha_mcp.tools.tools_search import SearchTools
 
 from ._search_tool import _setup_visibility_disabled
 
+pytestmark = pytest.mark.local_stdio
+
 URL = "http://127.0.0.1:54321/private_secret/settings"
 
 

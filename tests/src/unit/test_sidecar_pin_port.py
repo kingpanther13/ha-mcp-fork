@@ -18,7 +18,7 @@ from ._core_client import free_port as _a_free_port
 
 # These tests run their own listener on the loopback interface; Core's test
 # plugin blocks sockets unless a test asks for them, as its own HTTP clients do.
-pytestmark = pytest.mark.usefixtures("socket_enabled")
+pytestmark = [pytest.mark.usefixtures("socket_enabled"), pytest.mark.local_stdio]
 
 
 class TestBindListener:

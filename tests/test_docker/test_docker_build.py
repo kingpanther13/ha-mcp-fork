@@ -3,6 +3,8 @@
 import json
 import subprocess
 
+import pytest
+
 from tests.addon.docker_build import python_base_args
 
 DATA_DIR = "/home/mcpuser/.ha-mcp"
@@ -50,6 +52,7 @@ class TestDockerBuild:
             )
             assert result.returncode == 0, f"{command} is not on the image PATH"
 
+    @pytest.mark.local_stdio
     def test_default_command_is_the_stdio_entry_point(self):
         """``docker run -i IMAGE`` starts ha-mcp itself, not a removed config file."""
         result = subprocess.run(

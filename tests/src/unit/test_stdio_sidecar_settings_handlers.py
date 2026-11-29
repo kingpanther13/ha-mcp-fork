@@ -102,6 +102,7 @@ def test_override_writes_share_the_settings_import_lock(
     assert events == ["acquire", "save", "release"]
 
 
+@pytest.mark.local_stdio
 class TestToolMetadataCache:
     def test_dump_and_load(self, data_dir: Path) -> None:
         payload = [{"name": "ha_get_state", "primary_tag": "Entity Operations"}]
@@ -149,6 +150,7 @@ class TestToolMetadataCache:
         assert json.loads(cache.read_text()) == [{"name": "new"}]
 
 
+@pytest.mark.local_stdio
 class TestSidecarHandlers:
     def test_every_shared_route_has_a_handler(self) -> None:
         """The sidecar mounts SETTINGS_ROUTES from this handler set; the

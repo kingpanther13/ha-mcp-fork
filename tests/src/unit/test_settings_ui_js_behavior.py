@@ -463,11 +463,6 @@ class TestTranslationHtmlSanitization:
         assert "<em onmouseover" not in result.dom
 
 
-# ---------------------------------------------------------------------------
-# restartAddon() flow
-# ---------------------------------------------------------------------------
-
-
 class TestVersionFooter:
     """The footer at the bottom of the settings page reads from
     /api/settings/info on init and renders the running version and installation
@@ -509,7 +504,7 @@ class TestVersionFooter:
         ("deployment_mode", "expected_label"),
         [
             ("embedded", "embedded"),
-            ("sidecar", "sidecar"),
+            pytest.param("sidecar", "sidecar", marks=pytest.mark.local_stdio),
             ("addon", "app/add-on"),
             ("docker", "container/docker"),
             ("git", "source checkout"),
@@ -553,7 +548,10 @@ class TestVersionFooter:
 
     @pytest.mark.parametrize(
         ("deployment_mode", "translated_label"),
-        [("embedded", "intégré"), ("sidecar", "accompagnement")],
+        [
+            ("embedded", "intégré"),
+            pytest.param("sidecar", "accompagnement", marks=pytest.mark.local_stdio),
+        ],
     )
     def test_server_mode_labels_stay_raw_when_footer_phrase_is_localized(
         self,

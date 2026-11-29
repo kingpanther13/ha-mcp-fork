@@ -79,7 +79,13 @@ async def test_backup_fixture_overrides_existing_legacy_directory(
 
 
 @pytest.mark.parametrize(
-    "backend", ["embedded", "haos_inaddon", "haos_embedded", "haos_stdio"]
+    "backend",
+    [
+        "embedded",
+        "haos_inaddon",
+        "haos_embedded",
+        pytest.param("haos_stdio", marks=pytest.mark.local_stdio),
+    ],
 )
 def test_backup_fixture_preserves_out_of_process_environment(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, backend: str
@@ -108,6 +114,7 @@ def developer_home(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("HAMCP_BACKUP_DIR", str(tmp_path / "developer-backups"))
 
 
+@pytest.mark.local_stdio
 @pytest.mark.usefixtures("developer_home")
 async def test_the_stdio_server_keeps_its_backups_in_its_disposable_directory(
     core_client: HomeAssistantClient, tmp_path: Path
