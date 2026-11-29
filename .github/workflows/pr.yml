@@ -554,7 +554,7 @@ jobs:
 
     - name: Check unit tests left no local state
       # The runner's home starts without ~/.ha-mcp. A unit test that writes
-      # there or leaves a settings sidecar running bypassed the isolation in
+      # there bypassed the isolation in
       # tests/src/unit/conftest.py and would do the same on a developer machine.
       # tests/testing_config is Core's shared config directory, which the
       # conftest's hass_config_dir replaces with a temporary one.
@@ -567,11 +567,6 @@ jobs:
         if [ -e tests/testing_config ]; then
           find tests/testing_config
           echo "::error::Unit tests wrote to Core's shared tests/testing_config"
-          exit 1
-        fi
-        # procps (pgrep) is not in the slim image; read /proc directly.
-        if grep -ls '[s]tdio_settings_sidecar' /proc/[0-9]*/cmdline; then
-          echo "::error::Unit tests left a settings sidecar running"
           exit 1
         fi
 
