@@ -180,7 +180,7 @@ jobs:
         # new edits must be formatted; pre-existing format-debt on
         # untouched files stays grandfathered. Avoids the disruption of a
         # repo-wide sweep while still preventing fresh debt from landing.
-        base_sha=856446cd62ce45edf87dea01f947ec9f46e69e10
+        base_sha=0431d7c26a75b4d7129259b7fc5a753f68c7c13e
         git fetch --depth=1 origin "$base_sha"
         changed_py=$(git diff --name-only --diff-filter=ACMR "${base_sha}" -- '*.py')
         if [ -z "$changed_py" ]; then
@@ -235,7 +235,7 @@ jobs:
     - name: Check the ratchet baselines and files against the base
       if: success() || failure()
       env:
-        BASE_SHA: 856446cd62ce45edf87dea01f947ec9f46e69e10
+        BASE_SHA: 0431d7c26a75b4d7129259b7fc5a753f68c7c13e
       run: |
         base_sha="$BASE_SHA"
         git fetch --depth=1 origin "$base_sha"
