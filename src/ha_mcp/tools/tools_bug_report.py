@@ -306,11 +306,9 @@ def _report_transport(ctx: Context | None) -> tuple[str, str | None]:
 
 
 def detect_mcp_transport() -> str:
-    """Estimate the transport when no live MCP transport is available.
+    """Estimate ``stdio``/``http``/``sse``/``unknown`` without a live session.
 
-    Returns ``stdio`` / ``http`` / ``sse`` / ``unknown``. ha-mcp ships no SSE
-    entry point, so ``sse`` only appears when an operator drives fastmcp's own
-    deprecated SSE transport via ``FASTMCP_TRANSPORT``, an unsupported run shape.
+    ``sse`` means ``FASTMCP_TRANSPORT`` forced fastmcp's unsupported SSE transport.
     """
     # Entry-point script name (e.g. ``ha-mcp-web`` for HTTP;
     # pyproject.toml's [project.scripts] is the source of truth).
@@ -336,9 +334,8 @@ def detect_mcp_transport() -> str:
     if is_embedded():
         return "http"
 
-    # The app (add-on) always serves HTTP. After the explicit hints so an
-    # operator override still wins; before the isatty fallback because
-    # Supervisor-launched containers have piped stdin.
+    # The app always serves HTTP: after the explicit hints so an override wins,
+    # before the isatty fallback because Supervisor pipes stdin.
     if is_running_in_addon():
         return "http"
 
@@ -1059,11 +1056,8 @@ class BugReportTools:
                     "CRITICAL: Always ANONYMIZE before showing or filing the report!"
                 ),
             }
-            if warnings := [
-                warning
-                for warning in (route_warning, identifier_warning, stdio_warning)
-                if warning
-            ]:
+            notices = (route_warning, identifier_warning, stdio_warning)
+            if warnings := [warning for warning in notices if warning]:
                 result["warnings"] = warnings
             return project_fields(result, parsed_fields)
 
