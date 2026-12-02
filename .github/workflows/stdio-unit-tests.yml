@@ -1,7 +1,8 @@
 name: Local stdio unit tests (deprecated)
 
 on:
-  workflow_dispatch:
+  push:
+    branches: [test/manage-app-december-probes-1ec0c43]
 
 permissions:
   contents: read
