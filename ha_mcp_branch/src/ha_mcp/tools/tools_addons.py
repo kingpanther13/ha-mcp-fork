@@ -3912,7 +3912,9 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                     "object, so an optional key left out is unset, and options=null "
                     "restores the defaults. Also takes network, boot, auto_update, "
                     "watchdog, ingress_panel, audio_input, audio_output and protected "
-                    "(protection mode). Not combined with the options, network, boot, "
+                    "(protection mode; Supervisor lets only its admin role change it, "
+                    "so it refuses the HA-MCP app's manager role). Not combined with "
+                    "the options, network, boot, "
                     "auto_update or watchdog parameters. ha_get_app(slug) shows the "
                     "schema, its translations and boot_config."
                 )
