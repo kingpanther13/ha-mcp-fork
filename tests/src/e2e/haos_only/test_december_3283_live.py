@@ -85,6 +85,12 @@ async def test_esphome_protocol(mcp_client):
     await rpc({"method": "notifications/initialized"})
     tools = (await rpc({"id": 2, "method": "tools/list", "params": {}}))["result"]["tools"]
     assert tools and all(t["name"] for t in tools)
+    assert "list_devices" in {t["name"] for t in tools}
+    devices = await rpc({"id": 3, "method": "tools/call", "params": {"name": "list_devices", "arguments": {}}})
+    assert devices.get("error") is None
+    assert devices["result"].get("isError") is not True
+    assert "content" in devices["result"]
+
 
 
 async def test_dao_form(mcp_client):
