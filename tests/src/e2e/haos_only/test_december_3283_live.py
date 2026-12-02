@@ -10,7 +10,7 @@ from urllib.parse import urlencode
 import pytest
 from haos_runtime import is_haos_inaddon_mode
 
-from ..utilities.assertions import parse_mcp_result
+from ..utilities.assertions import parse_mcp_result, safe_call_tool
 from .test_addon_lifecycle import _get_addon_detail, _resolve_slug
 
 pytestmark = [pytest.mark.haos_only, pytest.mark.timeout(1100)]
@@ -101,7 +101,7 @@ async def test_dao_form(mcp_client):
 
     async def read(route):
         for _ in range(50):
-            r = parse_mcp_result(await mcp_client.call_tool("ha_manage_app", {"slug": slug, "path": "/v2/config", **route}))
+            r = await safe_call_tool(mcp_client, "ha_manage_app", {"slug": slug, "path": "/v2/config", **route})
             body = r.get("response")
             match = re.search(r'<textarea\b[^>]*name="config"[^>]*>(.*?)</textarea>', body, re.S) if isinstance(body, str) else None
             if match:
@@ -137,14 +137,15 @@ async def test_file_editor_form(mcp_client):
     filename = "/homeassistant/ha-mcp-live-" + uuid.uuid4().hex + ".txt"
     content = "December form round trip\n"
     for _ in range(45):
-        result = parse_mcp_result(await mcp_client.call_tool("ha_manage_app", {"slug": slug, "path": "/"}))
+        result = await safe_call_tool(mcp_client, "ha_manage_app", {"slug": slug, "path": "/"})
         if result.get("status_code") == 200:
             break
         await asyncio.sleep(2)
     saved = await call(mcp_client, slug=slug, path="/api/save", method="POST",
                        request_headers={"Content-Type": "application/x-www-form-urlencoded"},
                        body=urlencode({"filename": filename, "text": content}))
-    assert isinstance(saved["response"], dict) and not saved["response"].get("error", True)
+    receipt = json.loads(saved["response"]) if isinstance(saved["response"], str) else saved["response"]
+    assert receipt["error"] is False and receipt["file"] == filename
     read = await call(mcp_client, slug=slug, path="/api/file?" + urlencode({"filename": filename}))
     assert read["response"] == content
 
