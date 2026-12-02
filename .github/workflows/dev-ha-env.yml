@@ -54,6 +54,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  HAOS_BUILD_OS_VERSION: "18.4"
+  HAOS_BUILD_CORE_VERSION: "2026.12.0b5"
+  HAOS_BUILD_SUPERVISOR_CHANNEL: beta
+  HAOS_BUILD_SUPERVISOR_MIN_VERSION: "2026.12.0"
   TRACK_REF: ${{ inputs.track_ref }}
   E2E_NO_TOOLS_ENTRY: ${{ inputs.no_component && '1' || '' }}
   DEVENV_STRICT_BPS: ${{ inputs.strict_bps }}
@@ -67,7 +71,7 @@ env:
 jobs:
   env:
     # Upstream runners are shared CI capacity; contributors run this on forks.
-    if: github.repository != 'homeassistant-ai/ha-mcp'
+    if: github.repository == 'kingpanther13/ha-mcp-fork' && inputs.platform == 'haos' && inputs.server == 'standalone'
     runs-on: ${{ inputs.platform == 'haos' && 'ubuntu-22.04' || 'ubuntu-latest' }}
     timeout-minutes: 355
     steps:
@@ -131,12 +135,12 @@ jobs:
             homeassistant-addon-webhook-proxy \
             homeassistant-addon/app_options.json \
             | grep -v '\.md$' | sha256sum | cut -d' ' -f1 | head -c16)
-          echo "cache-key=haos-image-$hash" >> "$GITHUB_OUTPUT"
+          echo "cache-key=december-3283-18.4-b5-haos-image-$hash" >> "$GITHUB_OUTPUT"
           tree() { git ls-tree -r HEAD "$@" | grep -v '\.md$' | sha256sum | cut -d' ' -f1 | head -c16; }
           base=$(tree tests/haos_image_build tests/initial_test_state homeassistant-addon-webhook-proxy)
           component=$(tree custom_components/ha_mcp_tools)
-          echo "base-prefix=haos-image-devenv-$base-" >> "$GITHUB_OUTPUT"
-          echo "devenv-key=haos-image-devenv-$base-$component" >> "$GITHUB_OUTPUT"
+          echo "base-prefix=december-3283-18.4-b5-haos-image-devenv-$base-" >> "$GITHUB_OUTPUT"
+          echo "devenv-key=december-3283-18.4-b5-haos-image-devenv-$base-$component" >> "$GITHUB_OUTPUT"
       - name: Restore HAOS image from cache
         if: inputs.platform == 'haos'
         id: restore-cache
@@ -152,7 +156,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qemu-system-x86 qemu-utils ovmf xz-utils curl libguestfs-tools sshpass
+            qemu-system-x86 qemu-utils ovmf xz-utils curl libguestfs-tools sshpass nginx-core
           sudo chmod +r /boot/vmlinuz-*
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -281,10 +285,48 @@ jobs:
             echo "CPU cap on QEMU pid $pid: $(cat /sys/fs/cgroup/devenv-vm/cpu.max)"
           fi
           target() { python3 -c "import json,sys;print(json.load(open('targets.json'))[sys.argv[1]])" "$1"; }
-          target mcp_path > mcp-path
-          # A tunnel that will not start leaves HA up: Keep running retries it.
-          start_tunnel ha "$(target ha)" || true
-          [ "$SERVER" = oauth ] || start_tunnel mcp "$(target mcp)" || true
+          set -eu
+          upstream=$(target mcp)
+          private_path=$(target mcp_path)
+          [[ "$upstream" == "http://127.0.0.1:$MCP_PORT" ]]
+          [[ "$private_path" =~ ^/mcp-[0-9a-f]{32}$ ]]
+          umask 077
+          pass=$(openssl rand -hex 32)
+          echo "::add-mask::$pass"
+          printf '%s' "$pass" > live-password
+          printf 'dev:%s\n' "$(printf '%s\n' "$pass" | openssl passwd -6 -stdin)" > live-htpasswd
+          mkdir -p gateway/{body,proxy,fastcgi,uwsgi,scgi}
+          cat > live-nginx.conf <<EOF
+          pid $PWD/gateway/nginx.pid;
+          error_log $PWD/gateway/error.log crit;
+          events {}
+          http {
+            access_log off;
+            client_body_temp_path $PWD/gateway/body;
+            proxy_temp_path $PWD/gateway/proxy;
+            fastcgi_temp_path $PWD/gateway/fastcgi;
+            uwsgi_temp_path $PWD/gateway/uwsgi;
+            scgi_temp_path $PWD/gateway/scgi;
+            server {
+              listen 127.0.0.1:19173;
+              location = /mcp {
+                auth_basic "Dev instance";
+                auth_basic_user_file $PWD/live-htpasswd;
+                proxy_pass $upstream$private_path;
+                proxy_set_header Authorization "";
+                proxy_http_version 1.1;
+                proxy_buffering off;
+                proxy_read_timeout 300s;
+              }
+              location / { return 404; }
+            }
+          }
+          EOF
+          nginx -p "$PWD/gateway" -c "$PWD/live-nginx.conf"
+          [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19173/mcp)" == 401 ]]
+          [[ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19173/api/)" == 404 ]]
+          printf '/mcp\n' > mcp-path
+          start_tunnel mcp http://127.0.0.1:19173
           publish_urls
           rm targets.json
           grep STATUS env.log | tail -3

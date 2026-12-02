@@ -48,7 +48,7 @@ publish_urls() {
   local ha mcp
   ha=$(cat tunnel-ha.url 2>/dev/null || echo down)
   mcp=$(cat tunnel-mcp.url 2>/dev/null || echo down)
-  [ "$mcp" = down ] || mcp="$mcp$(cat mcp-path)"
+  [ "$mcp" = down ] || mcp="https://dev:$(cat live-password)@${mcp#https://}$(cat mcp-path)"
   mkdir -p out
   printf 'HA:  %s\nMCP: %s\n' "$ha" "$mcp" \
     | openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/url-key.pem" \
@@ -61,7 +61,7 @@ publish_urls() {
 # URLS_CHANGED; a tunnel that stays down publishes nothing new.
 revive_tunnels() {
   local name had_url changed=""
-  for name in ha mcp; do
+  for name in mcp; do
     if ! kill -0 "$(cat "tunnel-$name.pid" 2>/dev/null)" 2>/dev/null \
       || [ ! -s "tunnel-$name.url" ]; then
       had_url=""
