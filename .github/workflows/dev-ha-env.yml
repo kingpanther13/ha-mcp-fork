@@ -71,7 +71,7 @@ env:
 jobs:
   env:
     # Upstream runners are shared CI capacity; contributors run this on forks.
-    if: github.repository == 'kingpanther13/ha-mcp-fork' && inputs.platform == 'haos' && inputs.server == 'standalone'
+    if: github.repository == 'kingpanther13/ha-mcp-fork' && inputs.platform == 'haos' && (inputs.server == 'embedded' || inputs.server == 'app')
     runs-on: ${{ inputs.platform == 'haos' && 'ubuntu-22.04' || 'ubuntu-latest' }}
     timeout-minutes: 355
     steps:
@@ -288,8 +288,12 @@ jobs:
           set -eu
           upstream=$(target mcp)
           private_path=$(target mcp_path)
-          [[ "$upstream" == "http://127.0.0.1:$MCP_PORT" ]]
-          [[ "$private_path" =~ ^/mcp-[0-9a-f]{32}$ ]]
+          [[ "$upstream" =~ ^http://(127\.0\.0\.1|localhost):[0-9]+$ ]]
+          case "$SERVER" in
+            embedded) [[ "$private_path" == "/api/webhook/mcp_e2e_ha_mcp_server_haos" ]] ;;
+            app) [[ "$private_path" == "/mcp_e2e_test_path" ]] ;;
+            *) exit 1 ;;
+          esac
           umask 077
           pass=$(openssl rand -hex 32)
           echo "::add-mask::$pass"
