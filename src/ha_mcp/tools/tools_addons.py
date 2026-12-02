@@ -914,32 +914,6 @@ async def _resolve_http_route(
             )
         )
 
-    if is_running_in_addon():
-        addon_ip = addon.get("ip_address", "")
-        ingress_port = addon.get("ingress_port")
-        if not addon_ip or not ingress_port:
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.INTERNAL_ERROR,
-                    f"App (add-on) '{addon_name}' is missing network info "
-                    "(ip_address or ingress_port)",
-                    context={
-                        "slug": addon.get("slug"),
-                        "ip_address": addon_ip,
-                        "ingress_port": ingress_port,
-                    },
-                )
-            )
-        # Sibling app (add-on) containers share the hassio bridge, so we hit the
-        # ingress port directly. The X-Ingress-Path / X-Hass-Source headers
-        # are what the app's nginx trusts as authenticated ingress source.
-        headers["X-Ingress-Path"] = ingress_entry
-        headers["X-Hass-Source"] = "core.ingress"
-        return (
-            f"http://{addon_ip}:{ingress_port}/{normalized_path}",
-            headers,
-        )
-
     session = await _create_ingress_session(client, addon["slug"])
     base = client.base_url.rstrip("/")
     headers["Cookie"] = f"ingress_session={session}"
@@ -981,29 +955,6 @@ async def _resolve_ws_route(
                 f"App (add-on) '{addon_name}' is missing ingress_entry",
                 context={"slug": addon.get("slug")},
             )
-        )
-
-    if is_running_in_addon():
-        addon_ip = addon.get("ip_address", "")
-        ingress_port = addon.get("ingress_port")
-        if not addon_ip or not ingress_port:
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.INTERNAL_ERROR,
-                    f"App (add-on) '{addon_name}' is missing network info "
-                    "(ip_address or ingress_port)",
-                    context={
-                        "slug": addon.get("slug"),
-                        "ip_address": addon_ip,
-                        "ingress_port": ingress_port,
-                    },
-                )
-            )
-        headers["X-Ingress-Path"] = ingress_entry
-        headers["X-Hass-Source"] = "core.ingress"
-        return (
-            f"ws://{addon_ip}:{ingress_port}/{normalized_path}",
-            headers,
         )
 
     session = await _create_ingress_session(client, addon["slug"])
