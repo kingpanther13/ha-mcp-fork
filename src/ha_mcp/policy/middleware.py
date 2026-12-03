@@ -184,10 +184,10 @@ class PolicyMiddleware(Middleware):
         )
         if key is not None:
 
-            async def dispatch_approved(approved_context: MiddlewareContext) -> Any:
+            async def dispatch_approved(context: MiddlewareContext) -> Any:
                 marker = active_exchange.set(key)
                 try:
-                    return await call_next(approved_context)
+                    return await call_next(context)
                 finally:
                     active_exchange.reset(marker)
 
