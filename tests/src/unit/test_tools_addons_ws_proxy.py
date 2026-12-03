@@ -20,6 +20,7 @@ import json
 import pytest
 from homeassistant.core import HomeAssistant
 
+from ha_mcp.policy.app_exchange import active_exchange, exchange_key
 from ha_mcp.tools.addon_ws_exchange import WebSocketExchange
 
 from ._core_client import routed_client as routed_client
@@ -138,17 +139,21 @@ class TestFrames:
         )
         assert "subprotocol" in str(error)
 
-    async def test_ingress_upgrade_cannot_confirm_an_app_responded(
+    async def test_ingress_upgrade_alone_never_sends_the_follow_up(
         self, core_route: Route
     ) -> None:
         core_route.supervisor.running()
-        result = await manage(
-            core_route.client,
-            slug=SLUG,
-            path="/ws",
-            websocket=WebSocketExchange(subprotocol="updates"),
-        )
+        opts = WebSocketExchange(subprotocol="updates", next_text="confirm")
+        wire = {"slug": SLUG, "path": "/ws", "websocket": opts.model_dump()}
+        marker = active_exchange.set(exchange_key("ha_manage_app", wire))
+        try:
+            result = await manage(
+                core_route.client, slug=SLUG, path="/ws", websocket=opts
+            )
+        finally:
+            active_exchange.reset(marker)
         assert result["messages"] == []
+        assert result["next_text_sent"] is False
         assert "no app data frame" in result["hint"]
 
     async def test_json_frames_are_parsed_and_text_kept(
