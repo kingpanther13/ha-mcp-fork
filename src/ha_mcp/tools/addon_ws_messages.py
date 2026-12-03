@@ -171,14 +171,19 @@ async def _collect_ws_messages_loop(
             return collected, total_size, "silence" if not wait_for_close else "timeout"
         except websockets.exceptions.ConnectionClosed:
             return collected, total_size, "server_closed"
-        if isinstance(message, bytes):
-            if not include_binary:
-                continue
-            if len(message) > max_size - total_size:
+        if include_binary:
+            size = len(message if isinstance(message, bytes) else message.encode())
+            if size > max_size - total_size:
                 return collected, total_size, "size_limit"
-            encoded = base64.b64encode(message).decode("ascii")
-            collected.append(json.dumps({"base64": encoded}))
-            total_size += len(message)
+            frame = (
+                {"base64": base64.b64encode(message).decode("ascii")}
+                if isinstance(message, bytes)
+                else {"text": message}
+            )
+            collected.append(json.dumps(frame))
+            total_size += size
+            continue
+        if isinstance(message, bytes):
             continue
         clean = ANSI_ESCAPE_RE.sub("", message)
         collected.append(clean)
@@ -236,3 +241,11 @@ async def run_ws_session(
             include_binary=exchange is not None,
         )
     return collected, total_size, close_reason, round(time.monotonic() - start_time, 2)
+
+
+def parse_ws_message(message: str) -> Any:
+    """Decode structured app messages and preserve plain text."""
+    try:
+        return json.loads(message)
+    except ValueError:
+        return message

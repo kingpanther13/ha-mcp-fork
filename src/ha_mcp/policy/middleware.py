@@ -173,11 +173,15 @@ class PolicyMiddleware(Middleware):
         if _passes_ungated(name, args):
             return await call_next(context)
 
+        wire_args = context.message.arguments or {}
+        key = exchange_key(name, wire_args)
+        if key is not None:
+            # A JSON-looking text frame is still literal app data on the wire.
+            args = wire_args
         args_hash = compute_args_hash(args)
         resumed = ApprovalContinuation.resume(
             context, self._queue, name, args_hash, policy
         )
-        key = exchange_key(name, context.message.arguments or {})
         if key is not None:
 
             async def dispatch_approved(approved_context: MiddlewareContext) -> Any:
@@ -220,9 +224,11 @@ class PolicyMiddleware(Middleware):
         # device entities are read inside the tool, after this gate. A
         # capture_entities call names its entities, and the states it captures
         # are as unseen by the first approval as by a remembered one.
-        dynamic_targets = has_dynamic_selector_targets(
-            name, args
-        ) or has_unresolved_scene_members(name, args)
+        dynamic_targets = (
+            has_dynamic_selector_targets(name, args)
+            or has_unresolved_scene_members(name, args)
+            or exchange_key(name, args) is not None
+        )
         remember_minutes = (
             0 if dynamic_targets else rule.remember_minutes if rule else 0
         )

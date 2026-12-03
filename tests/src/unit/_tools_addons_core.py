@@ -146,6 +146,7 @@ class TargetApp:
     # A WebSocket peer: the frames it sends (once ``hold`` is set, if given),
     # then it closes unless told to stay open; a status refuses the handshake.
     frames: list[str | bytes] = field(default_factory=list)
+    protocols: tuple[str, ...] = ()
     hold: asyncio.Event | None = None
     stay_open: bool = False
     ws_status: int | None = None
@@ -187,7 +188,7 @@ class TargetApp:
     async def _websocket(self, request: web.Request) -> web.StreamResponse:
         if self.ws_status is not None:
             return web.Response(status=self.ws_status)
-        ws = web.WebSocketResponse()
+        ws = web.WebSocketResponse(protocols=self.protocols)
         await ws.prepare(request)
         if self.hold is not None:
             await self.hold.wait()

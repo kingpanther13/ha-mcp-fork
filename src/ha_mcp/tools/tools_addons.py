@@ -71,6 +71,7 @@ from .addon_ingress_bridge import (
 )
 from .addon_ws_exchange import WebSocketExchange, check_input
 from .addon_ws_messages import (
+    parse_ws_message,
     run_ws_session,
     slice_ws_messages,
     summarize_ws_messages,
@@ -1257,12 +1258,7 @@ def _build_ws_result(
     collection_cap: int,
 ) -> dict[str, Any]:
     """Build the result dict for a completed WebSocket call."""
-    parsed_messages: list[Any] = []
-    for msg in collected:
-        try:
-            parsed_messages.append(json.loads(msg))
-        except json.JSONDecodeError, ValueError:
-            parsed_messages.append(msg)
+    parsed_messages = [parse_ws_message(message) for message in collected]
 
     sliced_messages, pagination = slice_ws_messages(
         parsed_messages, offset=message_offset, limit=message_limit
@@ -1300,6 +1296,11 @@ def _build_ws_result(
 
     if message_offset > 0 or message_limit is not None:
         result["pagination"] = pagination
+    if close_reason == "silence" and not collected:
+        result["hint"] = (
+            "The app sent no readable messages before the silence timeout. "
+            "If its client uses a WebSocket subprotocol, pass it in websocket.subprotocol to receive binary frames."
+        )
 
     if summary_meta is not None and summary_meta["elided_count"] > 0:
         result["summary"] = summary_meta
@@ -1422,40 +1423,11 @@ async def _call_addon_ws(
     python_transform: str | None = None,
     exchange: WebSocketExchange | None = None,
 ) -> dict[str, Any]:
-    """Connect to an app (add-on)'s WebSocket API and collect messages.
+    """Collect app frames through authenticated Core ingress or an explicit port.
 
-    Routing mirrors the HTTP variant (see `_resolve_ws_route`): off-host
-    ingress tunnels through HA Core's `/api/hassio_ingress` proxy; the
-    HA app mode hits the container's ingress port directly;
-    direct-port mode (`port` set) connects to the container's mapped port.
-
-    Args:
-        client: Home Assistant REST client
-        slug: App slug (e.g., "<prefix>_esphome")
-        path: WebSocket endpoint path (e.g., "/ws" for the ESPHome dashboard's command channel)
-        body: Message to send after connecting (JSON-encoded if an object or array, raw if a string)
-        timeout: Max seconds to wait for messages (default 60)
-        debug: Include diagnostic info
-        port: Override port (same as HTTP tool)
-        wait_for_close: If True, collect messages until server closes or timeout.
-            If False, return after first batch of messages (up to 2s of silence).
-        message_limit: Cap on messages collected from the wire. Bounded by the
-            hard ceiling ``_MAX_WS_MESSAGES``. None means "collect up to the
-            ceiling" (legacy behavior).
-        message_offset: Drop this many messages from the start of the collected
-            list before returning. Useful for paginating past a known-noisy
-            header when re-running the same call.
-        summarize: When True (default), collapse runs of non-signal messages
-            (typically YAML config dumps) into short elision markers. Set to
-            False to return the raw stream.
-        python_transform: Optional sandboxed Python expression that post-
-            processes the response. The variable ``response`` is bound to
-            the list of parsed messages (``list[dict | str]``); the value
-            of ``response`` after execution replaces ``messages`` in the
-            output. Use ``ha_get_skill_guide`` for advanced transform patterns.
-
-    Returns:
-        Dictionary with collected messages, metadata, and status.
+    The HA-MCP app reaches Core ingress through the component. Other deployment
+    modes can use Core's ingress endpoint directly. Session, time, message and
+    response-size limits apply to the whole exchange.
     """
     # 1. Sanitize path
     normalized = _app_request_target(path)

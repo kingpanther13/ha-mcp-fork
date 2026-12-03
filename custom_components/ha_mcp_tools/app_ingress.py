@@ -63,16 +63,22 @@ async def _collect(ws: Any, msg: dict[str, Any], start: float) -> dict[str, Any]
         ):
             reason = "server_closed"
             break
-        if frame.type is WSMsgType.TEXT:
-            messages.append(frame.data)
-            size += len(frame.data)
-        elif frame.type is WSMsgType.BINARY and "subprotocol" in msg:
-            if len(frame.data) > msg["max_bytes"] - size:
+        if "subprotocol" in msg and frame.type in (WSMsgType.TEXT, WSMsgType.BINARY):
+            raw = frame.data
+            frame_size = len(raw if isinstance(raw, bytes) else raw.encode())
+            if frame_size > msg["max_bytes"] - size:
                 reason = "size_limit"
                 break
             messages.append(
-                json.dumps({"base64": base64.b64encode(frame.data).decode("ascii")})
+                json.dumps(
+                    {"base64": base64.b64encode(raw).decode("ascii")}
+                    if isinstance(raw, bytes)
+                    else {"text": raw}
+                )
             )
+            size += frame_size
+        elif frame.type is WSMsgType.TEXT:
+            messages.append(frame.data)
             size += len(frame.data)
     return {
         "messages": messages,
