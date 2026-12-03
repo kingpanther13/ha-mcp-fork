@@ -21,6 +21,7 @@ from ..errors import ErrorCode, create_error_response
 from ..renamed_tools import current_tool_name
 from ..tool_dispatch import CALL_PROXY_META_TOOLS, is_approval_management_call
 from ..tools.helpers import raise_tool_error, safe_progress
+from .app_exchange import active_exchange, exchange_key
 from .approval_queue import ApprovalQueue, PendingApproval, compute_args_hash
 from .evaluator import (
     Verdict,
@@ -28,6 +29,7 @@ from .evaluator import (
     find_matching_rule,
     has_dynamic_selector_targets,
     has_unresolved_scene_members,
+    match_rule,
     normalize_stringified_containers,
 )
 from .events import emit_approval_requested
@@ -175,6 +177,26 @@ class PolicyMiddleware(Middleware):
         resumed = ApprovalContinuation.resume(
             context, self._queue, name, args_hash, policy
         )
+        key = exchange_key(name, context.message.arguments or {})
+        if key is not None:
+
+            async def dispatch_approved(approved_context: MiddlewareContext) -> Any:
+                marker = active_exchange.set(key)
+                try:
+                    return await call_next(approved_context)
+                finally:
+                    active_exchange.reset(marker)
+
+            if policy.rule_effect == "allow" and any(
+                rule.tool_name == name
+                and any(p.path == "args" and p.op == "eq" for p in rule.when)
+                and match_rule(rule, name, args, strict=True)
+                for rule in policy.rules
+            ):
+                return await dispatch_approved(context)
+            return await self._gate_approval(
+                context, dispatch_approved, policy, name, args, args_hash, resumed
+            )
         if evaluate(name, args, policy) != Verdict.REQUIRE_APPROVAL:
             return await call_next(context)
 

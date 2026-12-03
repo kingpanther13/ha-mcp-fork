@@ -64,6 +64,7 @@ _conftest_embedded._EMBEDDED_FEATURE_FLAGS["enable_strict_mandatory_bps"] = STRI
 # Developer mode exposes ha_dev_manage_server, the tool that updates the
 # embedded server in place, as on a developer's own instance.
 _conftest_embedded._EMBEDDED_FEATURE_FLAGS["enable_dev_mode"] = True
+_conftest_embedded._EMBEDDED_FEATURE_FLAGS["enable_tool_security_policies"] = True
 
 
 def git(*args: str) -> str:

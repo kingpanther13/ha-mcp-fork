@@ -47,7 +47,8 @@ async def ask_app_ingress(
     slug = addon["slug"]
     name = addon.get("name", slug)
     context = {"slug": slug, "path": path}
-    if not await component_serves(client, CAPABILITY):
+    capability = "app_ingress_ws_protocol" if "subprotocol" in params else CAPABILITY
+    if not await component_serves(client, capability):
         raise_tool_error(
             create_error_response(
                 ErrorCode.COMPONENT_NOT_INSTALLED,

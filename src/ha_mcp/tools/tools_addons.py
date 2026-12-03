@@ -69,6 +69,7 @@ from .addon_ingress_bridge import (
     ingress_http_response,
     ingress_ws_messages,
 )
+from .addon_ws_exchange import WebSocketExchange, check_input
 from .addon_ws_messages import (
     run_ws_session,
     slice_ws_messages,
@@ -1419,6 +1420,7 @@ async def _call_addon_ws(
     message_offset: int = 0,
     summarize: bool = True,
     python_transform: str | None = None,
+    exchange: WebSocketExchange | None = None,
 ) -> dict[str, Any]:
     """Connect to an app (add-on)'s WebSocket API and collect messages.
 
@@ -1487,6 +1489,7 @@ async def _call_addon_ws(
         collection_cap = min(_MAX_WS_MESSAGES, requested)
 
     caller_capped = message_limit is not None
+    check_input(exchange, slug, path, port, body)
     # 4. Running as the app, only the component reaches the app's ingress.
     if port is None and is_running_in_addon():
         ws_url = f"{addon.get('ingress_entry', '')}/{normalized}"
@@ -1499,6 +1502,7 @@ async def _call_addon_ws(
             normalized,
             timeout,
             websocket=True,
+            **(exchange.model_dump(exclude_none=True) if exchange else {}),
             wait_for_close=wait_for_close,
             message_cap=collection_cap,
             max_bytes=_MAX_RESPONSE_SIZE,
@@ -1527,6 +1531,7 @@ async def _call_addon_ws(
                 caller_capped=caller_capped,
                 ssl_context=ssl_context,
                 max_size=_MAX_RESPONSE_SIZE,
+                **({"exchange": exchange} if exchange else {}),
             )
         except websockets.exceptions.InvalidHandshake as e:
             status = (
@@ -3272,8 +3277,10 @@ class AddOnTools:
         message_offset: int,
         summarize: bool,
         python_transform: str | None,
+        exchange: WebSocketExchange | None = None,
     ) -> dict[str, Any]:
         result = await _call_addon_ws(
+            **({"exchange": exchange} if exchange else {}),
             client=self._client,
             slug=slug,
             path=path,
@@ -3352,7 +3359,7 @@ class AddOnTools:
         port: int | None,
         offset: int,
         limit: int | None,
-        websocket: bool,
+        websocket: bool | WebSocketExchange,
         wait_for_close: bool,
         message_limit: int | None,
         message_offset: int,
@@ -3370,6 +3377,8 @@ class AddOnTools:
         configuration: dict[str, Any] | None = None,
         action_options: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        exchange = websocket if isinstance(websocket, WebSocketExchange) else None
+        websocket = bool(websocket)
         validate_action_options(action, action_options, self._ACTION_ENDPOINTS)
         config_data = build_config_payload(
             options, network, boot, auto_update, watchdog, configuration
@@ -3500,6 +3509,7 @@ class AddOnTools:
                 message_offset,
                 summarize,
                 python_transform,
+                exchange,
             )
 
         return await self._execute_http_proxy(
@@ -3676,11 +3686,11 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
             ),
         ] = None,
         websocket: Annotated[
-            bool,
+            bool | WebSocketExchange,
             Field(
                 description="Proxy mode only. Use WebSocket instead of HTTP for an app (add-on) "
                 "WebSocket API. Sends 'body' as the initial message and collects "
-                "responses; command names and body schemas are app/version-specific.",
+                "responses. An object requests the app's WebSocket subprotocol. Binary replies are returned as base64 objects.",
                 default=False,
             ),
         ] = False,
