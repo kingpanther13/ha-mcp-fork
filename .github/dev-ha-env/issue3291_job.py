@@ -18,9 +18,11 @@ JOB = (
 
 async def call(client, tool, **args):
     result = await client.call_tool_mcp(tool, args)
-    data = result.structuredContent or json.loads(result.content[0].text)
-    if result.isError or data.get("success") is False:
+    data = result.structured_content or json.loads(result.content[0].text)
+    if result.is_error or data.get("success") is False:
         error = data.get("error") or {}
+        if isinstance(error, str):
+            raise RuntimeError(f"{tool}: {error[:240]}")
         raise RuntimeError(
             f"{tool}: {error.get('code')} {str(error.get('message'))[:240]}"
         )
