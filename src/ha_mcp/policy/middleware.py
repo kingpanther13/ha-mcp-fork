@@ -21,6 +21,7 @@ from ..errors import ErrorCode, create_error_response
 from ..renamed_tools import current_tool_name
 from ..tool_dispatch import CALL_PROXY_META_TOOLS, is_approval_management_call
 from ..tools.helpers import raise_tool_error, safe_progress
+from .app_exchange import active_exchange, exchange_key
 from .approval_queue import ApprovalQueue, PendingApproval, compute_args_hash
 from .evaluator import (
     Verdict,
@@ -28,6 +29,7 @@ from .evaluator import (
     find_matching_rule,
     has_dynamic_selector_targets,
     has_unresolved_scene_members,
+    match_rule,
     normalize_stringified_containers,
 )
 from .events import emit_approval_requested
@@ -171,10 +173,34 @@ class PolicyMiddleware(Middleware):
         if _passes_ungated(name, args):
             return await call_next(context)
 
+        wire_args = context.message.arguments or {}
+        key = exchange_key(name, wire_args)
+        if key is not None:
+            # A JSON-looking text frame is still literal app data on the wire.
+            args = wire_args
         args_hash = compute_args_hash(args)
         resumed = ApprovalContinuation.resume(
             context, self._queue, name, args_hash, policy
         )
+        if key is not None:
+
+            async def dispatch_approved(approved_context: MiddlewareContext) -> Any:
+                marker = active_exchange.set(key)
+                try:
+                    return await call_next(approved_context)
+                finally:
+                    active_exchange.reset(marker)
+
+            if policy.rule_effect == "allow" and any(
+                rule.tool_name == name
+                and any(p.path == "args" and p.op == "eq" for p in rule.when)
+                and match_rule(rule, name, args, strict=True)
+                for rule in policy.rules
+            ):
+                return await dispatch_approved(context)
+            return await self._gate_approval(
+                context, dispatch_approved, policy, name, args, args_hash, resumed
+            )
         if evaluate(name, args, policy) != Verdict.REQUIRE_APPROVAL:
             return await call_next(context)
 
@@ -198,9 +224,11 @@ class PolicyMiddleware(Middleware):
         # device entities are read inside the tool, after this gate. A
         # capture_entities call names its entities, and the states it captures
         # are as unseen by the first approval as by a remembered one.
-        dynamic_targets = has_dynamic_selector_targets(
-            name, args
-        ) or has_unresolved_scene_members(name, args)
+        dynamic_targets = (
+            has_dynamic_selector_targets(name, args)
+            or has_unresolved_scene_members(name, args)
+            or exchange_key(name, args) is not None
+        )
         remember_minutes = (
             0 if dynamic_targets else rule.remember_minutes if rule else 0
         )

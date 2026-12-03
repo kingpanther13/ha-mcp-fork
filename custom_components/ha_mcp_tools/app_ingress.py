@@ -9,6 +9,7 @@ command does, for the connection's user, and sends the request to Core's
 
 import asyncio
 import base64
+import json
 import re
 import time
 from typing import Any
@@ -62,7 +63,21 @@ async def _collect(ws: Any, msg: dict[str, Any], start: float) -> dict[str, Any]
         ):
             reason = "server_closed"
             break
-        if frame.type is WSMsgType.TEXT:
+        if "subprotocol" in msg and frame.type in (WSMsgType.TEXT, WSMsgType.BINARY):
+            raw = frame.data
+            frame_size = len(raw if isinstance(raw, bytes) else raw.encode())
+            if frame_size > msg["max_bytes"] - size:
+                reason = "size_limit"
+                break
+            messages.append(
+                json.dumps(
+                    {"base64": base64.b64encode(raw).decode("ascii")}
+                    if isinstance(raw, bytes)
+                    else {"text": raw}
+                )
+            )
+            size += frame_size
+        elif frame.type is WSMsgType.TEXT:
             messages.append(frame.data)
             size += len(frame.data)
     return {
@@ -92,13 +107,22 @@ async def _request(
                 session.ws_connect(
                     target,
                     headers=headers,
+                    protocols=[msg["subprotocol"]] if "subprotocol" in msg else (),
                     max_msg_size=MAX_WS_MESSAGE_BYTES,
                 ),
                 10,
             )
             async with ws:
+                if "subprotocol" in msg and ws.protocol != msg["subprotocol"]:
+                    return {
+                        "error": "The app did not select the requested WebSocket subprotocol.",
+                        "handshake": True,
+                        "status": 101,
+                    }
                 if body is not None:
                     await ws.send_str(body)
+                if "next_text" in msg:
+                    await ws.send_str(msg["next_text"])
                 return await _collect(ws, msg, start)
         except WSServerHandshakeError as exc:
             return {
@@ -190,6 +214,8 @@ def command_specs(vol: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
                     vol.Coerce(float), vol.Range(min=1, max=600)
                 ),
                 vol.Optional("websocket", default=False): bool,
+                vol.Optional("subprotocol"): str,
+                vol.Optional("next_text"): vol.All(str, vol.Length(max=16384)),
                 vol.Optional("wait_for_close", default=True): bool,
                 vol.Optional("message_cap", default=MAX_WS_MESSAGES): vol.All(
                     int, vol.Range(min=0, max=MAX_WS_MESSAGES)

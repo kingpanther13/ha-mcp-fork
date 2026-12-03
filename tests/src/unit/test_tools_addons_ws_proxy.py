@@ -20,6 +20,8 @@ import json
 import pytest
 from homeassistant.core import HomeAssistant
 
+from ha_mcp.tools.addon_ws_exchange import WebSocketExchange
+
 from ._core_client import routed_client as routed_client
 from ._tool_errors import rejected_call_body
 from ._tools_addons_core import (
@@ -101,6 +103,40 @@ class TestTheRoute:
 
 
 class TestFrames:
+    async def _negotiated_binary(self, route: Route) -> None:
+        route.supervisor.running()
+        route.target.protocols = ("updates",)
+        route.target.frames = [b"\xff\x00", "next"]
+        result = await manage(
+            route.client,
+            slug=SLUG,
+            path="/ws",
+            websocket=WebSocketExchange(subprotocol="updates"),
+        )
+        assert result["messages"] == [{"base64": "/wA="}, {"text": "next"}]
+
+    async def test_negotiated_binary_through_core(self, core_route: Route) -> None:
+        await self._negotiated_binary(core_route)
+
+    async def test_negotiated_binary_through_component(
+        self, bridge_route: Route
+    ) -> None:
+        await self._negotiated_binary(bridge_route)
+
+    async def test_declined_protocol_returns_native_handshake_error(
+        self, core_route: Route
+    ) -> None:
+        core_route.supervisor.running()
+        error = await rejected_call_body(
+            manage(
+                core_route.client,
+                slug=SLUG,
+                path="/ws",
+                websocket=WebSocketExchange(subprotocol="updates"),
+            )
+        )
+        assert "subprotocol" in str(error)
+
     async def test_json_frames_are_parsed_and_text_kept(
         self, core_route: Route
     ) -> None:

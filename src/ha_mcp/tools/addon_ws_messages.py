@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import re
 import ssl
@@ -11,7 +12,9 @@ from typing import Any
 
 from ha_mcp._vendor import websockets
 from ha_mcp._vendor.websockets.asyncio.client import ClientConnection
+from ha_mcp._vendor.websockets.typing import Subprotocol
 
+from .addon_ws_exchange import WebSocketExchange
 from .coercion import ANSI_ESCAPE_RE
 
 # Substrings that flag a WebSocket message as "signal" for the summarize pass.
@@ -141,6 +144,7 @@ async def _collect_ws_messages_loop(
     caller_capped: bool,
     start_time: float,
     max_size: int,
+    include_binary: bool = False,
 ) -> tuple[list[str], int, str]:
     """Collect messages from an open WebSocket until a stop condition is met."""
     collected: list[str] = []
@@ -167,6 +171,18 @@ async def _collect_ws_messages_loop(
             return collected, total_size, "silence" if not wait_for_close else "timeout"
         except websockets.exceptions.ConnectionClosed:
             return collected, total_size, "server_closed"
+        if include_binary:
+            size = len(message if isinstance(message, bytes) else message.encode())
+            if size > max_size - total_size:
+                return collected, total_size, "size_limit"
+            frame = (
+                {"base64": base64.b64encode(message).decode("ascii")}
+                if isinstance(message, bytes)
+                else {"text": message}
+            )
+            collected.append(json.dumps(frame))
+            total_size += size
+            continue
         if isinstance(message, bytes):
             continue
         clean = ANSI_ESCAPE_RE.sub("", message)
@@ -184,6 +200,7 @@ async def run_ws_session(
     caller_capped: bool,
     ssl_context: ssl.SSLContext | None,
     max_size: int,
+    exchange: WebSocketExchange | None = None,
 ) -> tuple[list[str], int, str, float]:
     """Connect to a WebSocket URL, optionally send body, collect messages.
 
@@ -195,6 +212,7 @@ async def run_ws_session(
     async with websockets.connect(
         ws_url,
         additional_headers=headers,
+        subprotocols=[Subprotocol(exchange.subprotocol)] if exchange else None,
         ping_interval=20,
         ping_timeout=10,
         max_size=5 * 1024 * 1024,  # 5MB max per message
@@ -202,10 +220,16 @@ async def run_ws_session(
         close_timeout=5,
         ssl=ssl_context,
     ) as ws:
+        if exchange and ws.subprotocol != exchange.subprotocol:
+            raise websockets.exceptions.NegotiationError(
+                "The app did not select the requested subprotocol"
+            )
         if body is not None:
             await ws.send(
                 json.dumps(body) if isinstance(body, dict | list) else str(body)
             )
+        if exchange and exchange.next_text is not None:
+            await ws.send(exchange.next_text)
         collected, total_size, close_reason = await _collect_ws_messages_loop(
             ws,
             collection_cap,
@@ -214,5 +238,14 @@ async def run_ws_session(
             caller_capped,
             start_time,
             max_size,
+            include_binary=exchange is not None,
         )
     return collected, total_size, close_reason, round(time.monotonic() - start_time, 2)
+
+
+def parse_ws_message(message: str) -> Any:
+    """Decode structured app messages and preserve plain text."""
+    try:
+        return json.loads(message)
+    except ValueError:
+        return message
