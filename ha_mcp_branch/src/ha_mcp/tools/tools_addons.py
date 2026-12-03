@@ -22,7 +22,6 @@ from pydantic import Field
 
 from ha_mcp._vendor import websockets
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
-from ha_mcp._vendor.websockets.asyncio.client import ClientConnection
 
 from .._version import is_running_in_addon
 from ..client.rest_client import (
@@ -70,7 +69,12 @@ from .addon_ingress_bridge import (
     ingress_http_response,
     ingress_ws_messages,
 )
-from .coercion import ANSI_ESCAPE_RE, JSON_STRING_COERCION
+from .addon_ws_messages import (
+    run_ws_session,
+    slice_ws_messages,
+    summarize_ws_messages,
+)
+from .coercion import JSON_STRING_COERCION
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
@@ -104,124 +108,6 @@ _SUPERVISOR_RESPONSE_TRUNCATION_SUFFIX = (
 # Hard safety cap on WebSocket messages collected per call. `message_limit`
 # can lower this but never raise it.
 _MAX_WS_MESSAGES = 1000
-
-# Substrings that flag a WebSocket message as "signal" for the summarize pass.
-# Keep conservative: false negatives get elided, false positives just mean
-# no elision. Case-insensitive match on the JSON-stringified message.
-_SIGNAL_PATTERNS = re.compile(
-    r"(?:^|[^A-Za-z])(INFO|WARN(?:ING)?|ERROR|FATAL|FAIL(?:ED|URE)?|EXCEPTION|"
-    r"TRACEBACK|Configuration is valid|Successfully|unsuccessful|exit|"
-    r"returncode|Compiling|Linking)",
-    re.IGNORECASE,
-)
-
-# Consecutive non-signal messages needed to trigger elision. Below this,
-# the run passes through untouched.
-_SUMMARIZE_RUN_THRESHOLD = 10
-
-# Messages preserved verbatim at each end of an elided run for context.
-_SUMMARIZE_CONTEXT_KEEP = 2
-
-
-def _slice_ws_messages(
-    messages: list[Any],
-    offset: int,
-    limit: int | None,
-) -> tuple[list[Any], dict[str, Any]]:
-    """Apply offset/limit to a collected WebSocket message list.
-
-    Returns ``(sliced_messages, pagination_metadata)``. Pagination metadata
-    is always returned so the response shape is stable regardless of whether
-    offset/limit were applied.
-    """
-    total_collected = len(messages)
-    offset = max(offset, 0)
-    if offset > total_collected:
-        sliced: list[Any] = []
-    elif limit is None:
-        sliced = messages[offset:]
-    else:
-        limit = max(limit, 0)
-        sliced = messages[offset : offset + limit]
-
-    pagination: dict[str, Any] = {
-        "total_collected": total_collected,
-        "offset": offset,
-        "returned": len(sliced),
-    }
-    if limit is not None:
-        pagination["limit"] = limit
-    return sliced, pagination
-
-
-def _is_signal_message(msg: Any) -> bool:
-    """Return True if ``msg`` looks like a log line or terminal event worth keeping.
-
-    The heuristic errs toward keeping messages — false positives just mean
-    a run doesn't get elided.
-    """
-    if isinstance(msg, (dict, list)):
-        serialized = json.dumps(msg, default=str)
-    else:
-        serialized = str(msg)
-    return bool(_SIGNAL_PATTERNS.search(serialized[:2000]))
-
-
-def _summarize_ws_messages(
-    messages: list[Any],
-    *,
-    run_threshold: int = _SUMMARIZE_RUN_THRESHOLD,
-    context_keep: int = _SUMMARIZE_CONTEXT_KEEP,
-) -> tuple[list[Any], dict[str, Any]]:
-    """Collapse runs of non-signal WebSocket messages into elision markers.
-
-    Each run of ≥ ``run_threshold`` consecutive non-signal entries becomes:
-    ``context_keep`` originals, one elision dict
-    ``{"elided": N, "note": "..."}``, then ``context_keep`` originals.
-    Signal messages always pass through unchanged.
-    """
-    result: list[Any] = []
-    run_start: int | None = None
-    elided_total = 0
-
-    def flush(run_end: int) -> None:
-        nonlocal elided_total
-        assert run_start is not None
-        run_len = run_end - run_start
-        if run_len >= run_threshold:
-            result.extend(messages[run_start : run_start + context_keep])
-            elided_count = run_len - 2 * context_keep
-            result.append(
-                {
-                    "elided": elided_count,
-                    "note": (
-                        f"{elided_count} non-signal messages elided; "
-                        "pass summarize=False for full output"
-                    ),
-                }
-            )
-            result.extend(messages[run_end - context_keep : run_end])
-            elided_total += elided_count
-        else:
-            result.extend(messages[run_start:run_end])
-
-    for i, msg in enumerate(messages):
-        if _is_signal_message(msg):
-            if run_start is not None:
-                flush(i)
-                run_start = None
-            result.append(msg)
-        elif run_start is None:
-            run_start = i
-
-    if run_start is not None:
-        flush(len(messages))
-
-    return result, {
-        "original_count": len(messages),
-        "summarized_count": len(result),
-        "elided_count": elided_total,
-    }
 
 
 def _apply_response_transform(response: Any, expr: str) -> Any:
@@ -1247,46 +1133,6 @@ def _validate_addon_access(
         )
 
 
-async def _collect_ws_messages_loop(
-    ws: ClientConnection,
-    collection_cap: int,
-    timeout: int | float,
-    wait_for_close: bool,
-    caller_capped: bool,
-    start_time: float,
-) -> tuple[list[str], int, str]:
-    """Collect messages from an open WebSocket until a stop condition is met."""
-    collected: list[str] = []
-    total_size = 0
-    while True:
-        remaining = timeout - (time.monotonic() - start_time)
-        if remaining <= 0:
-            return collected, total_size, "timeout"
-        if len(collected) >= collection_cap:
-            # Distinguish caller-set cap from the global safety ceiling so an
-            # agent reading the response can tell "I capped this" from
-            # "ha-mcp's hard ceiling kicked in".
-            return (
-                collected,
-                total_size,
-                "message_limit" if caller_capped else "safety_ceiling",
-            )
-        if total_size >= _MAX_RESPONSE_SIZE:
-            return collected, total_size, "size_limit"
-        recv_timeout = remaining if wait_for_close else min(remaining, 2.0)
-        try:
-            message = await asyncio.wait_for(ws.recv(), timeout=recv_timeout)
-        except TimeoutError:
-            return collected, total_size, "silence" if not wait_for_close else "timeout"
-        except websockets.exceptions.ConnectionClosed:
-            return collected, total_size, "server_closed"
-        if isinstance(message, bytes):
-            continue
-        clean = ANSI_ESCAPE_RE.sub("", message)
-        collected.append(clean)
-        total_size += len(clean)
-
-
 def _tls_setup_error(e: Exception, slug: str) -> NoReturn:
     """Report a CA-store/TLS-context build failure distinctly from network errors."""
     raise_tool_error(
@@ -1392,43 +1238,6 @@ def _raise_connect_failure(
     )
 
 
-async def _run_ws_session(
-    ws_url: str,
-    headers: dict[str, str],
-    body: dict[str, Any] | list[Any] | str | None,
-    collection_cap: int,
-    timeout: int,
-    wait_for_close: bool,
-    caller_capped: bool,
-    ssl_context: ssl.SSLContext | None,
-) -> tuple[list[str], int, str, float]:
-    """Connect to a WebSocket URL, optionally send body, collect messages.
-
-    Returns (collected, total_size, close_reason, elapsed_seconds).
-    Exceptions from the WebSocket handshake or OS-level connect propagate to
-    the caller, which maps them to structured ToolErrors.
-    """
-    start_time = time.monotonic()
-    async with websockets.connect(
-        ws_url,
-        additional_headers=headers,
-        ping_interval=20,
-        ping_timeout=10,
-        max_size=5 * 1024 * 1024,  # 5MB max per message
-        open_timeout=10,
-        close_timeout=5,
-        ssl=ssl_context,
-    ) as ws:
-        if body is not None:
-            await ws.send(
-                json.dumps(body) if isinstance(body, dict | list) else str(body)
-            )
-        collected, total_size, close_reason = await _collect_ws_messages_loop(
-            ws, collection_cap, timeout, wait_for_close, caller_capped, start_time
-        )
-    return collected, total_size, close_reason, round(time.monotonic() - start_time, 2)
-
-
 def _build_ws_result(
     slug: str,
     addon_name: str,
@@ -1454,14 +1263,14 @@ def _build_ws_result(
         except json.JSONDecodeError, ValueError:
             parsed_messages.append(msg)
 
-    sliced_messages, pagination = _slice_ws_messages(
+    sliced_messages, pagination = slice_ws_messages(
         parsed_messages, offset=message_offset, limit=message_limit
     )
 
     summary_meta: dict[str, Any] | None = None
     processed_messages: list[Any] = sliced_messages
     if summarize:
-        processed_messages, summary_meta = _summarize_ws_messages(sliced_messages)
+        processed_messages, summary_meta = summarize_ws_messages(sliced_messages)
 
     transformed = False
     pre_transform_count = len(processed_messages)
@@ -1708,7 +1517,7 @@ async def _call_addon_ws(
         # than as the app being unreachable.
         ssl_context = _build_ws_ssl_context(ws_url, client.verify_ssl, slug)
         try:
-            collected, total_size, close_reason, elapsed = await _run_ws_session(
+            collected, total_size, close_reason, elapsed = await run_ws_session(
                 ws_url,
                 headers,
                 body,
@@ -1717,6 +1526,7 @@ async def _call_addon_ws(
                 wait_for_close,
                 caller_capped=caller_capped,
                 ssl_context=ssl_context,
+                max_size=_MAX_RESPONSE_SIZE,
             )
         except websockets.exceptions.InvalidHandshake as e:
             status = (
@@ -2374,7 +2184,7 @@ async def _send_app_http(
     addon_http_client = build_addon_http_client(client, timeout, slug)
     try:
         async with addon_http_client as http_client:
-            return await http_client.request(
+            response = await http_client.request(
                 method=method.upper(),
                 url=url,
                 headers=request_headers,
@@ -2407,6 +2217,7 @@ async def _send_app_http(
                 ),
             )
         )
+    return response
 
 
 def _app_http_result(
@@ -3013,6 +2824,25 @@ class AddOnTools:
             )
         )
 
+    async def _save_protection(
+        self, slug: str, protected: bool, *, saved: list[str]
+    ) -> None:
+        """Set protection mode; a refusal names the settings already saved."""
+        try:
+            await _supervisor_api_call(
+                self._client,
+                f"/addons/{slug}/security",
+                method="POST",
+                data={"protected": protected},
+            )
+        except ToolError as exc:
+            payload = _tool_error_payload(exc)
+            if not saved or payload is None:
+                raise
+            payload["saved_fields"] = saved
+            payload["not_applied"] = ["protected"]
+            raise tool_error_from_response(payload) from exc
+
     async def _execute_config_mode(
         self, slug: str, config_data: dict[str, Any], *, merge: bool
     ) -> dict[str, Any]:
@@ -3069,12 +2899,7 @@ class AddOnTools:
                 data=config_data,
             )
         if protected is not None:
-            await _supervisor_api_call(
-                self._client,
-                f"/addons/{slug}/security",
-                method="POST",
-                data={"protected": protected},
-            )
+            await self._save_protection(slug, protected, saved=list(config_data))
             config_data["protected"] = protected
         submitted_fields = list(config_data.keys())
         if {"options", "network", "audio_input", "audio_output"} & config_data.keys():
