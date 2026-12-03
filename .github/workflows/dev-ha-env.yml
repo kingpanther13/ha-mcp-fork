@@ -66,6 +66,27 @@ env:
   UV_CACHE_DIR: /tmp/.uv-cache
 
 jobs:
+  checks:
+    if: github.repository == 'kingpanther13/ha-mcp-fork'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.track_ref }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d
+        with:
+          version: "0.13.9"
+      - run: uv python install 3.14
+      - run: uv sync --all-extras --dev
+      - name: Run focused proxy and policy regressions
+        run: uv run pytest -q tests/src/unit/test_tools_addons_ws_proxy.py tests/src/unit/test_tools_addons_http_proxy.py tests/src/unit/test_module_size_ratchet.py tests/src/unit/test_app_ws_exchange.py tests/src/unit/policy/test_middleware_allow_list.py tests/src/unit/policy/test_middleware_approvals.py
+      - name: Type-check the server on Linux
+        if: ${{ !cancelled() }}
+        run: uv run mypy src/
   env:
     # Upstream runners are shared CI capacity; contributors run this on forks.
     if: github.repository == 'kingpanther13/ha-mcp-fork' && inputs.platform == 'haos' && inputs.server == 'embedded' && inputs.no_component
@@ -263,13 +284,6 @@ jobs:
           done
           grep -q '"ready": true' ../../env.log
           uv run python ../../devenv/.github/dev-ha-env/issue3291_job.py
-      - name: Check proxy behavior on both native routes and existing policies
-        working-directory: src
-        run: |
-          uv run pytest -q tests/src/unit/test_tools_addons_ws_proxy.py tests/src/unit/test_tools_addons_http_proxy.py tests/src/unit/test_module_size_ratchet.py tests/src/unit/test_app_ws_exchange.py
-      - name: Type-check the server on Linux
-        working-directory: src
-        run: uv run mypy src/
       - name: Keep running
         run: |
           while kill -0 "$(cat hold.pid)" && kill -0 "$(cat relay.pid)"; do sleep 10; done

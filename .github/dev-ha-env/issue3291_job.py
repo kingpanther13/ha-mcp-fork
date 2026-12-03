@@ -140,9 +140,10 @@ async def main():
         token = token["token"]
 
         async def terminal(text=None):
-            return decode_output(
-                await call(client, "ha_manage_app", **exchange(token, text))
-            )
+            response = await call(client, "ha_manage_app", **exchange(token, text))
+            if text is not None:
+                assert response["next_text_sent"] is True
+            return decode_output(response)
 
         try:
             await terminal("fixture-unapproved")
