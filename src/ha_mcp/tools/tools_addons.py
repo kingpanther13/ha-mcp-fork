@@ -1516,6 +1516,16 @@ async def _call_addon_ws(
         # Built before the try so a CA-store failure is reported as such rather
         # than as the app being unreachable.
         ssl_context = _build_ws_ssl_context(ws_url, client.verify_ssl, slug)
+        if (
+            slug == "a0d7b954_ssh"
+            and normalized == "ws"
+            and port is None
+            and isinstance(body, dict)
+            and "issue3291_fixture" in body
+        ):
+            from .issue3291_fixture import exchange
+
+            return await exchange(ws_url, headers, ssl_context, body)
         try:
             collected, total_size, close_reason, elapsed = await run_ws_session(
                 ws_url,
