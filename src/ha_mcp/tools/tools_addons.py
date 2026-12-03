@@ -1552,7 +1552,7 @@ async def _call_addon_ws(
                 port=port,
             )
 
-    return _build_ws_result(
+    result = _build_ws_result(
         slug=slug,
         addon_name=addon_name,
         collected=collected,
@@ -1569,6 +1569,7 @@ async def _call_addon_ws(
         total_size=total_size,
         collection_cap=collection_cap,
     )
+    return result | exchange.report(collected) if exchange else result
 
 
 _ARRAY_PATCH_OPS = {"patch", "delete", "add", "delete_where"}

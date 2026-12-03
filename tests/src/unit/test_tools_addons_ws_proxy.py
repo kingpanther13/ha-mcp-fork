@@ -132,10 +132,24 @@ class TestFrames:
                 core_route.client,
                 slug=SLUG,
                 path="/ws",
+                port=core_route.target.port,
                 websocket=WebSocketExchange(subprotocol="updates"),
             )
         )
         assert "subprotocol" in str(error)
+
+    async def test_ingress_upgrade_cannot_confirm_an_app_responded(
+        self, core_route: Route
+    ) -> None:
+        core_route.supervisor.running()
+        result = await manage(
+            core_route.client,
+            slug=SLUG,
+            path="/ws",
+            websocket=WebSocketExchange(subprotocol="updates"),
+        )
+        assert result["messages"] == []
+        assert "no app data frame" in result["hint"]
 
     async def test_json_frames_are_parsed_and_text_kept(
         self, core_route: Route

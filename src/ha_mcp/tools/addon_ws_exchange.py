@@ -19,7 +19,7 @@ class WebSocketExchange(BaseModel):
     next_text: str | None = Field(
         default=None,
         max_length=16384,
-        description="One additional text frame after initialization, subject to exact-call authorization in Tool Security Policies.",
+        description="Send one additional text message after the first app data frame. Requires an exact-call authorization in Tool Security Policies.",
     )
 
     @field_validator("subprotocol")
@@ -27,6 +27,16 @@ class WebSocketExchange(BaseModel):
     def valid_protocol(cls, value: str) -> str:
         validate_subprotocols([Subprotocol(value)])
         return value
+
+    def report(self, collected: list[str]) -> dict[str, Any]:
+        metadata: dict[str, Any] = {"websocket_subprotocol": self.subprotocol}
+        if self.next_text is not None:
+            metadata["next_text_sent"] = bool(collected)
+        if not collected:
+            metadata["hint"] = (
+                "The endpoint selected the subprotocol, but no app data frame was collected. Confirm the app's protocol and initialization message."
+            )
+        return metadata
 
 
 def check_input(

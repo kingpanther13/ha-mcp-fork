@@ -63,29 +63,45 @@ async def _collect(ws: Any, msg: dict[str, Any], start: float) -> dict[str, Any]
         ):
             reason = "server_closed"
             break
-        if "subprotocol" in msg and frame.type in (WSMsgType.TEXT, WSMsgType.BINARY):
-            raw = frame.data
-            frame_size = len(raw if isinstance(raw, bytes) else raw.encode())
-            if frame_size > msg["max_bytes"] - size:
-                reason = "size_limit"
-                break
-            messages.append(
-                json.dumps(
-                    {"base64": base64.b64encode(raw).decode("ascii")}
-                    if isinstance(raw, bytes)
-                    else {"text": raw}
-                )
-            )
-            size += frame_size
-        elif frame.type is WSMsgType.TEXT:
-            messages.append(frame.data)
-            size += len(frame.data)
+        used = await _record_frame(ws, msg, frame, messages, msg["max_bytes"] - size)
+        if used is None:
+            reason = "size_limit"
+            break
+        size += used
     return {
         "messages": messages,
         "total_size": size,
         "close_reason": reason,
         "elapsed": round(time.monotonic() - start, 2),
     }
+
+
+async def _record_frame(
+    ws: Any, msg: dict[str, Any], frame: Any, messages: list[str], available: int
+) -> int | None:
+    from aiohttp import WSMsgType
+
+    if frame.type not in (WSMsgType.TEXT, WSMsgType.BINARY):
+        return 0
+    raw = frame.data
+    if "subprotocol" not in msg:
+        if frame.type is WSMsgType.TEXT:
+            messages.append(raw)
+            return len(raw)
+        return 0
+    size = len(raw if isinstance(raw, bytes) else raw.encode())
+    if size > available:
+        return None
+    messages.append(
+        json.dumps(
+            {"base64": base64.b64encode(raw).decode("ascii")}
+            if isinstance(raw, bytes)
+            else {"text": raw}
+        )
+    )
+    if len(messages) == 1 and "next_text" in msg:
+        await ws.send_str(msg["next_text"])
+    return size
 
 
 async def _request(
@@ -121,8 +137,6 @@ async def _request(
                     }
                 if body is not None:
                     await ws.send_str(body)
-                if "next_text" in msg:
-                    await ws.send_str(msg["next_text"])
                 return await _collect(ws, msg, start)
         except WSServerHandshakeError as exc:
             return {

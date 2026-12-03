@@ -144,7 +144,7 @@ async def _collect_ws_messages_loop(
     caller_capped: bool,
     start_time: float,
     max_size: int,
-    include_binary: bool = False,
+    exchange: WebSocketExchange | None = None,
 ) -> tuple[list[str], int, str]:
     """Collect messages from an open WebSocket until a stop condition is met."""
     collected: list[str] = []
@@ -171,23 +171,39 @@ async def _collect_ws_messages_loop(
             return collected, total_size, "silence" if not wait_for_close else "timeout"
         except websockets.exceptions.ConnectionClosed:
             return collected, total_size, "server_closed"
-        if include_binary:
-            size = len(message if isinstance(message, bytes) else message.encode())
-            if size > max_size - total_size:
-                return collected, total_size, "size_limit"
-            frame = (
-                {"base64": base64.b64encode(message).decode("ascii")}
-                if isinstance(message, bytes)
-                else {"text": message}
-            )
-            collected.append(json.dumps(frame))
-            total_size += size
-            continue
+        size = await _record_message(
+            ws, message, exchange, collected, max_size - total_size
+        )
+        if size is None:
+            return collected, total_size, "size_limit"
+        total_size += size
+
+
+async def _record_message(
+    ws: ClientConnection,
+    message: bytes | str,
+    exchange: WebSocketExchange | None,
+    collected: list[str],
+    available: int,
+) -> int | None:
+    if exchange is None:
         if isinstance(message, bytes):
-            continue
+            return 0
         clean = ANSI_ESCAPE_RE.sub("", message)
         collected.append(clean)
-        total_size += len(clean)
+        return len(clean)
+    size = len(message if isinstance(message, bytes) else message.encode())
+    if size > available:
+        return None
+    frame = (
+        {"base64": base64.b64encode(message).decode("ascii")}
+        if isinstance(message, bytes)
+        else {"text": message}
+    )
+    collected.append(json.dumps(frame))
+    if len(collected) == 1 and exchange.next_text is not None:
+        await ws.send(exchange.next_text)
+    return size
 
 
 async def run_ws_session(
@@ -228,8 +244,6 @@ async def run_ws_session(
             await ws.send(
                 json.dumps(body) if isinstance(body, dict | list) else str(body)
             )
-        if exchange and exchange.next_text is not None:
-            await ws.send(exchange.next_text)
         collected, total_size, close_reason = await _collect_ws_messages_loop(
             ws,
             collection_cap,
@@ -238,7 +252,7 @@ async def run_ws_session(
             caller_capped,
             start_time,
             max_size,
-            include_binary=exchange is not None,
+            exchange=exchange,
         )
     return collected, total_size, close_reason, round(time.monotonic() - start_time, 2)
 
