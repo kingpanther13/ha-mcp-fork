@@ -135,6 +135,14 @@ jobs:
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      - name: Keep the baked Supervisor version on first boot
+        run: |
+          image=/tmp/haos-test-image.qcow2
+          settings="$RUNNER_TEMP/issue3291-updater.json"
+          guestfish --ro -a "$image" -m /dev/sda8 download /supervisor/updater.json "$settings"
+          jq '.auto_update = false' "$settings" > "$settings.pinned"
+          guestfish --rw -a "$image" -m /dev/sda8 upload "$settings.pinned" /supervisor/updater.json
+          guestfish --ro -a "$image" -m /dev/sda8 cat /supervisor/updater.json | jq -e '.auto_update == false'
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # renovate: datasource=github-releases depName=astral-sh/uv
