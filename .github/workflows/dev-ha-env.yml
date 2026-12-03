@@ -103,6 +103,8 @@ jobs:
           sparse-checkout: |
             .github/dev-ha-env/hold.py
             .github/dev-ha-env/tunnels.sh
+            .github/dev-ha-env/issue3291_ssh_fixture.sh
+            .github/dev-ha-env/issue3291_job.py
           sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
@@ -143,6 +145,8 @@ jobs:
           jq '.auto_update = false' "$settings" > "$settings.pinned"
           guestfish --rw -a "$image" -m /dev/sda8 upload "$settings.pinned" /supervisor/updater.json
           guestfish --ro -a "$image" -m /dev/sda8 cat /supervisor/updater.json | jq -e '.auto_update == false'
+      - name: Prepare the second host's single test job and the VM's test SSH identity
+        run: bash devenv/.github/dev-ha-env/issue3291_ssh_fixture.sh
       - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           # renovate: datasource=github-releases depName=astral-sh/uv
@@ -250,7 +254,7 @@ jobs:
           name: dev-ha-env-urls
           path: out/dev-ha-env-urls.enc
           retention-days: 1
-      - name: Read the two live controls from the pinned VM
+      - name: Run the separate host's job through the live ha_manage_app tool
         working-directory: src/tests
         run: |
           for i in $(seq 1 120); do
@@ -258,20 +262,7 @@ jobs:
             sleep 3
           done
           grep -q '"ready": true' ../../env.log
-          uv run python - <<'PY'
-          import asyncio, json
-          from pathlib import Path
-          from test_constants import TEST_TOKEN
-          from ha_mcp._vendor.fastmcp import Client
-          from src.e2e.haos_only.test_issue3291_terminal import test_reported_terminal_call, test_same_app_native_frame_types
-          async def main():
-              urls = json.loads(Path("../../targets.json").read_text())
-              info = {"base_url": urls["ha"], "token": TEST_TOKEN, "backend": "haos_embedded"}
-              async with Client(urls["mcp"] + urls["mcp_path"]) as client:
-                  await test_reported_terminal_call(client, info)
-              await test_same_app_native_frame_types(info)
-          asyncio.run(main())
-          PY
+          uv run python ../../devenv/.github/dev-ha-env/issue3291_job.py
       - name: Keep running
         run: |
           while kill -0 "$(cat hold.pid)" && kill -0 "$(cat relay.pid)"; do sleep 10; done
