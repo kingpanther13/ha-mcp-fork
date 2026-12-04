@@ -11,8 +11,10 @@ carry what it saved.
 import contextlib
 from typing import Any
 
+from .._vendor.fastmcp.exceptions import ToolError
 from .config_entry_reload_watch import watch_entry_reload
 from .hacs_backend import abort_flow_id, flow_data, marketplace_entry
+from .helpers import extract_tool_error_message
 from .integration_flow_steps import (
     FlowTarget,
     abort_flow,
@@ -84,17 +86,27 @@ async def set_download_source(
         if outcome.is_open:
             return flow_data(_WRITE, await step_response(client, target, outcome))
         settled = await reloaded() if reloaded is not None else None
-    saved = await _form(client, target)
-    warnings = [*outcome.warnings, *saved.pop("warnings", [])]
+    warnings = list(outcome.warnings)
     if warning := _reload_warning(settled):
         warnings.append(warning)
+    try:
+        saved = await _form(client, target)
+    except ToolError as err:
+        # The source is saved; only the read-back failed.
+        saved = {}
+        warnings.append(
+            "The saved form could not be read back: "
+            f"{extract_tool_error_message(err)}"
+        )
+    warnings += saved.pop("warnings", [])
     return {
         **_WRITE,
         "entry_id": target.entry_id,
         "step": outcome.step,
         "entry_state": settled.get("state") if settled else None,
         **saved,
-        "message": "Home Assistant saved the download source; flow_preview is "
-        "the form read back from it, with the saved choice shown.",
+        "message": "Home Assistant saved the download source; flow_preview, "
+        "when present, is the form read back from it, with the saved choice "
+        "shown.",
         **({"warnings": warnings} if warnings else {}),
     }
