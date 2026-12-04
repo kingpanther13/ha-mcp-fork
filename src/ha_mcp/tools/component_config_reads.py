@@ -127,7 +127,8 @@ async def fetch_entity_lookup_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_ENTITY_LOOKUP, exc)
-        return component_unanswered(WS_ENTITY_LOOKUP, f"refused: {exc!r}")
+        component_unanswered(WS_ENTITY_LOOKUP, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError (a pooled-WS drop or a failed
         # (re)connect) or any other error.
@@ -136,7 +137,8 @@ async def fetch_entity_lookup_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_ENTITY_LOOKUP, exc
         )
-        return component_unanswered(WS_ENTITY_LOOKUP, f"not answered: {exc!r}")
+        component_unanswered(WS_ENTITY_LOOKUP, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     matches = result.get("matches") if isinstance(result, dict) else None
     if not isinstance(matches, list):
@@ -144,7 +146,8 @@ async def fetch_entity_lookup_via_component(
             "%s returned a malformed result (no 'matches' list); falling back to legacy",
             WS_ENTITY_LOOKUP,
         )
-        return component_unanswered(WS_ENTITY_LOOKUP, "malformed result")
+        component_unanswered(WS_ENTITY_LOOKUP, "malformed result")
+        return None
     return matches
 
 
@@ -160,7 +163,8 @@ async def scenes_with_id(client: Any, scene_id: str) -> list[dict[str, Any]] | N
         return None
     rows = [m for m in matches if m.get("platform") == "homeassistant"]
     if any("loaded" not in m for m in rows):
-        return component_unanswered(WS_ENTITY_LOOKUP, "a scene row lacks loaded")
+        component_unanswered(WS_ENTITY_LOOKUP, "a scene row lacks loaded")
+        return None
     return rows
 
 

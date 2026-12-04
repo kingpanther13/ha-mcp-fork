@@ -164,16 +164,19 @@ async def _from_component(client: Any, entity_id: str) -> dict[str, Any] | None:
         )
     except HomeAssistantConnectionError as exc:
         logger.warning("%s got no answer: %s", WS_LOADED_CONFIG, exc)
-        return component_unanswered(WS_LOADED_CONFIG, f"no answer: {exc}")
+        component_unanswered(WS_LOADED_CONFIG, f"no answer: {exc}")
+        return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
         logger.warning("%s failed: %s", WS_LOADED_CONFIG, result.get("error"))
-        return component_unanswered(WS_LOADED_CONFIG, f"refused: {result.get('error')}")
-    reply = result.get("result")
+        component_unanswered(WS_LOADED_CONFIG, f"refused: {result.get('error')}")
+        return None
+    reply: dict[str, Any] | None = result.get("result")
     if _well_formed(reply):
         return reply
-    return component_unanswered(WS_LOADED_CONFIG, "malformed result")
+    component_unanswered(WS_LOADED_CONFIG, "malformed result")
+    return None
 
 
 def _well_formed(reply: Any) -> bool:

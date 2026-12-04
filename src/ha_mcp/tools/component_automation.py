@@ -47,7 +47,8 @@ async def _automation_config(
         )
     except HomeAssistantConnectionError as exc:
         logger.warning("%s %s got no answer: %s", WS_AUTOMATION_CONFIG, action, exc)
-        return component_unanswered(WS_AUTOMATION_CONFIG, f"no answer: {exc}")
+        component_unanswered(WS_AUTOMATION_CONFIG, f"no answer: {exc}")
+        return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             logger.debug("%s is not registered", WS_AUTOMATION_CONFIG)
@@ -56,19 +57,22 @@ async def _automation_config(
             logger.warning(
                 "%s %s failed: %s", WS_AUTOMATION_CONFIG, action, result.get("error")
             )
-        return component_unanswered(
+        component_unanswered(
             WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}"
         )
+        return None
     reply = result.get("result")
     if not isinstance(reply, dict):
-        return component_unanswered(WS_AUTOMATION_CONFIG, f"{action}: no result")
+        component_unanswered(WS_AUTOMATION_CONFIG, f"{action}: no result")
+        return None
     if reply.get("status") == "unavailable":
         logger.warning(
             "%s %s unavailable: %s", WS_AUTOMATION_CONFIG, action, reply.get("error")
         )
-        return component_unanswered(
+        component_unanswered(
             WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}"
         )
+        return None
     return reply
 
 
@@ -79,7 +83,8 @@ async def automation_validate(
     reply = await _automation_config(client, "validate", config=config)
     if reply is not None and reply.get("status"):
         return reply
-    return component_unanswered(WS_AUTOMATION_CONFIG, "validate: no status")
+    component_unanswered(WS_AUTOMATION_CONFIG, "validate: no status")
+    return None
 
 
 async def automation_describe(
@@ -90,7 +95,8 @@ async def automation_describe(
     descriptions = reply.get("descriptions") if reply is not None else None
     if isinstance(descriptions, dict):
         return descriptions
-    return component_unanswered(WS_AUTOMATION_CONFIG, "describe: no descriptions")
+    component_unanswered(WS_AUTOMATION_CONFIG, "describe: no descriptions")
+    return None
 
 
 async def automation_lookup(
@@ -113,5 +119,6 @@ async def automation_lookup(
         capability = SCRIPT_LOOKUP_CAPABILITY
     reply = await _automation_config(client, "lookup", capability=capability, **fields)
     if reply is None or not isinstance(reply.get("found"), bool):
-        return component_unanswered(WS_AUTOMATION_CONFIG, "lookup: no found flag")
+        component_unanswered(WS_AUTOMATION_CONFIG, "lookup: no found flag")
+        return None
     return reply

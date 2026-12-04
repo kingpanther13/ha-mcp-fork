@@ -320,7 +320,8 @@ async def _fetch_services_list_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_SERVICES_LIST, exc)
-        return component_unanswered(WS_SERVICES_LIST, f"refused: {exc!r}")
+        component_unanswered(WS_SERVICES_LIST, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # DEVIATION (see docstring): the legacy path is REST + a per-request WS
         # bridge, NOT the shared pooled WS. A pooled-WS drop or a failed
@@ -331,7 +332,8 @@ async def _fetch_services_list_via_component(
             WS_SERVICES_LIST,
             exc,
         )
-        return component_unanswered(WS_SERVICES_LIST, f"not answered: {exc!r}")
+        component_unanswered(WS_SERVICES_LIST, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if (
         not isinstance(result, dict)
@@ -343,7 +345,8 @@ async def _fetch_services_list_via_component(
             "falling back to legacy",
             WS_SERVICES_LIST,
         )
-        return component_unanswered(WS_SERVICES_LIST, "malformed result")
+        component_unanswered(WS_SERVICES_LIST, "malformed result")
+        return None
     return result
 
 

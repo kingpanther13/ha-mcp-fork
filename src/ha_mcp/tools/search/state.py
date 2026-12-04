@@ -76,7 +76,8 @@ async def fetch_states_via_component(
             invalidate_caps(client)
         else:
             logger.warning("ha_mcp_tools/states failed; fell back to legacy: %r", exc)
-        return component_unanswered("ha_mcp_tools/states", f"refused: {exc!r}")
+        component_unanswered("ha_mcp_tools/states", f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # Mostly HomeAssistantConnectionError (a pooled-WS drop or a failed
         # (re)connect); a WS auth failure or a raw socket error lands here
@@ -85,13 +86,15 @@ async def fetch_states_via_component(
         logger.warning(
             "ha_mcp_tools/states connection error; fell back to legacy: %r", exc
         )
-        return component_unanswered("ha_mcp_tools/states", f"not answered: {exc!r}")
+        component_unanswered("ha_mcp_tools/states", f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("states"), dict):
         logger.warning(
             "ha_mcp_tools/states returned a malformed payload; fell back to legacy"
         )
-        return component_unanswered("ha_mcp_tools/states", "malformed payload")
+        component_unanswered("ha_mcp_tools/states", "malformed payload")
+        return None
     return result
 
 

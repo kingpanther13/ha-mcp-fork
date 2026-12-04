@@ -171,7 +171,8 @@ async def edit_dashboard_via_component(
         # Pre-dispatch cancellation still propagates; after dispatch it cannot
         # establish whether Core saved unless an explicit rejection says so.
         _handle_command_failure(exc, client, url_path, action)
-        return component_unanswered(WS_DASHBOARD_EDIT, f"refused: {exc!r}")
+        component_unanswered(WS_DASHBOARD_EDIT, f"refused: {exc!r}")
+        return None
     return _validate_edit_result(
         raw, url_path, action, hash_supplied=expected_hash is not None
     )

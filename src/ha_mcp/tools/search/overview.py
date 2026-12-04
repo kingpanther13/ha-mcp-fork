@@ -485,7 +485,8 @@ class OverviewMixin(SearchToolsBase):
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                return component_unanswered("ha_mcp_tools/overview", repr(exc))
+                component_unanswered("ha_mcp_tools/overview", repr(exc))
+                return None
             component_unanswered("ha_mcp_tools/overview", f"refused: {exc!r}")
             legacy = await self._legacy_overview(inputs)
             legacy.setdefault("warnings", []).append(

@@ -86,7 +86,8 @@ async def _device_members(
         editor = await ask_component(client, "scene_ignored_domains")
     except HomeAssistantConnectionError as exc:
         # A lost reply is no answer, as for the device read below.
-        editor = component_unanswered("ha_mcp_tools/scene_ignored_domains", repr(exc))
+        component_unanswered("ha_mcp_tools/scene_ignored_domains", repr(exc))
+        editor = None
     if editor is None:
         _refuse_without_component(
             "read of the domains the scene editor ignores",

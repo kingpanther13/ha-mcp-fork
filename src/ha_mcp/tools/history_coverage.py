@@ -95,7 +95,8 @@ async def _recorder_status(
             client, "recorder_status", entity_ids=entity_ids, **params
         )
     except HomeAssistantConnectionError as exc:
-        status = component_unanswered("ha_mcp_tools/recorder_status", repr(exc))
+        component_unanswered("ha_mcp_tools/recorder_status", repr(exc))
+        status = None
     if (
         status is not None
         and _usable(status, entity_ids)

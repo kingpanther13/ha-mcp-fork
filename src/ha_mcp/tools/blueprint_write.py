@@ -163,7 +163,8 @@ async def _check_save_compatible(
         )
     except HomeAssistantConnectionError as exc:
         # A failing check counts as a missing component (custom-component.md).
-        verdict = component_unanswered("ha_mcp_tools/blueprint_validate", repr(exc))
+        component_unanswered("ha_mcp_tools/blueprint_validate", repr(exc))
+        verdict = None
     # ``validation_errors`` is a list of errors, or None for none; anything
     # else, a missing key included, is malformed and counts as no component.
     errors = verdict.get("validation_errors", False) if verdict else False

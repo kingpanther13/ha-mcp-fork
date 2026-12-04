@@ -168,9 +168,10 @@ class GroupTools:
             except HomeAssistantConnectionError as exc:
                 # A read: a lost reply falls back to REST like a refusal.
                 logger.warning("Component snapshot failed; using REST: %r", exc)
-                snapshot = component_unanswered(
+                component_unanswered(
                     "ha_mcp_tools/system_snapshot", repr(exc)
                 )
+                snapshot = None
             states = snapshot.get("states") if snapshot else None
             live = isinstance(states, list)
             if not isinstance(states, list):

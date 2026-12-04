@@ -36,7 +36,8 @@ async def search_registry_names(
             include_disabled=include_disabled,
         )
     except HomeAssistantConnectionError as exc:
-        reply = component_unanswered("ha_mcp_tools/registry_name_search", repr(exc))
+        component_unanswered("ha_mcp_tools/registry_name_search", repr(exc))
+        reply = None
     if reply is None:
         raise_tool_error(
             create_error_response(

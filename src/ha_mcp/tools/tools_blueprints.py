@@ -120,7 +120,8 @@ async def _ask_component_safely(
         return await ask_component(client, command, **params)
     except HomeAssistantConnectionError as exc:
         # A failing read counts as a missing component (custom-component.md).
-        return component_unanswered(f"ha_mcp_tools/{command}", repr(exc))
+        component_unanswered(f"ha_mcp_tools/{command}", repr(exc))
+        return None
 
 
 async def _core_blueprint_domains(client: Any) -> list[str] | None:

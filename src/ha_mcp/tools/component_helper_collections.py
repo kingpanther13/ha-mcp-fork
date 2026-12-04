@@ -76,11 +76,13 @@ async def _read(client: Any, command: str, **kwargs: Any) -> dict[str, Any] | No
         logger.warning(
             "%s failed; using Core's commands: %r", command, exc, exc_info=True
         )
-        return component_unanswered(command, f"not answered: {exc!r}")
+        component_unanswered(command, f"not answered: {exc!r}")
+        return None
     result = raw.get("result") if isinstance(raw, dict) else None
     if isinstance(result, dict):
         return result
-    return component_unanswered(command, "malformed result")
+    component_unanswered(command, "malformed result")
+    return None
 
 
 async def fetch_helper_schemas(client: Any) -> dict[str, Any] | None:
@@ -91,7 +93,8 @@ async def fetch_helper_schemas(client: Any) -> dict[str, Any] | None:
     result = await _read(client, WS_HELPER_SCHEMAS)
     types = result.get("types") if result else None
     if not isinstance(types, dict):
-        return component_unanswered(WS_HELPER_SCHEMAS, "no types")
+        component_unanswered(WS_HELPER_SCHEMAS, "no types")
+        return None
     _SCHEMA_CACHE[client] = (time.monotonic(), types)
     return types
 
@@ -107,9 +110,10 @@ async def read_helper_item(
     target = {"item_id": item_id} if item_id is not None else {"entity_id": entity_id}
     result = await _read(client, WS_HELPER_ITEM, helper_type=helper_type, **target)
     if not result or result.get("success") is not True:
-        return component_unanswered(
+        component_unanswered(
             WS_HELPER_ITEM, f"refused: {(result or {}).get('error')}"
         )
+        return None
     return result
 
 
@@ -136,7 +140,8 @@ async def read_stored_helper_item(
         return result
     error = result.get("error")
     if not (isinstance(error, dict) and error.get("code") == "not_found"):
-        return component_unanswered(WS_HELPER_ITEM, f"refused: {error}")
+        component_unanswered(WS_HELPER_ITEM, f"refused: {error}")
+        return None
     if not helper_id.startswith(f"{helper_type}."):
         raise_not_stored(helper_type, helper_id, name)
     return await read_helper_item(client, helper_type, entity_id=entity_id)
@@ -168,7 +173,8 @@ def _write_outcome(
         return result
     error = result.get("error") or {}
     if error.get("code") == "unavailable":
-        return component_unanswered(WS_HELPER_WRITE, f"unavailable: {error}")
+        component_unanswered(WS_HELPER_WRITE, f"unavailable: {error}")
+        return None
     code = (
         ErrorCode.CONFIG_NOT_FOUND
         if error.get("code") == "not_found"
@@ -201,7 +207,8 @@ async def write_helper_item(
         raise
     except Exception as exc:
         logger.warning("Component helper_write unavailable", exc_info=True)
-        return component_unanswered(WS_HELPER_WRITE, f"not sent: {exc!r}")
+        component_unanswered(WS_HELPER_WRITE, f"not sent: {exc!r}")
+        return None
     if ws is None:
         return None
     kwargs: dict[str, Any] = {
@@ -216,12 +223,14 @@ async def write_helper_item(
     try:
         raw = await ws.send_command(WS_HELPER_WRITE, **kwargs)
     except HomeAssistantCommandNotSent as exc:
-        return component_unanswered(WS_HELPER_WRITE, f"not sent: {exc}")
+        component_unanswered(WS_HELPER_WRITE, f"not sent: {exc}")
+        return None
     except Exception as exc:  # noqa: BLE001 - ends in a tool error
         # Cancellation propagates; only a definitive unknown_command falls back.
         if is_unknown_command(exc):
             invalidate_caps(client)
-            return component_unanswered(WS_HELPER_WRITE, f"refused: {exc!r}")
+            component_unanswered(WS_HELPER_WRITE, f"refused: {exc!r}")
+            return None
         _raise_outcome_unknown(helper_type, action, exc)
     return _write_outcome(
         raw.get("result") if isinstance(raw, dict) else None,

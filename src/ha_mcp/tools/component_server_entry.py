@@ -58,19 +58,22 @@ async def fetch_server_entry_via_component(client: Any) -> dict[str, Any] | None
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_SERVER_ENTRY, exc)
-        return component_unanswered(WS_SERVER_ENTRY, f"refused: {exc!r}")
+        component_unanswered(WS_SERVER_ENTRY, f"refused: {exc!r}")
+        return None
     except Exception as exc:
         # HomeAssistantConnectionError or any other error → legacy probe
         # (which rides the send_websocket_message bridge).
         logger.warning("%s failed; fell back to legacy", WS_SERVER_ENTRY, exc_info=True)
-        return component_unanswered(WS_SERVER_ENTRY, f"not answered: {exc!r}")
+        component_unanswered(WS_SERVER_ENTRY, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if (
         not isinstance(result, dict)
         or "entry_id" not in result
         or result.get("entry_id") == ""
     ):
-        return component_unanswered(WS_SERVER_ENTRY, "malformed result")
+        component_unanswered(WS_SERVER_ENTRY, "malformed result")
+        return None
     return result
 
 

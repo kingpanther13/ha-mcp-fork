@@ -138,7 +138,8 @@ async def history_pages(
             **options,
         )
     except HomeAssistantConnectionError as exc:
-        answer = component_unanswered("ha_mcp_tools/history_page", repr(exc))
+        component_unanswered("ha_mcp_tools/history_page", repr(exc))
+        answer = None
     if answer is not None and isinstance(answer.get("entities"), dict):
         return answer["entities"], []
     component_unanswered("ha_mcp_tools/history_page", "reply without entities")

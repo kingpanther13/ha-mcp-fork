@@ -63,17 +63,20 @@ async def todo_item(
         if isinstance(exc.__cause__, HomeAssistantAuthError):
             # Core's WebSocket commands would resend the rejected token.
             raise
-        return component_unanswered(WS_TODO_ITEM, f"not sent: {exc}")
+        component_unanswered(WS_TODO_ITEM, f"not sent: {exc}")
+        return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
-            return component_unanswered(WS_TODO_ITEM, "unknown_command")
+            component_unanswered(WS_TODO_ITEM, "unknown_command")
+            return None
         raise HomeAssistantError(f"{WS_TODO_ITEM} failed: {result.get('error')}")
     reply = result.get("result")
     if not isinstance(reply, dict):
         raise HomeAssistantError(f"{WS_TODO_ITEM} answered without a reply: {result}")
     if (reply.get("error") or {}).get("code") == "unsupported":
-        return component_unanswered(WS_TODO_ITEM, f"unsupported: {reply['error']}")
+        component_unanswered(WS_TODO_ITEM, f"unsupported: {reply['error']}")
+        return None
     return reply
 
 

@@ -255,7 +255,8 @@ class LogsManageTools:
                 _wait_timeout=RECORDER_DRAIN_SECONDS + _REPLY_MARGIN_SECONDS,
             )
         except HomeAssistantConnectionError as exc:
-            status = component_unanswered("ha_mcp_tools/recorder_status", repr(exc))
+            component_unanswered("ha_mcp_tools/recorder_status", repr(exc))
+            status = None
         # A component read that fails, or a reply without the bridge's fields,
         # counts as no component (docs/agents/custom-component.md).
         if status is not None and status.keys() >= _SETTLED_FIELDS:

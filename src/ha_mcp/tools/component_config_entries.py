@@ -134,10 +134,12 @@ async def fetch_config_entries(
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %r", WS_CONFIG_ENTRIES, exc)
-        return component_unanswered(WS_CONFIG_ENTRIES, f"refused: {exc!r}")
+        component_unanswered(WS_CONFIG_ENTRIES, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         logger.warning("%s connection error: %r", WS_CONFIG_ENTRIES, exc)
-        return component_unanswered(WS_CONFIG_ENTRIES, f"not answered: {exc!r}")
+        component_unanswered(WS_CONFIG_ENTRIES, f"not answered: {exc!r}")
+        return None
     result = raw.get("result") if isinstance(raw, dict) else None
     if not isinstance(result, dict):
         result = {}
@@ -146,7 +148,8 @@ async def fetch_config_entries(
         not isinstance(row, dict) for row in entries
     ):
         logger.debug("%s returned a malformed result", WS_CONFIG_ENTRIES)
-        return component_unanswered(WS_CONFIG_ENTRIES, "malformed result")
+        component_unanswered(WS_CONFIG_ENTRIES, "malformed result")
+        return None
     return ComponentEntries(
         rows=list(entries),
         secret_scrub_degraded=result.get("secret_scrub_degraded") is True,

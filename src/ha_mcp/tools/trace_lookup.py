@@ -77,16 +77,18 @@ async def _component_context(
         result = await client.send_websocket_message(message)
     except HomeAssistantConnectionError as err:
         logger.warning("%s got no answer: %s", TRACE_CONTEXT_COMMAND, err)
-        return component_unanswered(TRACE_CONTEXT_COMMAND, f"no answer: {err}")
+        component_unanswered(TRACE_CONTEXT_COMMAND, f"no answer: {err}")
+        return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             logger.debug("%s is not registered", TRACE_CONTEXT_COMMAND)
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %s", TRACE_CONTEXT_COMMAND, result.get("error"))
-        return component_unanswered(
+        component_unanswered(
             TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}"
         )
+        return None
     parsed = _component_payload(result.get("result"))
     if parsed is None:
         component_unanswered(TRACE_CONTEXT_COMMAND, "no usable reply")

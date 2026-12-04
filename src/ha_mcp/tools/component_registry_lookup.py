@@ -103,7 +103,8 @@ async def fetch_entities_for_config_entry_via_component(
             logger.warning(
                 "%s failed; fell back to legacy: %r", WS_REGISTRY_LOOKUP, exc
             )
-        return component_unanswered(WS_REGISTRY_LOOKUP, f"refused: {exc!r}")
+        component_unanswered(WS_REGISTRY_LOOKUP, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError or any other error → legacy (the
         # legacy entity_registry/list dump rides the bridge; see module
@@ -111,7 +112,8 @@ async def fetch_entities_for_config_entry_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_REGISTRY_LOOKUP, exc
         )
-        return component_unanswered(WS_REGISTRY_LOOKUP, f"not answered: {exc!r}")
+        component_unanswered(WS_REGISTRY_LOOKUP, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     entities = result.get("entities") if isinstance(result, dict) else None
     if not isinstance(entities, list):
@@ -120,7 +122,8 @@ async def fetch_entities_for_config_entry_via_component(
             "falling back to legacy",
             WS_REGISTRY_LOOKUP,
         )
-        return component_unanswered(WS_REGISTRY_LOOKUP, "malformed result")
+        component_unanswered(WS_REGISTRY_LOOKUP, "malformed result")
+        return None
     return entities
 
 
@@ -158,7 +161,8 @@ async def resolve_entities_via_component(
             logger.warning(
                 "%s failed; fell back to legacy: %r", WS_REGISTRY_LOOKUP, exc
             )
-        return component_unanswered(WS_REGISTRY_LOOKUP, f"refused: {exc!r}")
+        component_unanswered(WS_REGISTRY_LOOKUP, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError or any other error → legacy. The
         # simple-delete consumer's legacy per-id retry loop only runs when this
@@ -166,7 +170,8 @@ async def resolve_entities_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_REGISTRY_LOOKUP, exc
         )
-        return component_unanswered(WS_REGISTRY_LOOKUP, f"not answered: {exc!r}")
+        component_unanswered(WS_REGISTRY_LOOKUP, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("entities"), list):
         logger.debug(
@@ -174,5 +179,6 @@ async def resolve_entities_via_component(
             "falling back to legacy",
             WS_REGISTRY_LOOKUP,
         )
-        return component_unanswered(WS_REGISTRY_LOOKUP, "malformed result")
+        component_unanswered(WS_REGISTRY_LOOKUP, "malformed result")
+        return None
     return result

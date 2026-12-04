@@ -133,7 +133,8 @@ async def _registry_fields(
             params,
             exc,
         )
-        return component_unanswered("ha_mcp_tools/registry_fields", repr(exc))
+        component_unanswered("ha_mcp_tools/registry_fields", repr(exc))
+        return None
     if answer is not None and not _well_formed(answer):
         logger.warning(
             "registry_fields answered %s in another shape (keys %s); going on "
@@ -141,7 +142,8 @@ async def _registry_fields(
             params,
             sorted(answer),
         )
-        return component_unanswered("ha_mcp_tools/registry_fields", "malformed")
+        component_unanswered("ha_mcp_tools/registry_fields", "malformed")
+        return None
     return answer
 
 

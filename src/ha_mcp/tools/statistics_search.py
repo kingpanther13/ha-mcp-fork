@@ -38,7 +38,8 @@ async def matching_statistics(
         )
     except HomeAssistantConnectionError as exc:
         # A failed component read counts as no component.
-        reply = component_unanswered("ha_mcp_tools/entity_aliases", repr(exc))
+        component_unanswered("ha_mcp_tools/entity_aliases", repr(exc))
+        reply = None
     aliases = (reply or {}).get("aliases")
     warnings: list[str] = []
     # A malformed answer counts as no component too.

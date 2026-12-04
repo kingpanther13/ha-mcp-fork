@@ -359,7 +359,8 @@ class EventCallMixin:
             )
         except HomeAssistantCommandNotSent as exc:
             _stop_on_auth(exc, event_type)
-            return component_unanswered(WS_CALL_EVENT, f"not sent: {exc}")
+            component_unanswered(WS_CALL_EVENT, f"not sent: {exc}")
+            return None
         except HomeAssistantConnectionError:
             return _partial_result(event_type, {})
         except Exception as err:  # noqa: BLE001
@@ -376,7 +377,8 @@ class EventCallMixin:
         )
         if payload is _UNKNOWN_COMMAND:
             invalidate_caps(self._client)
-            return component_unanswered(WS_CALL_EVENT, "unknown_command")
+            component_unanswered(WS_CALL_EVENT, "unknown_command")
+            return None
         fields = event_listener_fields(
             _component_listener_counts(payload, event_type), event_type
         )

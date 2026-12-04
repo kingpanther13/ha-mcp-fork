@@ -64,7 +64,8 @@ async def _component_inventory(client: Any) -> list[dict[str, Any]] | None:
         if is_unknown_command(exc):
             invalidate_caps(client)
         logger.debug("Scene inventory component read fell back to REST: %r", exc)
-        return component_unanswered("ha_mcp_tools/search", f"not answered: {exc!r}")
+        component_unanswered("ha_mcp_tools/search", f"not answered: {exc!r}")
+        return None
     if pages is None:
         component_unanswered("ha_mcp_tools/search", "incomplete scene inventory")
     return pages

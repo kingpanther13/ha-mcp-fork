@@ -306,7 +306,8 @@ class ZoneTools:
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                return component_unanswered("ha_mcp_tools/helpers_list", repr(exc))
+                component_unanswered("ha_mcp_tools/helpers_list", repr(exc))
+                return None
             component_unanswered("ha_mcp_tools/helpers_list", f"refused: {exc!r}")
             response = await self._legacy_zone_result(zone_id)
             response.setdefault("warnings", []).append(
@@ -336,7 +337,8 @@ class ZoneTools:
             # The component did not authoritatively enumerate zones (older
             # component with no covered_types): don't trust its list — fall back
             # to the legacy listing silently.
-            return component_unanswered("ha_mcp_tools/helpers_list", "no zone coverage")
+            component_unanswered("ha_mcp_tools/helpers_list", "no zone coverage")
+            return None
         rows = _shape_component_zone_rows(result)
         try:
             entries, registry_error = await self._zone_registry()

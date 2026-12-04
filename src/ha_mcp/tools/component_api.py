@@ -712,12 +712,15 @@ async def ask_component(
     try:
         reply = await client.send_websocket_message({"type": name, **params})
     except HomeAssistantCommandNotSent as exc:
-        return component_unanswered(name, f"not sent: {exc}")
+        component_unanswered(name, f"not sent: {exc}")
+        return None
     if not reply.get("success"):
         if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
             invalidate_caps(client)
-        return component_unanswered(name, f"refused: {reply.get('error')}")
+        component_unanswered(name, f"refused: {reply.get('error')}")
+        return None
     result = reply.get("result")
     if isinstance(result, dict):
         return result
-    return component_unanswered(name, "answered without a result")
+    component_unanswered(name, "answered without a result")
+    return None

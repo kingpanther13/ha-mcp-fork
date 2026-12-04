@@ -133,7 +133,8 @@ async def fetch_registries_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_REGISTRIES, exc)
-        return component_unanswered(WS_REGISTRIES, f"refused: {exc!r}")
+        component_unanswered(WS_REGISTRIES, f"refused: {exc!r}")
+        return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError: a pooled-WS drop or a failed
         # (re)connect. The capture
@@ -142,7 +143,8 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_REGISTRIES, exc
         )
-        return component_unanswered(WS_REGISTRIES, f"not answered: {exc!r}")
+        component_unanswered(WS_REGISTRIES, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if not isinstance(result, dict) or not _has_valid_shape(
         result, registries, category_scopes
@@ -150,7 +152,8 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s returned an unexpected shape; fell back to legacy", WS_REGISTRIES
         )
-        return component_unanswered(WS_REGISTRIES, "malformed result")
+        component_unanswered(WS_REGISTRIES, "malformed result")
+        return None
     return result
 
 

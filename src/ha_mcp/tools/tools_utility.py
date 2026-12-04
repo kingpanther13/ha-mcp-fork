@@ -314,7 +314,8 @@ class UtilityTools:
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                return component_unanswered(WS_TEMPLATE_DIAGNOSE, repr(exc)), None
+                component_unanswered(WS_TEMPLATE_DIAGNOSE, repr(exc))
+                return None, None
             logger.warning("ha_mcp_tools/template_diagnose failed: %r", exc)
             component_unanswered(WS_TEMPLATE_DIAGNOSE, f"refused: {exc!r}")
             return None, f"line lookup failed: {exc}"

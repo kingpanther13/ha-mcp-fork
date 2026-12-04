@@ -805,7 +805,8 @@ class ComponentSearchMixin(LegacySearchMixin):
         if isinstance(exc, (HomeAssistantCommandError, HomeAssistantCommandTimeout)):
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                return component_unanswered("ha_mcp_tools/search", repr(exc))
+                component_unanswered("ha_mcp_tools/search", repr(exc))
+                return None
             component_unanswered("ha_mcp_tools/search", f"refused: {exc!r}")
             warning = f"component search path failed ({exc}); served via legacy path"
             log_message = "ha_mcp_tools/search failed; fell back to legacy: %r"

@@ -81,14 +81,16 @@ async def _fetch_exposure_via_component(client: Any) -> dict[str, Any] | None:
             invalidate_caps(client)
         else:
             logger.warning("%s failed; read Core's list: %r", WS_EXPOSURE, exc)
-        return component_unanswered(WS_EXPOSURE, f"not answered: {exc!r}")
+        component_unanswered(WS_EXPOSURE, f"not answered: {exc!r}")
+        return None
     result = raw.get("result")
     if not (
         isinstance(result, dict)
         and isinstance(result.get("exposed_entities"), dict)
         and isinstance(result.get("entity_info"), dict)
     ):
-        return component_unanswered(WS_EXPOSURE, "malformed result")
+        component_unanswered(WS_EXPOSURE, "malformed result")
+        return None
     return result
 
 
