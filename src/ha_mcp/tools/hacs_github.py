@@ -92,6 +92,20 @@ async def _outcome(
     }
 
 
+async def _open_step(
+    client: Any, target: FlowTarget, outcome: FlowOutcome
+) -> dict[str, Any]:
+    """Core's open step; this action takes no answers, so the driver's
+    message about config and menu_choice is replaced."""
+    answer = await step_response(client, target, outcome)
+    answer["message"] = (
+        "The sign-in flow is open at this step. Call connect_github again with "
+        "flow_id to move on (it takes no config), or with flow_id and abort=True "
+        "to end the flow."
+    )
+    return flow_data(_ACTION, answer)
+
+
 async def connect_github(
     ws_client: Any, *, client: Any, flow_id: str | None, abort: bool | None
 ) -> dict[str, Any]:
@@ -101,13 +115,12 @@ async def connect_github(
             _ACTION, await abort_flow(client, target, abort_flow_id(flow_id))
         )
     if flow_id is None:
-        opened = await advance_flow(client, target)
-        return flow_data(_ACTION, await step_response(client, target, opened))
+        return await _open_step(client, target, await advance_flow(client, target))
     outcome = await advance_flow(client, target, flow_id=flow_id)
     if outcome.is_open and outcome.step.get("type") == "form":
         # The confirmation form has no fields; answering it asks GitHub for
         # the code.
         outcome = await advance_flow(client, target, flow_id=flow_id, config={})
     if outcome.is_open:
-        return flow_data(_ACTION, await step_response(client, target, outcome))
+        return await _open_step(client, target, outcome)
     return await _outcome(ws_client, flow_id, outcome)
