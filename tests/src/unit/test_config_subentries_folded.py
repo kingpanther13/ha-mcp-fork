@@ -177,7 +177,9 @@ async def any_client(
     """``client`` without and with the ``ha_mcp_tools`` component, whose flow
     steps come from Core's own flow tools (``llm``)."""
     if request.param == "component":
-        request.getfixturevalue("component_core_client")
+        from custom_components.ha_mcp_tools import websocket_api
+
+        websocket_api.async_register_commands(hass)
         assert await async_setup_component(hass, "llm", {})
     return client
 

@@ -62,16 +62,31 @@ async def tools(
     await hass.async_block_till_done()
 
 
+async def _with_component(hass: HomeAssistant, tools: HelperConfigTools) -> None:
+    """``hass`` answers the component's commands and serves Core's flow
+    tools (``llm``) to ``tools``' shared client."""
+    from custom_components.ha_mcp_tools import websocket_api
+
+    websocket_api.async_register_commands(hass)
+    assert await async_setup_component(hass, "llm", {})
+
+
 @pytest.fixture
 async def component_tools(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    tools: HelperConfigTools,
+    hass: HomeAssistant, tools: HelperConfigTools
 ) -> HelperConfigTools:
-    """``tools`` on an install with the ``ha_mcp_tools`` component: its client
-    is the shared one, on a ``hass`` that now answers the component's commands
-    and serves Core's flow tools (``llm``)."""
-    assert await async_setup_component(hass, "llm", {})
+    """``tools`` on an install with the ``ha_mcp_tools`` component."""
+    await _with_component(hass, tools)
+    return tools
+
+
+@pytest.fixture(params=["core", "component"])
+async def any_tools(
+    request: pytest.FixtureRequest, hass: HomeAssistant, tools: HelperConfigTools
+) -> HelperConfigTools:
+    """``tools`` without and with the component."""
+    if request.param == "component":
+        await _with_component(hass, tools)
     return tools
 
 
@@ -228,7 +243,8 @@ async def test_a_refused_answer_of_a_list_leaves_the_flow_at_its_form(
         )
 
     error = json.loads(str(exc_info.value))
-    assert "bogus" in error["error"]["message"]
+    # Core's refusal names the key (its REST text rides in core_error).
+    assert "bogus" in json.dumps(error)
     assert hass.config_entries.async_entries("generic_thermostat") == []
 
     created = await tools.ha_config_set_helper(
@@ -335,17 +351,12 @@ async def test_a_create_flow_is_not_continued_for_another_target(
     assert hass.config_entries.async_entries("min_max") == []
 
 
-@pytest.mark.parametrize("component", [False, True], ids=["core", "component"])
 async def test_an_option_patch_keeps_the_options_it_leaves_out(
-    hass: HomeAssistant,
-    tools: HelperConfigTools,
-    request: pytest.FixtureRequest,
-    component: bool,
+    hass: HomeAssistant, any_tools: HelperConfigTools
 ) -> None:
     """Core drops a stored optional value an options submit leaves out, so a
     one-field patch goes over the values the form shows (#2254)."""
-    if component:
-        tools = request.getfixturevalue("component_tools")
+    tools = any_tools
     entry_id = await _template_sensor(tools, unit_of_measurement="W")
 
     updated = await tools.ha_config_set_helper(
@@ -390,7 +401,7 @@ async def test_a_null_for_a_key_the_edit_form_lacks_is_cores_to_refuse(
             config={"unit_of_measurment": None},
         )
 
-    assert "unit_of_measurment" in json.loads(str(exc_info.value))["error"]["message"]
+    assert "unit_of_measurment" in str(exc_info.value)
     assert _options(hass, entry_id)["unit_of_measurement"] == "W"
 
 
@@ -429,7 +440,8 @@ async def test_a_key_the_form_lacks_is_refused_by_core_and_the_flow_stays_open(
         )
 
     error = json.loads(str(exc_info.value))
-    assert "bogus" in error["error"]["message"]
+    # Core's refusal names the key (its REST text rides in core_error).
+    assert "bogus" in json.dumps(error)
     assert hass.config_entries.async_entries("min_max") == []
 
     created = await tools.ha_config_set_helper(

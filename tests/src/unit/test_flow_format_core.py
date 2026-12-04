@@ -91,8 +91,8 @@ async def test_compensation_s_object_selector_in_a_section_comes_back_intact(
     hass.config_entries.flow.async_abort(raw["flow_id"])
     assert cores_own(shown["step"]) == expected
     section = _by_name(shown["step"]["fields"])["polynomial_config"]
-    datapoints = _by_name(section["schema"])["datapoints"]
-    assert set(datapoints["selector"]["object"]["fields"]) == {
+    data_points = _by_name(section["schema"])["data_points"]
+    assert set(data_points["selector"]["object"]["fields"]) == {
         "uncompensated_value",
         "compensated_value",
     }
@@ -100,12 +100,12 @@ async def test_compensation_s_object_selector_in_a_section_comes_back_intact(
     created = await tools.ha_config_set_helper(
         helper_type="compensation",
         flow_id=shown["flow_id"],
-        config={"polynomial_config": {"datapoints": _DATAPOINTS, "degree": 1}},
+        config={"polynomial_config": {"data_points": _DATAPOINTS, "degree": 1}},
     )
 
     entry = hass.config_entries.async_get_entry(created["entry_id"])
     assert entry is not None
-    assert entry.options["polynomial_config"]["datapoints"] == _DATAPOINTS
+    assert entry.options["polynomial_config"]["data_points"] == _DATAPOINTS
 
 
 # --- later forms ------------------------------------------------------------------
