@@ -236,13 +236,16 @@ async def test_a_subentry_schema_read_shows_the_form_and_closes_its_flow(
     result = await _get(
         client,
         entry_id=parent.entry_id,
-        include_subentry_schema=True,
+        include_flow="subentry",
         subentry_type="model",
     )
 
-    schema = result["subentry_schema"]
-    assert schema["flow_type"] == "form"
-    assert [field["name"] for field in schema["fields"]] == ["name", "max_tokens"]
+    preview = result["flow_preview"]
+    assert preview["type"] == "form"
+    assert [field["name"] for field in preview["data_schema"]] == [
+        "name",
+        "max_tokens",
+    ]
     assert open_flow_ids(hass) == []
 
 
@@ -252,13 +255,13 @@ async def test_a_subentry_menu_schema_shows_the_menu_and_closes_its_flow(
     result = await _get(
         client,
         entry_id=parent.entry_id,
-        include_subentry_schema=True,
+        include_flow="subentry",
         subentry_type="menu",
     )
 
-    schema = result["subentry_schema"]
-    assert schema["flow_type"] == "menu"
-    assert schema["menu_options"] == ["conversation"]
+    preview = result["flow_preview"]
+    assert preview["type"] == "menu"
+    assert preview["menu_options"] == ["conversation"]
     assert open_flow_ids(hass) == []
 
 
@@ -281,11 +284,11 @@ async def test_a_failed_close_of_the_read_flow_still_returns_the_form(
         result = await _get(
             client,
             entry_id=parent.entry_id,
-            include_subentry_schema=True,
+            include_flow="subentry",
             subentry_type="model",
         )
 
-    assert [field["name"] for field in result["subentry_schema"]["fields"]] == [
+    assert [field["name"] for field in result["flow_preview"]["data_schema"]] == [
         "name",
         "max_tokens",
     ]
@@ -297,7 +300,7 @@ async def test_a_subentry_schema_read_without_a_type_is_refused_unopened(
     hass: HomeAssistant, parent: MockConfigEntry, client: HomeAssistantClient
 ) -> None:
     body = await rejected_call_body(
-        _get(client, entry_id=parent.entry_id, include_subentry_schema=True)
+        _get(client, entry_id=parent.entry_id, include_flow="subentry")
     )
 
     assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
