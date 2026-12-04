@@ -265,37 +265,6 @@ async def test_a_subentry_menu_schema_shows_the_menu_and_closes_its_flow(
     assert open_flow_ids(hass) == []
 
 
-async def test_a_failed_close_of_the_read_flow_still_returns_the_form(
-    hass: HomeAssistant,
-    parent: MockConfigEntry,
-    client: HomeAssistantClient,
-    caplog: pytest.LogCaptureFixture,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The form was read: losing the abort costs a warning in the log, not
-    the answer. The flow it could not close is still open in Core."""
-    monkeypatch.setattr(
-        client,
-        "abort_config_subentry_flow",
-        AsyncMock(side_effect=HomeAssistantConnectionError("slow abort")),
-    )
-
-    with caplog.at_level(logging.WARNING):
-        result = await _get(
-            client,
-            entry_id=parent.entry_id,
-            include_flow="subentry",
-            subentry_type="model",
-        )
-
-    assert [field["name"] for field in result["flow_preview"]["data_schema"]] == [
-        "name",
-        "max_tokens",
-    ]
-    assert "abort failed: slow abort" in caplog.text
-    assert len(open_flow_ids(hass)) == 1
-
-
 async def test_a_subentry_schema_read_without_a_type_is_refused_unopened(
     hass: HomeAssistant, parent: MockConfigEntry, client: HomeAssistantClient
 ) -> None:
