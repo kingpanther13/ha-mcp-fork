@@ -35,6 +35,7 @@ from .component_api import (
     ComponentDiscoveryError,
     component_serves,
     component_supports,
+    component_unanswered,
     component_unasked_warning,
     component_unusable_warning,
     get_component_caps,
@@ -127,14 +128,10 @@ async def fetch_entity_enrichment_via_component(
     Returns ``{id: {area, floor, labels, aliases, full_name}}``: resolved
     area/floor/label NAMES the raw registry entry lacks (it carries
     ``area_id`` / label *ids*) and, with ``entity_enrich_full_name``, the name
-    Home Assistant shows. ``None`` when the component does not advertise the
-    command or no longer knows it (``unknown_command`` → invalidate the cached
-    caps), or when the command fails, gets no answer, loses its connection or
-    answers with a malformed result: the rows then stay as Core serves them.
-
-    The ids are split into ``GET_ENTRIES_CHUNK_SIZE`` chunks (the same bound the
-    sibling ``config/entity_registry/get_entries`` read uses) so a large bulk
-    request cannot produce an over-cap WebSocket frame.
+    Home Assistant shows. ``None`` (the embedded server raises) when the
+    component does not serve the command or its answer is missing or malformed:
+    the rows then stay as Core serves them. The ids go in
+    ``GET_ENTRIES_CHUNK_SIZE`` chunks, so no frame passes the WebSocket cap.
     """
     caps = await get_component_caps(client)
     if not (
@@ -155,6 +152,7 @@ async def fetch_entity_enrichment_via_component(
             result = raw.get("result")
             entities = result.get("entities") if isinstance(result, dict) else None
             if not isinstance(entities, dict):
+                component_unanswered(WS_ENTITY_ENRICH, "malformed result")
                 return None
             merged.update(entities)
     except (HomeAssistantCommandError, *_NO_ANSWER_ERRORS) as exc:
@@ -162,6 +160,7 @@ async def fetch_entity_enrichment_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; skipped enrichment: %r", WS_ENTITY_ENRICH, exc)
+        component_unanswered(WS_ENTITY_ENRICH, f"not answered: {exc!r}")
         return None
     return merged
 

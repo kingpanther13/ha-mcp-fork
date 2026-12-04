@@ -34,6 +34,7 @@ from ..renamed_tools import current_tool_name
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -2011,22 +2012,15 @@ class DevTools:
         the final ``{success, data}`` envelope, or ``None`` to fall back to the
         legacy options-flow submit.
 
-        The write is IDEMPOTENT (it targets a specific merged options set), so —
-        unlike ``ha_call_service`` — a post-send ambiguity is harmless: EVERY
-        component error (capability miss, unknown_command, connection/timeout, or a
-        malformed reply) returns ``None``, and the legacy submit then re-applies the
-        SAME delta, which the entry's ``DATA_LAST_OPTIONS`` guard collapses to a
-        no-op reload if the component's write already landed. ``unknown_command``
-        additionally invalidates the cached caps so the next call re-probes.
+        The write is IDEMPOTENT, so a post-send ambiguity is harmless: EVERY
+        component error returns ``None`` (the embedded server raises instead) and
+        the legacy submit re-applies the SAME delta, which ``DATA_LAST_OPTIONS``
+        collapses to a no-op reload if the component's write landed.
         """
         caps = await get_component_caps(self._client)
         if not component_supports(caps, "server_entry_update"):
             return None
         try:
-            # verify_ssl included so a verify_ssl=False client never establishes (or
-            # keys) a default-verification pooled connection (mirrors the pooled
-            # ``send_websocket_message`` path). ``getattr`` guards duck-typed clients
-            # that omit the attribute — falling back to the pool's global default.
             ws = await get_websocket_client(
                 url=self._client.base_url,
                 token=self._client.token,
@@ -2038,6 +2032,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 exc,
             )
+            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not sent: {exc!r}")
             return None
         deltas: dict[str, Any] = {}
         if pip_spec is not None:
@@ -2059,6 +2054,7 @@ class DevTools:
                     WS_SERVER_ENTRY_UPDATE,
                     exc,
                 )
+            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"refused: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantConnectionError (pooled-WS drop) or a plain post-send
@@ -2069,6 +2065,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 exc,
             )
+            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}")
             return None
         result = raw.get("result")
         if not isinstance(result, dict) or not (
@@ -2079,6 +2076,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 result,
             )
+            component_unanswered(WS_SERVER_ENTRY_UPDATE, "unusable result")
             return None
         return {"success": True, "data": self._component_update_data(result)}
 

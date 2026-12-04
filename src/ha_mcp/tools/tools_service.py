@@ -46,6 +46,7 @@ from .bulk_selector import (
 from .coercion import JSON_STRING_COERCION, parse_json_param, parse_string_list_param
 from .component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -1279,16 +1280,12 @@ class ServiceTools(EventCallMixin):
         **D9 — at-most-once (correctness-critical).** The boundary is PRE-SEND vs
         POST-SEND, NOT "error vs success":
 
-        * PRE-SEND → ``None`` (safe legacy first fire): a capability miss, an
-          ``unknown_command``, or a connection-ESTABLISHMENT failure
-          (``get_websocket_client`` raising before the frame is sent) all mean the
-          component never dispatched. A command-ERROR RESPONSE is also ``None``: it is
-          pre-dispatch for the component's own guards (the D1 domain block and
-          ``ServiceNotFound`` raise before any ``async_call``), and for a non-unknown
-          command error it is the ONE documented residual — an ``async_call`` that
-          mutated state and THEN raised could double-apply on the legacy re-POST.
-          A call asking for a response gets ``service_error`` instead, and is
-          reported, never re-POSTed.
+        * PRE-SEND → ``None`` (safe legacy first fire; the embedded server raises):
+          a capability miss, ``unknown_command``, an ESTABLISHMENT failure or a
+          command-ERROR RESPONSE (pre-dispatch for the D1 block, ``ServiceNotFound``;
+          else the ONE documented residual — an ``async_call`` that mutated state
+          and THEN raised could double-apply on the re-POST). A call asking for a
+          response gets ``service_error`` and is never re-POSTed.
         * POST-SEND → never retried: a confirmation that lapsed comes back as a
           normal result dict (``partial=True`` / ``dispatched=True``). A response-wait
           TIMEOUT (``HomeAssistantCommandTimeout`` — the frame was sent) or any
@@ -1327,6 +1324,7 @@ class ServiceTools(EventCallMixin):
                 WS_CALL_SERVICE,
                 exc,
             )
+            component_unanswered(WS_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         # ``send_command`` transmits the frame INSIDE itself, AFTER its readiness guard
         # and the actual socket write — so exception TYPE marks the send boundary:
@@ -1365,6 +1363,7 @@ class ServiceTools(EventCallMixin):
                 WS_CALL_SERVICE,
                 exc,
             )
+            component_unanswered(WS_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         except HomeAssistantCommandError as exc:
             # unknown_command means the command vanished: invalidate the cached caps so
@@ -1378,6 +1377,7 @@ class ServiceTools(EventCallMixin):
                     WS_CALL_SERVICE,
                     exc,
                 )
+            component_unanswered(WS_CALL_SERVICE, f"refused: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantCommandTimeout (response-wait expired — the frame WAS sent)

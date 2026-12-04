@@ -36,6 +36,7 @@ from ..utils.operation_manager import (
 )
 from .component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -1232,19 +1233,15 @@ class DeviceControlTools:
                 WS_BULK_CALL_SERVICE,
                 exc,
             )
+            component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
             return None
-        # ``send_command`` transmits the batch frame INSIDE itself, AFTER its readiness
-        # guard and the socket write — so exception TYPE marks the send boundary:
-        # ``HomeAssistantCommandNotSent`` is raised ONLY at the readiness guard (the one
-        # provably-never-sent site → safe legacy first fire). A command-ERROR response is
-        # pre-dispatch: the all-guards-first D1 / ServiceNotFound pass raises before any
-        # async_call AND the component's post-dispatch assembly is total (never raises),
-        # so a command error cannot carry a landed write → legacy is safe. A response-
-        # wait TIMEOUT, a send() that raised (bytes may already be on the socket), OR a
-        # post-send transport drop (a mid-await socket close raises plain
-        # ``HomeAssistantConnectionError``) is AMBIGUOUS for the WHOLE batch → report
-        # every op dispatched-but-unconfirmed, NEVER re-dispatch. ``frame_timeout``
-        # honors the per-op ``timeout_seconds`` legacy respects (M-timeout).
+        # Exception TYPE marks the send boundary: ``HomeAssistantCommandNotSent`` (the
+        # readiness guard) and a command-ERROR response (the D1 / ServiceNotFound
+        # guards raise before any async_call; post-dispatch assembly never raises)
+        # are pre-send → legacy, or the embedded server's error. A response-wait
+        # TIMEOUT, a send() that raised or a post-send drop is AMBIGUOUS for the WHOLE
+        # batch → every op dispatched-but-unconfirmed, NEVER re-dispatched.
+        # ``frame_timeout`` honors the per-op ``timeout_seconds`` legacy respects.
         frame_timeout = self._bulk_frame_timeout(valid_operations)
         try:
             raw = await ws.send_command(
@@ -1266,6 +1263,7 @@ class DeviceControlTools:
                 WS_BULK_CALL_SERVICE,
                 exc,
             )
+            component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         except HomeAssistantCommandError as exc:
             # unknown_command → invalidate the cached caps so the next call re-probes;
@@ -1278,6 +1276,7 @@ class DeviceControlTools:
                     WS_BULK_CALL_SERVICE,
                     exc,
                 )
+            component_unanswered(WS_BULK_CALL_SERVICE, f"refused: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantCommandTimeout (the response-wait expired — the batch frame
