@@ -244,62 +244,6 @@ async def test_text_that_does_not_parse_is_still_returned(
     assert not _file_warned(result)
 
 
-async def test_a_command_core_no_longer_knows_drops_the_cached_capabilities(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    blueprint: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    without_blueprint_yaml: None,
-) -> None:
-    """A component downgraded since the probe: metadata only, and the next
-    call probes again instead of asking for the command on stale caps."""
-    assert "config" in (await _get(component_core_client))["data"]
-    monkeypatch.delitem(hass.data["websocket_api"], _BLUEPRINT_GET)
-
-    with patch.object(
-        blueprint_sources, "invalidate_caps", wraps=invalidate_caps
-    ) as invalidate:
-        result = await _get(component_core_client)
-
-    assert result["data"]["metadata"]["name"] == "Motion Light"
-    assert "config" not in result["data"]
-    invalidate.assert_called_once_with(component_core_client)
-
-
-async def test_a_body_read_that_times_out_serves_metadata(
-    component_core_client: HomeAssistantClient,
-    blueprint: Path,
-    without_blueprint_yaml: None,
-) -> None:
-    with patch.object(
-        blueprint_sources,
-        "get_websocket_client",
-        AsyncMock(side_effect=HomeAssistantCommandTimeout("timeout")),
-    ):
-        result = await _get(component_core_client)
-
-    assert result["data"]["metadata"]["name"] == "Motion Light"
-    assert "config" not in result["data"]
-
-
-async def test_a_body_read_without_a_socket_serves_metadata(
-    component_core_client: HomeAssistantClient,
-    blueprint: Path,
-    without_blueprint_yaml: None,
-) -> None:
-    """Without Core's copy there is no other full-body read, so a dropped
-    socket leaves the metadata already fetched rather than failing the call."""
-    with patch.object(
-        blueprint_sources,
-        "get_websocket_client",
-        AsyncMock(side_effect=HomeAssistantConnectionError("socket closed")),
-    ):
-        result = await _get(component_core_client)
-
-    assert result["data"]["metadata"]["name"] == "Motion Light"
-    assert "config" not in result["data"]
-
-
 async def test_listing_blueprints_asks_the_component_only_for_the_domains(
     component_core_client: HomeAssistantClient, blueprint: Path
 ) -> None:

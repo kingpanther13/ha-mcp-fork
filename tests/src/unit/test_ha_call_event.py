@@ -329,6 +329,7 @@ async def test_a_non_admin_gets_the_admin_required_error(
     assert fired == []
 
 
+@pytest.mark.no_component_path
 async def test_a_non_admins_refused_probe_stops_before_the_fire(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
