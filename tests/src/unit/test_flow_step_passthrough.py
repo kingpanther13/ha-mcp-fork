@@ -36,9 +36,9 @@ from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._flow_step_core import (
+    assert_is_cores_step,
     core_formatted_step,
     core_view_of_open_flow,
-    without_additions,
 )
 from ._mock_flow_integration import mock_flow_integration
 
@@ -52,18 +52,6 @@ async def client(
     for domain in ("config", "llm"):
         assert await async_setup_component(hass, domain, {})
     return component_core_client
-
-
-def _assert_is_cores_step(
-    step: dict[str, Any], core: dict[str, Any], *, same_flow: bool
-) -> None:
-    """``step`` holds every key and value of Core's ``core`` and adds only
-    the documented keys. Two flows Core started separately differ in id."""
-    ours = without_additions(step)
-    if not same_flow:
-        assert isinstance(ours.pop("flow_id"), str)
-        core = {key: value for key, value in core.items() if key != "flow_id"}
-    assert ours == core
 
 
 def _depends_on_recorder(helper_type: str) -> bool:
@@ -150,7 +138,7 @@ async def _check_helper_flow(
         shown = await tools.ha_config_list_helpers(
             helper_type=helper_type, describe=True, menu_choice=choice
         )
-        _assert_is_cores_step(shown["step"], core, same_flow=False)
+        assert_is_cores_step(shown["step"], core, same_flow=False)
 
         if choice is None and core["type"] == "menu":
             continue
@@ -172,7 +160,7 @@ async def _check_helper_flow(
         hass.config_entries.flow.async_abort(flow_id)
         assert core_next["type"] == "form"
         assert core_next["step_id"] != core["step_id"]
-        _assert_is_cores_step(opened["step"], core_next, same_flow=True)
+        assert_is_cores_step(opened["step"], core_next, same_flow=True)
 
 
 @pytest.mark.parametrize("helper_type", _PLAIN_HELPERS)
@@ -277,4 +265,4 @@ async def test_every_selector_reaches_the_caller_as_core_shows_it(
         )
         hass.config_entries.flow.async_abort(flow_id)
 
-    _assert_is_cores_step(opened["step"], core, same_flow=True)
+    assert_is_cores_step(opened["step"], core, same_flow=True)

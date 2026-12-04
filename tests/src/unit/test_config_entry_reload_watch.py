@@ -3,8 +3,9 @@
 ``watch_entry_reload`` subscribes to ``config_entries/subscribe`` on the
 server's own client before the submit. Here the reconfigure is a test
 integration's own flow, run by Core's flow manager, and every entry fragment
-the watch reads is the one Core pushes. How ``ha_set_integration`` turns the
-answer into a status is covered in ``test_integration_reconfigure.py``.
+the watch reads is the one Core pushes. What ``ha_set_integration`` reports
+from it (``entry_state``, ``entry_updated``) is covered in
+``test_integration_reconfigure.py`` and ``test_tools_integrations_set.py``.
 """
 
 from __future__ import annotations

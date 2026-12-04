@@ -43,9 +43,9 @@ from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._flow_step_core import (
+    assert_is_cores_step,
     core_formatted_step,
     core_view_of_open_flow,
-    without_additions,
 )
 
 _DOMAIN = "issue_3304_llm"
@@ -239,9 +239,7 @@ async def test_reading_a_subentrys_reconfigure_form_returns_it_whole(
         subentry_id=_subentry_id(server_entry, subentry_type),
     )
 
-    preview = without_additions(read["flow_preview"])
-    assert isinstance(preview.pop("flow_id"), str)
-    assert preview == {k: v for k, v in core.items() if k != "flow_id"}
+    assert_is_cores_step(read["flow_preview"], core, same_flow=False)
 
 
 @pytest.mark.parametrize("subentry_type", list(_FORMS))
@@ -270,7 +268,7 @@ async def test_a_subentrys_reconfigure_form_is_shown_whole_and_its_answer_saves(
         subentry_type=subentry_type,
     )
     assert _holds_the_reported_shape(core)
-    assert without_additions(shown["step"]) == core
+    assert_is_cores_step(shown["step"], core, same_flow=True)
 
     await tools.ha_config_set_helper(
         **target, action="update", flow_id=shown["flow_id"], config={"model": "phi-4"}

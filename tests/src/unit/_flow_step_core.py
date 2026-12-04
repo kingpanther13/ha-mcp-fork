@@ -82,3 +82,15 @@ def without_additions(step: dict[str, Any]) -> dict[str, Any]:
     if isinstance(core.get("fields"), list):
         core["fields"] = _fields_without_additions(core["fields"])
     return core
+
+
+def assert_is_cores_step(
+    step: dict[str, Any], core: dict[str, Any], *, same_flow: bool
+) -> None:
+    """``step`` holds every key and value of Core's ``core`` and adds only
+    the documented keys. Two flows Core started separately differ in id."""
+    ours = without_additions(step)
+    if not same_flow:
+        assert isinstance(ours.pop("flow_id"), str)
+        core = {key: value for key, value in core.items() if key != "flow_id"}
+    assert ours == core

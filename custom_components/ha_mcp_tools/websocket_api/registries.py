@@ -202,10 +202,10 @@ def _area_row(area: Any) -> dict[str, Any]:
 def _category_rows(hass: HomeAssistant, scopes: list[str]) -> dict[str, Any]:
     """``{scope: [category rows]}`` for each requested scope (categories are scoped).
 
-    A drifted / absent category registry (``None`` — ``cr.async_get`` raised /
-    renamed, or the module is missing on an old core) RAISES rather than serving
-    ``{scope: []}`` for every scope, so the server falls back to the legacy
-    ``config/category_registry/list`` instead of trusting an empty map.
+    A drifted category registry (``None`` — ``cr.async_get`` raised or was
+    renamed) RAISES rather than serving ``{scope: []}`` for every scope, so the
+    server falls back to the legacy ``config/category_registry/list`` instead of
+    trusting an empty map.
     """
     registry = _category_registry(hass)
     if registry is None:
@@ -222,10 +222,8 @@ def _category_rows(hass: HomeAssistant, scopes: list[str]) -> dict[str, Any]:
 
 def _category_registry(hass: HomeAssistant) -> Any:
     """The category registry (imported function-locally). Test seam. ``None`` on drift."""
-    try:
-        from homeassistant.helpers import category_registry as cr
-    except ImportError:  # pragma: no cover - defensive; core drift
-        return None
+    from homeassistant.helpers import category_registry as cr
+
     return _safe(cr.async_get, hass)
 
 
