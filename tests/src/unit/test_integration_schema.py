@@ -20,6 +20,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 import voluptuous as vol
+from homeassistant.auth.models import User
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -37,7 +38,12 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry, mock_config_flow
+from pytest_homeassistant.common import (
+    MockConfigEntry,
+    MockModule,
+    mock_config_flow,
+    mock_integration,
+)
 
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.redaction import REDACTED_SET
@@ -151,7 +157,7 @@ def _not_supported(flow: OptionsFlow) -> ConfigFlowResult:
 
 
 class Mount(Protocol):
-    def __call__(
+    async def __call__(
         self,
         *,
         options: type[OptionsFlow] | None = None,
@@ -168,15 +174,25 @@ async def mount(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[Mount]:
-    """Add an entry of the mock integration whose options and subentry flows
-    are the given ones; Core serves its config API, log levels and (``llm``)
+    """Add a loaded entry of the mock integration whose options and subentry
+    flows are the given ones (Core's own flow tool edits only a loaded
+    entry's options); Core serves its config API, log levels and (``llm``)
     its own flow tools."""
     for domain in ("config", "logger", "llm"):
         assert await async_setup_component(hass, domain, {})
     mock_flow_integration(hass, _DOMAIN, tmp_path, monkeypatch, _STRINGS)
+    mock_integration(
+        hass,
+        MockModule(
+            _DOMAIN,
+            async_setup_entry=AsyncMock(return_value=True),
+            async_unload_entry=AsyncMock(return_value=True),
+        ),
+        top_level_files={"translations"},
+    )
     with ExitStack() as stack:
 
-        def add(
+        async def add(
             *,
             options: type[OptionsFlow] | None = None,
             subentries: dict[str, type[ConfigSubentryFlow]] | None = None,
@@ -187,6 +203,7 @@ async def mount(
             )
             entry = MockConfigEntry(domain=_DOMAIN, options=stored or {})
             entry.add_to_hass(hass)
+            assert await hass.config_entries.async_setup(entry.entry_id)
             return entry
 
         yield add
@@ -207,7 +224,7 @@ def component_tools(
 
 
 async def _cores_own_options_step(
-    hass: HomeAssistant, client: HomeAssistantClient, entry_id: str
+    hass: HomeAssistant, client: HomeAssistantClient, user: User, entry_id: str
 ) -> dict[str, Any]:
     """The entry's options step as Core gives it on the route the tools
     take: its own flow tool's answer with the component, its REST flow
@@ -221,7 +238,7 @@ async def _cores_own_options_step(
         llm.LLM_API_HOME_ASSISTANT,
         llm.LLMContext(
             platform="test",
-            context=Context(),
+            context=Context(user_id=user.id),
             language="en",
             assistant="conversation",
             device_id=None,
@@ -258,12 +275,15 @@ def _unanswered(client: HomeAssistantClient, name: str) -> Iterator[AsyncMock]:
 async def test_an_options_preview_is_cores_own_step_and_leaves_no_flow_open(
     hass: HomeAssistant,
     flow_client: HomeAssistantClient,
+    hass_admin_user: User,
     tools: IntegrationTools,
     mount: Mount,
     first: OptionsStep,
 ) -> None:
-    entry = mount(options=_options(first), stored={"host": "127.0.0.1"})
-    core = await _cores_own_options_step(hass, flow_client, entry.entry_id)
+    entry = await mount(options=_options(first), stored={"host": "127.0.0.1"})
+    core = await _cores_own_options_step(
+        hass, flow_client, hass_admin_user, entry.entry_id
+    )
 
     resp = await tools.ha_get_integration(
         entry_id=entry.entry_id, include_flow="options"
@@ -273,23 +293,26 @@ async def test_an_options_preview_is_cores_own_step_and_leaves_no_flow_open(
     assert open_flow_ids(hass) == []
 
 
-async def test_an_options_flow_that_aborts_at_once_fails_with_cores_reason(
+async def test_an_options_flow_that_aborts_at_once_is_previewed_as_its_abort(
     hass: HomeAssistant, tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(options=_options(_not_supported))
+    entry = await mount(options=_options(_not_supported))
 
-    body = await rejected_call_body(
-        tools.ha_get_integration(entry_id=entry.entry_id, include_flow="options")
+    resp = await tools.ha_get_integration(
+        entry_id=entry.entry_id, include_flow="options"
     )
 
-    assert "not_supported" in json.dumps(body)
+    assert (resp["flow_preview"]["type"], resp["flow_preview"]["reason"]) == (
+        "abort",
+        "not_supported",
+    )
     assert open_flow_ids(hass) == []
 
 
 async def test_a_subentry_preview_names_its_type_and_leaves_no_flow_open(
     hass: HomeAssistant, tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(subentries={"device": _subentry(_host_form)})
+    entry = await mount(subentries={"device": _subentry(_host_form)})
 
     resp = await tools.ha_get_integration(
         entry_id=entry.entry_id, include_flow="subentry", subentry_type="device"
@@ -304,7 +327,7 @@ async def test_a_subentry_preview_names_its_type_and_leaves_no_flow_open(
 async def test_a_subentry_preview_without_a_subentry_type_is_refused(
     hass: HomeAssistant, tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(subentries={"device": _subentry(_host_form)})
+    entry = await mount(subentries={"device": _subentry(_host_form)})
 
     body = await rejected_call_body(
         tools.ha_get_integration(entry_id=entry.entry_id, include_flow="subentry")
@@ -318,7 +341,7 @@ async def test_a_subentry_preview_without_a_subentry_type_is_refused(
 async def test_subentry_parameters_without_a_subentry_preview_are_named_ignored(
     hass: HomeAssistant, tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(subentries={"device": _subentry(_host_form)})
+    entry = await mount(subentries={"device": _subentry(_host_form)})
 
     resp = await tools.ha_get_integration(
         entry_id=entry.entry_id, subentry_type="device"
@@ -332,7 +355,7 @@ async def test_subentry_parameters_without_a_subentry_preview_are_named_ignored(
 async def test_list_mode_include_flow_is_named_ignored_and_starts_no_flow(
     hass: HomeAssistant, tools: IntegrationTools, mount: Mount
 ) -> None:
-    mount(options=_options(_form(_HOST)))
+    await mount(options=_options(_form(_HOST)))
 
     resp = await tools.ha_get_integration(include_flow="options")
 
@@ -347,7 +370,7 @@ async def test_list_mode_include_flow_is_named_ignored_and_starts_no_flow(
 async def test_without_the_component_options_are_read_from_the_previewed_form(
     tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(options=_options(_form(_HOST)), stored={"host": "127.0.0.1"})
+    entry = await mount(options=_options(_form(_HOST)), stored={"host": "127.0.0.1"})
 
     resp = await tools.ha_get_integration(
         entry_id=entry.entry_id, include_flow="options"
@@ -361,7 +384,7 @@ async def test_without_the_component_options_behind_a_menu_are_reported_unread(
     tools: IntegrationTools, mount: Mount
 ) -> None:
     """The branch forms behind a menu are not the entry's options."""
-    entry = mount(options=_options(_menu), stored={"host": "127.0.0.1"})
+    entry = await mount(options=_options(_menu), stored={"host": "127.0.0.1"})
 
     resp = await tools.ha_get_integration(
         entry_id=entry.entry_id, include_flow="options"
@@ -374,7 +397,7 @@ async def test_without_the_component_options_behind_a_menu_are_reported_unread(
 async def test_redact_secrets_redacts_only_the_password_option_the_preview_marks(
     redact_on: None, component_tools: IntegrationTools, mount: Mount
 ) -> None:
-    entry = mount(
+    entry = await mount(
         options=_options(_form(_SECRET)),
         stored={"host": "127.0.0.1", "api_key": "sk-LIVE"},
     )
@@ -391,7 +414,7 @@ async def test_redact_secrets_withholds_every_option_when_the_preview_is_no_form
     redact_on: None, component_tools: IntegrationTools, mount: Mount
 ) -> None:
     """Without a form the password fields cannot be told apart."""
-    entry = mount(
+    entry = await mount(
         options=_options(_menu), stored={"host": "127.0.0.1", "api_key": "sk-LIVE"}
     )
 
@@ -413,7 +436,7 @@ async def test_the_options_probe_closes_a_flow_core_already_closed_quietly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """A flow that aborts at once is gone: Core answers its abort with 404."""
-    entry = mount(options=_options(_not_supported))
+    entry = await mount(options=_options(_not_supported))
 
     with (
         caplog.at_level("DEBUG", logger=_INTROSPECT_LOG),
@@ -442,7 +465,7 @@ async def test_the_options_probe_keeps_its_read_when_the_abort_gets_no_answer(
     mount: Mount,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    entry = mount(options=_options(_form(_HOST)), stored={"host": "127.0.0.1"})
+    entry = await mount(options=_options(_form(_HOST)), stored={"host": "127.0.0.1"})
 
     with (
         caplog.at_level("DEBUG", logger=_INTROSPECT_LOG),
