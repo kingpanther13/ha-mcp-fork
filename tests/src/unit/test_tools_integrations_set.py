@@ -126,6 +126,14 @@ def both_tools(flow_client: HomeAssistantClient, integration: None) -> Integrati
 
 
 @pytest.fixture
+def component_tools(
+    component_core_client: HomeAssistantClient, integration: None
+) -> IntegrationTools:
+    """The tool with the component."""
+    return IntegrationTools(component_core_client)
+
+
+@pytest.fixture
 def entry(hass: HomeAssistant, integration: None) -> MockConfigEntry:
     """An entry with no device, entity or unique_id."""
     added = MockConfigEntry(
@@ -322,19 +330,19 @@ async def test_reconfigure_opens_the_reconfigure_form_of_an_entry_without_identi
 )
 async def test_a_finished_reconfigure_reports_the_entrys_state_and_whether_it_changed(
     hass: HomeAssistant,
-    both_tools: IntegrationTools,
+    component_tools: IntegrationTools,
     entry: MockConfigEntry,
     host: str,
     updated: bool,
 ) -> None:
     """Core reloads the entry after the commit; a resubmit of the stored
-    values changes nothing."""
+    values changes nothing. The component reads the entry in process."""
     assert await hass.config_entries.async_setup(entry.entry_id)
-    opened = await both_tools.ha_set_integration(
+    opened = await component_tools.ha_set_integration(
         entry_id=entry.entry_id, reconfigure=True
     )
 
-    result = await both_tools.ha_set_integration(
+    result = await component_tools.ha_set_integration(
         entry_id=entry.entry_id,
         reconfigure=True,
         flow_id=opened["flow_id"],

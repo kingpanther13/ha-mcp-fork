@@ -3,8 +3,8 @@
 The entry's reconfigure flow is a test integration's own, run by Core's flow
 manager, and the reload after the change is the one Core runs. A reconfigure
 is identified by its entry_id alone; what Core's own flow tool refuses, Core
-refuses. The entry's state after a finished flow on both routes, and an entry
-with no device or unique_id: test_tools_integrations_set.py.
+refuses. A finished flow's entry state for an entry with no device or
+unique_id: test_tools_integrations_set.py.
 """
 
 from __future__ import annotations
@@ -17,7 +17,6 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
-from ha_mcp.tools import config_entry_reload_watch
 from ha_mcp.tools.integration_flow_steps import unsent_answers_warning
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
@@ -57,7 +56,6 @@ async def test_a_finished_reconfigure_reports_the_state_after_the_reload(
     tools: IntegrationTools,
     hub: Hub,
     world: HubWorld,
-    monkeypatch: pytest.MonkeyPatch,
     outcome: str,
     state: str,
     call: str,
@@ -65,9 +63,7 @@ async def test_a_finished_reconfigure_reports_the_state_after_the_reload(
     """The state the reload Core runs leaves the entry in, or the state it
     keeps when Core runs none; a re-read that finishes a flow whose progress
     step ended between calls reports the same."""
-    if outcome == "no-reload":
-        monkeypatch.setattr(config_entry_reload_watch, "RELOAD_SETTLE_TIMEOUT", 0.3)
-    else:
+    if outcome != "no-reload":
         world.setup_error = ConfigEntryNotReady("host unreachable")
     answer = {"host": NEW_HOST, "reload": outcome != "no-reload"}
 
@@ -143,7 +139,6 @@ async def test_a_flow_core_aborts_as_it_opens_is_returned_and_submits_nothing(
     result = await tools.ha_set_integration(config=APPLY, **_reconfigure(entry))
 
     assert result["step"]["reason"] == "cannot_connect"
-    assert result["entry_updated"] is False
     assert result["warnings"] == [unsent_answers_warning(1)]
     assert entry.data["host"] == "old"
 

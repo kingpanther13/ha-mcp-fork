@@ -2,8 +2,8 @@
 ``ha_set_integration(reconfigure=True)`` tests.
 
 The flow is the integration's own ``async_step_reconfigure``, run by Core's
-flow manager; the server's client drives it over Core's flow endpoints and
-watches the reload Core runs after the change.
+flow manager; the server's client drives it through the component, which
+runs Core's own flow tools and reads the entry after the reload Core runs.
 """
 
 from __future__ import annotations
@@ -120,8 +120,10 @@ class _PlainFlow(ConfigFlow):
 
 @pytest.fixture
 async def world(hass: HomeAssistant) -> AsyncIterator[HubWorld]:
-    """The test integrations on a ``hass`` with Core's ``config`` integration."""
-    assert await async_setup_component(hass, "config", {})
+    """The test integrations on a ``hass`` with Core's ``config`` integration
+    and (``llm``) its own flow tools."""
+    for domain in ("config", "llm"):
+        assert await async_setup_component(hass, domain, {})
     answer_translations(hass)
     hub_world = HubWorld()
     hub_world.applied.set()
@@ -141,9 +143,11 @@ async def world(hass: HomeAssistant) -> AsyncIterator[HubWorld]:
 
 
 @pytest.fixture
-def tools(core_client: HomeAssistantClient, world: HubWorld) -> IntegrationTools:
-    """``ha_set_integration`` on a Core without the ha_mcp_tools component."""
-    return IntegrationTools(core_client)
+def tools(
+    component_core_client: HomeAssistantClient, world: HubWorld
+) -> IntegrationTools:
+    """``ha_set_integration`` with the ha_mcp_tools component."""
+    return IntegrationTools(component_core_client)
 
 
 def add_hub(hass: HomeAssistant, **data: Any) -> MockConfigEntry:
