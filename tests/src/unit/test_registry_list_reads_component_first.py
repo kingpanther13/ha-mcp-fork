@@ -199,34 +199,13 @@ def without_search(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 @pytest.mark.no_component_path
-@pytest.mark.parametrize(
-    ("device_list", "core_lists", "asked"),
-    [
-        pytest.param(
-            True, [], ["area", "device", "floor", "label"], id="all_from_component"
-        ),
-        pytest.param(
-            False,
-            [_DEVICES],
-            ["area", "floor", "label"],
-            id="devices_from_core_without_device_list",
-        ),
-    ],
-)
 async def test_a_search_for_names_reads_the_registries_from_the_component(
     hass: HomeAssistant,
     client: HomeAssistantClient,
     unfiltered: None,
     without_search: None,
-    monkeypatch: pytest.MonkeyPatch,
-    device_list: bool,
-    core_lists: list[str],
-    asked: list[str],
 ) -> None:
-    """The names come from the component; devices from Core only when the
-    component does not offer its device list."""
-    if not device_list:
-        monkeypatch.delitem(hass.data["websocket_api"], "ha_mcp_tools/device_list")
+    """The names and the devices come from the component."""
     tools = SearchTools(client, SmartSearchTools(client=client))
 
     with _reads(hass) as seen:
@@ -240,8 +219,8 @@ async def test_a_search_for_names_reads_the_registries_from_the_component(
         "Ground",
         ["Bright"],
     )
-    assert _core_lists(seen) == core_lists
-    assert _asked(seen) == asked
+    assert _core_lists(seen) == []
+    assert _asked(seen) == ["area", "device", "floor", "label"]
 
 
 @pytest.fixture

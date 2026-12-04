@@ -70,6 +70,7 @@ async def test_a_search_that_finds_something_carries_no_component_hint(
     )
 
 
+@pytest.mark.no_component_path
 async def test_an_empty_search_with_a_current_component_carries_no_hint(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
