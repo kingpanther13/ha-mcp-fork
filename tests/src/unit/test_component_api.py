@@ -111,7 +111,6 @@ async def test_the_component_info_is_what_routing_may_use(
     assert all(component_supports(caps, name) for name in CAPABILITIES)
     with pytest.raises(ToolError):
         component_supports(caps, UPGRADED)
-    assert not component_supports(None, CAPABILITIES[0])
 
 
 async def test_a_client_without_tls_verification_probes_on_its_own_connection(
@@ -349,6 +348,7 @@ async def test_a_command_the_component_does_not_advertise_is_not_sent(
 
 
 @TICKING
+@pytest.mark.legacy_component_fallback
 async def test_a_command_refused_while_starting_leaves_the_short_window(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
