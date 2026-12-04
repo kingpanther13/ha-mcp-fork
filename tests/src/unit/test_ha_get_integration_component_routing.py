@@ -60,7 +60,7 @@ from ha_mcp.tools.component_config_entries import (
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._client_spies import sent_commands
-from ._mock_flow_integration import answer_translations
+from ._mock_flow_integration import answer_translations, loaded
 from ._routing_core import held_command, invalidations, pooled_socket, sent_frames
 from ._tool_errors import error_of
 
@@ -200,13 +200,6 @@ def _entry(
     return entry
 
 
-async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
-    """``entry`` set up: Core's own flow tool edits only a loaded entry's
-    options."""
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    return entry
-
-
 @contextmanager
 def _spies(client: HomeAssistantClient, hass: HomeAssistant) -> Iterator[Spies]:
     """Spies on the client's reads and on Core's options flow manager, which
@@ -307,7 +300,7 @@ async def test_an_options_preview_keeps_the_component_options(
 ) -> None:
     """The previewed form's suggested value must not replace the stored
     options the component returned."""
-    entry = await _loaded(hass, _entry(hass, domain=STALE))
+    entry = await loaded(hass, _entry(hass, domain=STALE))
 
     with _spies(client, hass) as spies:
         resp = await _get(client, entry_id=entry.entry_id, include_flow="options")
@@ -354,9 +347,7 @@ async def test_without_the_component_an_entry_comes_from_core_and_its_form(
     socket = await pooled_socket(core_client)
 
     with _spies(core_client, hass) as spies, sent_commands(socket) as sent:
-        resp = await _get(
-            core_client, entry_id=entry.entry_id, include_flow="options"
-        )
+        resp = await _get(core_client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["entry_id"] == entry.entry_id
     assert resp["entry"]["options"]["discovery"] is True
@@ -373,7 +364,10 @@ async def test_a_component_without_the_command_is_invalidated_and_core_serves(
     assert await component_api.get_component_caps(client) is not None
     monkeypatch.delitem(hass.data["websocket_api"], WS_CONFIG_ENTRIES)
 
-    with _spies(client, hass) as spies, invalidations(component_config_entries) as invalidate:
+    with (
+        _spies(client, hass) as spies,
+        invalidations(component_config_entries) as invalidate,
+    ):
         resp = await _get(client, entry_id=entry.entry_id)
 
     assert resp["entry"]["entry_id"] == entry.entry_id
@@ -688,9 +682,7 @@ async def test_a_not_loaded_entry_that_is_not_ignored_keeps_its_options_preview(
     assert entry.state.value == "not_loaded"
 
     with _spies(core_client, hass) as spies:
-        resp = await _get(
-            core_client, entry_id=entry.entry_id, include_flow="options"
-        )
+        resp = await _get(core_client, entry_id=entry.entry_id, include_flow="options")
 
     assert spies.start_flow.await_count == 1
     assert resp["entry"]["supports_options"] is True
@@ -799,7 +791,7 @@ async def test_an_options_preview_under_redact_secrets_opens_the_flow_once(
 ) -> None:
     """The flow's first step may act, so the form that is described is also
     the one that names the password fields."""
-    entry = await _loaded(
+    entry = await loaded(
         hass, _entry(hass, options={"api_key": "sk-LIVEFLOWSECRET", "host": "1.2.3.4"})
     )
 
