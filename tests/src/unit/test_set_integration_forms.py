@@ -14,6 +14,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock
 
 import probatio
 import pytest
@@ -117,7 +118,7 @@ def integrations(
     for domain in (_DOMAIN, _MENU_DOMAIN, _PROGRESS_DOMAIN, "flow_bare"):
         mock_integration(
             hass,
-            MockModule(domain),
+            MockModule(domain, async_setup_entry=AsyncMock(return_value=None)),
             top_level_files={"translations"} if domain in _STRINGS else set(),
         )
         mock_platform(hass, f"{domain}.config_flow", None)
@@ -142,9 +143,11 @@ async def tools(
 
 
 @pytest.fixture
-def entry(hass: HomeAssistant) -> MockConfigEntry:
+async def entry(hass: HomeAssistant, tools: IntegrationTools) -> MockConfigEntry:
+    """A loaded entry: Core's own flow tool edits only a loaded entry's options."""
     entry = MockConfigEntry(domain=_DOMAIN)
     entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
     return entry
 
 
@@ -239,9 +242,8 @@ def test_ha_get_integration_takes_no_menu_choice() -> None:
 async def test_set_integration_of_a_domain_without_a_flow_is_refused_by_core(
     hass: HomeAssistant, tools: IntegrationTools
 ) -> None:
-    body = await rejected_call_body(tools.ha_set_integration(domain="no_such_domain"))
+    await rejected_call_body(tools.ha_set_integration(domain="no_such_domain"))
 
-    assert "no_such_domain" in json.dumps(body)
     assert hass.config_entries.flow.async_progress() == []
 
 

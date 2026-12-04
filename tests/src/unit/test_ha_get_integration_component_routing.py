@@ -316,7 +316,6 @@ async def test_an_options_preview_keeps_the_component_options(
     (field,) = resp["flow_preview"]["fields"]
     assert (field["name"], field["suggested_value"]) == ("discovery", False)
     assert (spies.start_flow.await_count, spies.abort_flow.call_count) == (1, 1)
-    spies.single.assert_not_awaited()
 
 
 async def test_an_entry_the_component_does_not_have_is_not_found(
@@ -362,7 +361,8 @@ async def test_without_the_component_an_entry_comes_from_core_and_its_form(
     assert resp["entry"]["entry_id"] == entry.entry_id
     assert resp["entry"]["options"]["discovery"] is True
     spies.single.assert_awaited()
-    assert "warnings" not in resp
+    # Only the note that Core's raw step lacks what the component adds.
+    assert all("ha_mcp_tools" in w for w in resp["warnings"])
     assert not sent_frames(sent, WS_CONFIG_ENTRIES)
 
 

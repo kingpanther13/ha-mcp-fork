@@ -52,8 +52,9 @@ from ._tool_errors import rejected_call_body
 
 @pytest.fixture(autouse=True)
 async def dialog_sources(hass: HomeAssistant) -> None:
-    """Core's search/related, Repairs and system log, which the entry reads use."""
-    for component in ("search", "repairs", "system_log"):
+    """Core's search/related, Repairs and system log, which the entry reads
+    use, and (``llm``) Core's own flow tools."""
+    for component in ("search", "repairs", "system_log", "llm"):
         assert await async_setup_component(hass, component, {})
 
 
