@@ -49,16 +49,16 @@ Core logic. Use Core's REST or WebSocket endpoint directly when it already
 provides the same behaviour and a new bridge would only relay the response.
 
 Gate component bridges on the component's `capabilities` handshake. Update
-the component producer, server consumer, capability gate and any fallback in
-the same pull request, on both component entry topologies.
+the component producer, server consumer and capability gate in the same pull
+request, on both component entry topologies.
 
-What a tool already does without the component keeps working when the tool
-changes: its REST/WebSocket path stays as the fallback. That fallback may grow
-when Core's native REST/WebSocket endpoints already serve the new behaviour,
-but not by adding handwritten server code. A new feature or option that needs
-the component does not need a fallback. If Core's native endpoints serve it
-directly, it may get one; otherwise an installation without the component
-gets a hint or warning that the feature needs the component. A path can also be
+The routes for installations without the component are frozen. What a tool
+already does without the component keeps working, but such a route gets no new
+behaviour, option or refinement, and no tool gets a new one. A new feature or
+option is built on the component only; an installation without the component
+gets a hint or warning that the feature needs the component. Touch a
+no-component route only to keep it working when the tool around it changes, or
+to remove it. A path can also be
 component-only by design when the fallback would be a copy of Core's rules:
 the reference check on automation, script and scene writes is one, since
 Core's API validates a config's trigger, condition and action lists and serves
@@ -84,11 +84,11 @@ bridge to the actual Core schema, collection or flow, not a tidier copy. Do not
 translate Core's validator into another handwritten validator, and do not keep
 one because the WebSocket API cannot express what Core accepts: that is exactly
 the case the component exists for. "It works without the component" does not
-justify the copy; an installation without the component may get less, and the
-fallback says so. A fallback that says what it could not judge is finished: do
-not refine it case by case (more fields compared, more of what it missed
-named). Bringing the fallback up to the component case by case is the churn
-the component exists to end.
+justify the copy; an installation without the component gets less, and its
+route says so. Do not refine such a route case by case (more fields compared,
+more of what it missed named): bringing it up to the component is the churn
+the component exists to end. The answer for a user who wants more is to
+install the component.
 
 Component and server releases are paired: every release stamps both with one
 version and the component pins the server build it runs. A bridge and its

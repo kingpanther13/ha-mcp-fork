@@ -77,15 +77,23 @@ for an older component.
 
 A component that is installed and fails a command (an error reply, a refusal,
 a malformed result or a timeout) is an error the tool reports with the
-component's own code and text, on every install. It is never a reason to take
+component's own code and text, on every install. It is not a reason to take
 the route for installations without the component: a bridge that fails gets
-fixed. Do not add a fallback or a test of a fallback for a failing bridge.
+fixed.
 
-The route for installations without the component runs in one case only: no
-component answers at all (it is not installed, or the user disabled it) on an
-app, Docker or standalone server. The embedded server is the component, so it
+The route for installations without the component runs when no component
+answers at all (it is not installed, or the user disabled it) on an app,
+Docker or standalone server. The embedded server is the component, so it
 never takes that route (see the
 [native contracts](native-core-contracts.md#choose-the-authoritative-path)).
+
+The `legacy_component_fallback` setting (off by default, ignored by the
+embedded server) is the one exception: with it on, an external server that
+meets an outdated or failing component takes the no-component route with its
+notice instead of returning the error. It exists for a user who cannot update
+the component yet. It re-enables routes that already exist and is no reason
+to write, extend or repair one: the no-component routes are frozen, and the
+answer to a gap in them is to install or update the component.
 
 What a write does when its bridge command may have run is that tool's own
 rule, because such a write cannot simply be repeated; the
@@ -177,10 +185,10 @@ list.
 When changing component-backed behavior:
 
 - Update the component producer, server consumer and capability gate in the
-  same pull request, and the existing no-component fallback when the change
-  touches what it serves. A new component-backed feature needs no fallback;
-  the [native contracts](native-core-contracts.md#choose-the-authoritative-path)
-  say when one may grow.
+  same pull request. A new component-backed feature gets no fallback, and an
+  existing no-component route gets no new behaviour: the
+  [native contracts](native-core-contracts.md#choose-the-authoritative-path)
+  freeze those routes.
 - Serve shared commands identically from both entry types.
 - Gate privileged or beta behavior on an explicit tools-entry signal.
 - Exercise both topologies, including the no-tools lanes described in
