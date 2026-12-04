@@ -5,8 +5,9 @@ todo services and reads the stored rows back from the list entity.
 ``todo_item`` returns ``None`` when the component did not run the action, so
 the caller uses Core's WebSocket commands instead: the capability is absent,
 the command was not sent, Core answered ``unknown_command``, or the component
-lacks Core's todo parts; the embedded server raises instead. A command not sent because the token was rejected
-raises instead, since those commands would resend the token. A reply with
+lacks Core's todo parts; the embedded server raises instead. A command not
+sent because the token was rejected raises instead, since those commands would
+resend the token. A reply with
 ``success: False`` is the component's refusal: a check before the write, or
 Core's schema or validation error after which the list's rows were unchanged.
 The one exception is ``move_failed``: the update was applied and the move
