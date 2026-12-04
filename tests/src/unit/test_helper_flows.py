@@ -269,6 +269,8 @@ async def test_the_same_update_with_the_entrys_own_type_is_written(
 ) -> None:
     """The twin of the refusal above: it is the type, not the call, that refuses."""
     entry = await create_template_sensor(hass, "1")
+    # ``llm`` serves Core's flow tools, which the component runs the step with.
+    assert await async_setup_component(hass, "llm", {})
     await HelperConfigTools(component_core_client).ha_config_set_helper(
         helper_type="template", helper_id=entry.entry_id, config={"state": "{{ 2 }}"}
     )
