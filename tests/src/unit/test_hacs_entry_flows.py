@@ -96,9 +96,10 @@ async def socket(core_client: HomeAssistantClient) -> HomeAssistantWebSocketClie
 
 @pytest.fixture(autouse=True)
 async def flows(hass: HomeAssistant) -> None:
-    """Core's config-entry flow API and the flow strings the frontend reads,
-    which every Home Assistant serves."""
-    assert await async_setup_component(hass, "config", {})
+    """Core's config-entry flow API, its flow tools (``llm``) and the flow
+    strings the frontend reads, which every Home Assistant serves."""
+    for domain in ("config", "llm"):
+        assert await async_setup_component(hass, domain, {})
     answer_translations(hass)
 
 

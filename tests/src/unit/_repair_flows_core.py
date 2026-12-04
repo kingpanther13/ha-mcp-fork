@@ -236,15 +236,17 @@ async def fix_tools(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[UpdateTools]:
-    """``ha_manage_updates`` on a ``hass`` with Repairs and the test
-    integration loaded, every issue of ``_FLOWS`` and ``UNFIXABLE`` filed."""
+    """``ha_manage_updates`` on a ``hass`` with Repairs, Core's LLM tools
+    and the test integration loaded, every issue of ``_FLOWS`` and
+    ``UNFIXABLE`` filed."""
     answer_translations(hass)
     mock_flow_integration(hass, DOMAIN, tmp_path, monkeypatch, STRINGS)
     mock_platform(
         hass, f"{DOMAIN}.repairs", Mock(async_create_fix_flow=_create_fix_flow)
     )
-    assert await async_setup_component(hass, "repairs", {})
-    assert await async_setup_component(hass, DOMAIN, {})
+    # llm serves Core's fix-flow tools the component calls.
+    for domain in ("llm", "repairs", DOMAIN):
+        assert await async_setup_component(hass, domain, {})
     for issue_id in _FLOWS:
         raise_issue(hass, issue_id)
     raise_issue(hass, UNFIXABLE, fixable=False)
