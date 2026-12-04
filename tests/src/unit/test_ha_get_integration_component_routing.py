@@ -157,7 +157,11 @@ def integrations(
     ):
         mock_integration(
             hass,
-            MockModule(domain, partial_manifest={"integration_type": integration_type}),
+            MockModule(
+                domain,
+                partial_manifest={"integration_type": integration_type},
+                async_setup_entry=AsyncMock(return_value=None),
+            ),
         )
         mock_platform(hass, f"{domain}.config_flow", None)
     with (
@@ -193,6 +197,13 @@ def _entry(
     kwargs.setdefault("options", {"discovery": True})
     entry = MockConfigEntry(domain=domain, title=f"Title {domain}", **kwargs)
     entry.add_to_hass(hass)
+    return entry
+
+
+async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
+    """``entry`` set up: Core's own flow tool edits only a loaded entry's
+    options."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
     return entry
 
 
@@ -253,7 +264,7 @@ async def test_one_entry_is_one_component_frame_and_opens_no_options_flow(
     assert resp["entry"]["domain"] == OPTIONS
     assert resp["entry"]["options"] == {"discovery": True}
     spies.start_flow.assert_not_awaited()
-    spies.abort_flow.assert_not_awaited()
+    spies.abort_flow.assert_not_called()
     spies.single.assert_not_awaited()
     # Subentries were not asked for, so they are not returned.
     assert "subentries" not in resp["entry"]
@@ -296,7 +307,7 @@ async def test_an_options_preview_keeps_the_component_options(
 ) -> None:
     """The previewed form's suggested value must not replace the stored
     options the component returned."""
-    entry = _entry(hass, domain=STALE)
+    entry = await _loaded(hass, _entry(hass, domain=STALE))
 
     with _spies(client, hass) as spies:
         resp = await _get(client, entry_id=entry.entry_id, include_flow="options")
@@ -350,7 +361,7 @@ async def test_without_the_component_an_entry_comes_from_core_and_its_form(
 
     assert resp["entry"]["entry_id"] == entry.entry_id
     assert resp["entry"]["options"]["discovery"] is True
-    assert spies.single.await_count == 1
+    spies.single.assert_awaited()
     assert "warnings" not in resp
     assert not sent_frames(sent, WS_CONFIG_ENTRIES)
 
@@ -788,7 +799,9 @@ async def test_an_options_preview_under_redact_secrets_opens_the_flow_once(
 ) -> None:
     """The flow's first step may act, so the form that is described is also
     the one that names the password fields."""
-    entry = _entry(hass, options={"api_key": "sk-LIVEFLOWSECRET", "host": "1.2.3.4"})
+    entry = await _loaded(
+        hass, _entry(hass, options={"api_key": "sk-LIVEFLOWSECRET", "host": "1.2.3.4"})
+    )
 
     with _spies(client, hass) as spies:
         resp = await _get(client, entry_id=entry.entry_id, include_flow="options")

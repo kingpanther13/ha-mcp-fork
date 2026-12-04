@@ -134,8 +134,9 @@ def component_tools(
 
 
 @pytest.fixture
-def entry(hass: HomeAssistant, integration: None) -> MockConfigEntry:
-    """An entry with no device, entity or unique_id."""
+async def entry(hass: HomeAssistant, integration: None) -> MockConfigEntry:
+    """A loaded entry with no device, entity or unique_id (Core's own flow
+    tool edits only a loaded entry's options)."""
     added = MockConfigEntry(
         domain=DOMAIN,
         title="Hub",
@@ -143,6 +144,7 @@ def entry(hass: HomeAssistant, integration: None) -> MockConfigEntry:
         options={"scan_interval": 10, "name_prefix": "hub"},
     )
     added.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(added.entry_id)
     return added
 
 
@@ -337,7 +339,6 @@ async def test_a_finished_reconfigure_reports_the_entrys_state_and_whether_it_ch
 ) -> None:
     """Core reloads the entry after the commit; a resubmit of the stored
     values changes nothing. The component reads the entry in process."""
-    assert await hass.config_entries.async_setup(entry.entry_id)
     opened = await component_tools.ha_set_integration(
         entry_id=entry.entry_id, reconfigure=True
     )
@@ -363,7 +364,6 @@ async def test_disabling_an_entry_marks_it_disabled_by_the_user(
     hass: HomeAssistant, tools: IntegrationTools, entry: MockConfigEntry
 ) -> None:
     """Core unloads the loaded entry, so no restart is needed."""
-    assert await hass.config_entries.async_setup(entry.entry_id)
 
     result = await tools.ha_set_integration(entry_id=entry.entry_id, enabled=False)
 
