@@ -207,30 +207,54 @@ class TestConnectGitHub:
                 tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
         assert "github_connected" not in body
 
-    async def test_the_code_comes_back_at_once_and_the_outcome_once_entered(
+    async def test_the_code_comes_back_before_it_is_entered(
         self,
         hass: HomeAssistant,
         aioclient_mock: AiohttpClientMocker,
         hass_storage: dict[str, Any],
         tools: HacsTools,
-        socket: HomeAssistantWebSocketClient,
     ) -> None:
         """Core's progress step, which gives GitHub's URL and the code, is
-        returned before the user entered the code; once they did, the next
-        call ends the flow and reads the outcome from the Marketplace."""
-        entry = await self._signing_in(
-            hass, aioclient_mock, hass_storage, PENDING, CONFIRMED
-        )
+        returned while GitHub waits for the user; the flow stays open."""
+        entry = await self._signing_in(hass, aioclient_mock, hass_storage, PENDING)
         try:
             flow_id = await self._flow_id(tools)
             device = (
                 await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )["data"]["step"]
-            assert flow_id in self._open(hass)
+            still_open = flow_id in self._open(hass)
+            await tools.ha_manage_hacs(
+                action="connect_github", flow_id=flow_id, abort=True
+            )
+        finally:
+            await hass.async_block_till_done()
+            await hass.config_entries.async_unload(entry.entry_id)
+
+        assert (device["type"], device["step_id"]) == ("progress", "device")
+        assert USER_CODE in str(device)
+        assert still_open
+
+    @WITH_COMPONENT
+    async def test_the_outcome_comes_once_the_code_is_entered(
+        self,
+        hass: HomeAssistant,
+        aioclient_mock: AiohttpClientMocker,
+        hass_storage: dict[str, Any],
+        tools: HacsTools,
+    ) -> None:
+        """Once the user entered the code, the next call ends the flow and
+        reads the outcome from the Marketplace after Core's reload."""
+        entry = await self._signing_in(
+            hass, aioclient_mock, hass_storage, PENDING, CONFIRMED
+        )
+        try:
+            flow_id = await self._flow_id(tools)
+            await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             # GitHub's interval passes and the code is checked again.
             async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
             await hass.async_block_till_done()
@@ -238,13 +262,14 @@ class TestConnectGitHub:
                 await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )["data"]
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
-        assert (device["type"], device["step_id"]) == ("progress", "device")
-        assert USER_CODE in str(device)
         assert outcome["github_connected"] is True
+        assert outcome["entry_state"] == ConfigEntryState.LOADED.value
         assert flow_id not in self._open(hass)
 
+    @WITH_COMPONENT
     async def test_a_code_confirmed_at_once_ends_the_sign_in_in_that_call(
         self,
         hass: HomeAssistant,
@@ -264,6 +289,7 @@ class TestConnectGitHub:
             await hass.async_block_till_done()
             info = await socket.send_command(INFO)
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
         assert outcome["github_connected"] is True
@@ -337,6 +363,7 @@ class TestConnectGitHub:
                     action="connect_github", flow_id=flow_id
                 )
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
         failed = ConfigEntryState.SETUP_ERROR.value
@@ -371,6 +398,7 @@ class TestConnectGitHub:
                     action="connect_github", flow_id=flow_id
                 )
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
         assert outcome["data"]["github_connected"] is None
@@ -396,6 +424,7 @@ class TestConnectGitHub:
                 tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )
         finally:
+            await hass.async_block_till_done()
             await hass.config_entries.async_unload(entry.entry_id)
 
         assert body["github_connected"] is False
