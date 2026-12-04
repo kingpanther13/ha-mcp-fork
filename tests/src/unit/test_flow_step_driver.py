@@ -30,7 +30,7 @@ from pytest_homeassistant.common import MockConfigEntry, mock_config_flow
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
-from ha_mcp.flow_client.core_client import HomeAssistantClient, HomeAssistantConnectionError
+from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools.component_api import COMPONENT_INSTALL_HINT
 from ha_mcp.tools.config_entry_flow_errors import APPLIED_BUT_UNVERIFIED
 from ha_mcp.tools.integration_flow_steps import (
@@ -187,7 +187,9 @@ async def test_an_outdated_component_is_told_to_update_not_bypassed(
     CAPABILITIES[:] = [cap for cap in served if cap != "flow_step"]
     try:
         with pytest.raises(ToolError) as refused:
-            await advance_flow(component_core_client, FlowTarget("config", "derivative"))
+            await advance_flow(
+                component_core_client, FlowTarget("config", "derivative")
+            )
     finally:
         CAPABILITIES[:] = served
 
