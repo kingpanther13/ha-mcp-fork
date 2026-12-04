@@ -697,10 +697,12 @@ def parent_entry(hass: HomeAssistant) -> Iterator[MockConfigEntry]:
 
 
 async def test_a_subentry_is_created_and_then_reconfigured_as_a_patch(
-    tools: HelperConfigTools, parent_entry: MockConfigEntry
+    any_tools: HelperConfigTools, parent_entry: MockConfigEntry
 ) -> None:
     """The created subentry is named by its id, and reconfiguring it with one
-    field keeps the other the form shows."""
+    field keeps the other the form shows; the result says the entry changed
+    and its state after Core's reload."""
+    tools = any_tools
     created = await tools.ha_config_set_helper(
         helper_type="config_subentry",
         entry_id=parent_entry.entry_id,
