@@ -169,6 +169,7 @@ async def test_delayed_registration_returns_actual_entity_after_three_misses(
 
 
 @pytest.mark.parametrize("domain", ["scene", "script"])
+@pytest.mark.no_component_path
 async def test_component_disappearing_during_registration_uses_legacy(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,

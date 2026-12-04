@@ -111,6 +111,7 @@ async def test_entity_info_covers_only_the_entities_the_filter_keeps(
         pytest.param("device_registry_child_semantics", id="no-child-semantics"),
     ],
 )
+@pytest.mark.no_component_path
 async def test_an_older_component_lists_cores_map_alone(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -131,6 +132,7 @@ async def test_an_older_component_lists_cores_map_alone(
     assert (len(legacy), frames) == (1, [])
 
 
+@pytest.mark.no_component_path
 async def test_a_downgraded_component_lists_cores_map_and_is_probed_again(
     hass: HomeAssistant,
     client: HomeAssistantClient,

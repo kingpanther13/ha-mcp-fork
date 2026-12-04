@@ -174,6 +174,7 @@ async def without_overview(
         assert await async_setup_component(hass, domain, {})
 
 
+@pytest.mark.no_component_path
 async def test_the_overview_of_a_component_without_its_overview_command_reads_areas_from_it(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -209,6 +210,7 @@ def without_search(monkeypatch: pytest.MonkeyPatch) -> None:
             [_DEVICES],
             ["area", "floor", "label"],
             id="devices_from_core_without_device_list",
+            marks=pytest.mark.no_component_path,
         ),
     ],
 )
@@ -282,6 +284,7 @@ async def test_a_fuzzy_search_reports_a_device_held_twice(
     assert found["warnings"] == [resolver.DEVICE_REGISTRY_CONFLICT_WARNING]
 
 
+@pytest.mark.no_component_path
 async def test_the_overview_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,

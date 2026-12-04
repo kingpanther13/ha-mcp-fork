@@ -189,6 +189,7 @@ async def test_a_unique_id_shared_by_two_platforms_enriches_both_rows(
     assert "warnings" not in result
 
 
+@pytest.mark.no_component_path
 async def test_an_advertised_exposure_command_core_does_not_know_says_to_update(
     hass: HomeAssistant, tools: EntityTools
 ) -> None:
@@ -277,6 +278,7 @@ async def test_without_a_component_the_listing_says_to_install_it(
 
 
 @pytest.mark.parametrize("dropped", ["exposure", DEVICE_REGISTRY_CHILD_SEMANTICS])
+@pytest.mark.no_component_path
 async def test_a_component_too_old_for_the_listing_says_to_update_it(
     monkeypatch: pytest.MonkeyPatch, tools: EntityTools, dropped: str
 ) -> None:
@@ -295,6 +297,7 @@ async def test_a_component_too_old_for_the_listing_says_to_update_it(
     ]
 
 
+@pytest.mark.no_component_path
 async def test_a_listing_whose_component_probe_fails_says_it_could_not_ask(
     monkeypatch: pytest.MonkeyPatch, tools: EntityTools
 ) -> None:

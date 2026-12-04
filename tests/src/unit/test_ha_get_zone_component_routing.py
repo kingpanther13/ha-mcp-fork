@@ -162,6 +162,7 @@ async def test_without_the_component_cores_zone_list_and_states_serve(
     assert _legacy_warnings(resp) == []
 
 
+@pytest.mark.no_component_path
 async def test_a_downgraded_component_falls_back_silently(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -176,6 +177,7 @@ async def test_a_downgraded_component_falls_back_silently(
     assert _legacy_warnings(resp) == []
 
 
+@pytest.mark.no_component_path
 async def test_a_listing_core_never_answers_falls_back_with_a_warning(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -188,6 +190,7 @@ async def test_a_listing_core_never_answers_falls_back_with_a_warning(
     assert len(_legacy_warnings(resp)) == 1
 
 
+@pytest.mark.no_component_path
 async def test_a_dropped_socket_falls_back_with_a_warning(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:

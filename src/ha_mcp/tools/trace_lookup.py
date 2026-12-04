@@ -14,7 +14,6 @@ from .component_api import (
     invalidate_caps,
 )
 from .helpers import raise_core_refusal, raise_tool_error
-from .no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -87,9 +86,12 @@ async def _component_context(
             logger.warning("%s failed: %s", TRACE_CONTEXT_COMMAND, result.get("error"))
         component_unanswered(TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}")
         return None
-    parsed = _component_payload(result.get("result"))
-    if parsed is None:
-        component_unanswered(TRACE_CONTEXT_COMMAND, "no usable reply")
+    payload = result.get("result")
+    parsed = _component_payload(payload)
+    if parsed is None and not (
+        isinstance(payload, dict) and payload.get("available") is False
+    ):
+        component_unanswered(TRACE_CONTEXT_COMMAND, "malformed reply")
     return parsed
 
 
@@ -185,11 +187,11 @@ async def resolve_context_trace(
     return await _core_context_trace(client, domain, item_id, context_id)
 
 
-@no_component_only
 async def _core_context_trace(
     client: Any, domain: str, item_id: str, context_id: str
 ) -> ContextTraceMatch:
-    """Core's ``trace/contexts`` for the item: each run's own context only."""
+    """Core's ``trace/contexts`` for the item: each run's own context only. Also the
+    answer where Core has no trace store, with the component present."""
     result = await client.send_websocket_message(
         {"type": "trace/contexts", "domain": domain, "item_id": item_id}
     )
@@ -242,13 +244,13 @@ async def resolve_global_context(
     return await _core_global_context(client, context_id, domain)
 
 
-@no_component_only
 async def _core_global_context(
     client: Any,
     context_id: str,
     domain: Literal["automation", "script"] | None,
 ) -> ContextTraceMatch:
-    """Core's ``trace/contexts`` map: each run's own context only."""
+    """Core's ``trace/contexts`` map: each run's own context only. Also the
+    answer where Core has no trace store, with the component present."""
     result = await client.send_websocket_message({"type": "trace/contexts"})
     if not result.get("success"):
         raise_core_refusal(
