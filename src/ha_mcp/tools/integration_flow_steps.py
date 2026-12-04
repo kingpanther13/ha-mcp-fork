@@ -100,7 +100,8 @@ class _ComponentRoute:
                 )
             )
         if not reply.get("ok"):
-            error = reply.get("error") if isinstance(reply.get("error"), dict) else {}
+            error = reply.get("error")
+            error = error if isinstance(error, dict) else {}
             message = error.get("error") or error.get("error_text") or str(error)
             raise_core_refusal(str(message), error, params.get("flow_id"))
         return reply
@@ -262,19 +263,18 @@ async def advance_flow(
     if menu_choice is not None:
         pending.insert(0, (menu_choice, {}))
     for index, (choice, values) in enumerate(pending):
-        if outcome.flow_id is None:
+        open_id, current = outcome.flow_id, outcome.step
+        if open_id is None:
             outcome.unsent = len(pending) - index
             break
-        current = outcome.step
         if choice is not None:
-            outcome = await route.answer(outcome.flow_id, next_step_id=choice)
+            outcome = await route.answer(open_id, next_step_id=choice)
         else:
             outcome = await route.answer(
-                outcome.flow_id,
-                user_input=_submission(target, current, values, defaults),
+                open_id, user_input=_submission(target, current, values, defaults)
             )
             if _rejected_on_submit(outcome.step, current):
-                raise_rejected_answer(str(outcome.flow_id), outcome.step)
+                raise_rejected_answer(open_id, outcome.step)
         _judged(target, outcome)
     outcome.warnings = [*route.warnings, *outcome.warnings]
     outcome.step = redacted_step(outcome.step)
