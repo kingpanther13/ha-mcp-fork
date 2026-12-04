@@ -1,0 +1,27 @@
+name: Gate - PR unit job (fork only)
+permissions:
+  contents: read
+on:
+  push:
+    branches: ["gate/**"]
+
+jobs:
+  red-check:
+    name: test_strict_bps.py without the fix
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.9-python3.14-trixie-slim
+    timeout-minutes: 12
+    steps:
+    - name: Install git, jq and g++
+      run: |
+        apt-get update -qq
+        apt-get install -y -qq git jq g++ >/dev/null
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+    - name: Install Python dependencies
+      run: uv sync --all-extras --dev
+    - name: Run the strict-BPS unit tests
+      run: uv run pytest tests/src/unit/test_strict_bps.py -n logical --tb=short -v
