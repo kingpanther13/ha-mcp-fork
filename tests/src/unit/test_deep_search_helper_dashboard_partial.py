@@ -430,23 +430,6 @@ async def test_a_dashboard_the_component_cannot_load_is_a_scan_gap(
     _assert_gap(response, r"\b1 dashboard\(s\) not scanned")
 
 
-async def test_a_component_without_document_search_stays_on_the_legacy_walk(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An older component only has the card-scoped search, which would
-    narrow coverage: its search frame is not sent and the legacy walk runs."""
-    older_component(monkeypatch, "dashboards_doc_search")
-    await _load(hass, "lovelace")
-
-    with received(hass, LOVELACE_CONFIG, DASHBOARDS) as seen:
-        await _search(component_core_client, ["dashboard"])
-
-    assert not _component_searched(seen)
-    assert seen[LOVELACE_CONFIG]
-
-
 @pytest.mark.parametrize(
     "arguments",
     [{"exact_match": False}, {"include_config": True}],
@@ -469,6 +452,7 @@ async def test_fuzzy_or_body_search_stays_on_the_legacy_walk(
     assert seen[LOVELACE_CONFIG]
 
 
+@pytest.mark.no_component_path
 async def test_a_failed_component_search_falls_back_to_the_legacy_walk(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

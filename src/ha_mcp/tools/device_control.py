@@ -1236,9 +1236,9 @@ class DeviceControlTools:
             component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         # Exception TYPE marks the send boundary: ``HomeAssistantCommandNotSent`` (the
-        # readiness guard) and a command-ERROR response (the D1 / ServiceNotFound
-        # guards raise before any async_call; post-dispatch assembly never raises)
-        # are pre-send → legacy, or the embedded server's error. A response-wait
+        # readiness guard) is pre-send → legacy, or the embedded server's error. A
+        # command-ERROR response (the D1 / ServiceNotFound guards raise before any
+        # async_call) is the component's answer: the batch's error. A response-wait
         # TIMEOUT, a send() that raised or a post-send drop is AMBIGUOUS for the WHOLE
         # batch → every op dispatched-but-unconfirmed, NEVER re-dispatched.
         # ``frame_timeout`` honors the per-op ``timeout_seconds`` legacy respects.
@@ -1266,16 +1266,10 @@ class DeviceControlTools:
             component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         except HomeAssistantCommandError as exc:
-            # unknown_command → invalidate the cached caps so the next call re-probes;
-            # any other command error → legacy (provably pre-dispatch per D9 above).
-            if is_unknown_command(exc):
-                invalidate_caps(self.client)
-            else:
-                logger.warning(
-                    "%s command error; falling back to legacy: %r",
-                    WS_BULK_CALL_SERVICE,
-                    exc,
-                )
+            if not is_unknown_command(exc):
+                exception_to_structured_error(exc, context={"operations": len(rows)})
+            # The command vanished: the next call re-probes.
+            invalidate_caps(self.client)
             component_unanswered(WS_BULK_CALL_SERVICE, f"refused: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001

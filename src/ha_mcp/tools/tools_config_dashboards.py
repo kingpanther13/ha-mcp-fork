@@ -161,9 +161,9 @@ async def _attach_dashboard_skill(
     missing-vendor-warning path is consistent across every write tool.
     """
     files = _DASHBOARD_SKILL_FILES
-    if MandatoryBPS and not component_supports(
-        await get_component_caps(client), "dashboard_cards"
-    ):
+    caps = await get_component_caps(client)
+    # Picks a guide; never refuses after a write.
+    if MandatoryBPS and (caps is None or "dashboard_cards" not in caps.capabilities):
         files += ("references/dashboard-cards.md",)
     attach_skill_content(
         response,

@@ -1281,11 +1281,10 @@ class ServiceTools(EventCallMixin):
         POST-SEND, NOT "error vs success":
 
         * PRE-SEND → ``None`` (safe legacy first fire; the embedded server raises):
-          a capability miss, ``unknown_command``, an ESTABLISHMENT failure or a
-          command-ERROR RESPONSE (pre-dispatch for the D1 block, ``ServiceNotFound``;
-          else the ONE documented residual — an ``async_call`` that mutated state
-          and THEN raised could double-apply on the re-POST). A call asking for a
-          response gets ``service_error`` and is never re-POSTed.
+          no component, ``unknown_command`` or an ESTABLISHMENT failure. A
+          command-ERROR RESPONSE is the component's answer (its D1 block, Core's
+          schema, ``ServiceNotFound``): it is the call's error, never re-POSTed.
+          A call asking for a response gets ``service_error``, also not re-POSTed.
         * POST-SEND → never retried: a confirmation that lapsed comes back as a
           normal result dict (``partial=True`` / ``dispatched=True``). A response-wait
           TIMEOUT (``HomeAssistantCommandTimeout`` — the frame was sent) or any
@@ -1302,9 +1301,9 @@ class ServiceTools(EventCallMixin):
         legacy REST fallback, refusing ``ha_mcp_tools`` before either runs — it is the
         authoritative single-call gate. The component's own D1 block is the
         authoritative refusal AT the component for any future consumer that reaches it
-        directly; here a component D1 refusal would surface as a command-error
-        response → ``None`` → legacy REST, and that REST POST is itself gated by the
-        same server guard, so no ``ha_mcp_tools`` invocation can reach REST.
+        directly; here a component D1 refusal surfaces as the call's error, and the
+        REST POST is itself gated by the same server guard, so no ``ha_mcp_tools``
+        invocation can reach REST.
         """
         caps = await get_component_caps(self._client)
         if not component_supports(caps, "call_service"):
@@ -1366,17 +1365,12 @@ class ServiceTools(EventCallMixin):
             component_unanswered(WS_CALL_SERVICE, f"not sent: {exc!r}")
             return None
         except HomeAssistantCommandError as exc:
-            # unknown_command means the command vanished: invalidate the cached caps so
-            # the next call re-probes. Any other command error → legacy re-POST (the
-            # documented at-most-once residual, see D9 above).
-            if is_unknown_command(exc):
-                invalidate_caps(self._client)
-            else:
-                logger.warning(
-                    "%s command error; falling back to legacy: %r",
-                    WS_CALL_SERVICE,
-                    exc,
+            if not is_unknown_command(exc):
+                self._raise_unexpected_call_service_error(
+                    exc, domain=domain, service=service, entity_id=next(iter(entity_ids), None)
                 )
+            # The command vanished: the next call re-probes.
+            invalidate_caps(self._client)
             component_unanswered(WS_CALL_SERVICE, f"refused: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001

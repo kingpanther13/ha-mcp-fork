@@ -159,26 +159,6 @@ class TestInfo:
         warnings = result.get("warnings", [])
         assert not any("ha_mcp_tools component" in w for w in warnings)
 
-    async def test_info_asks_for_a_component_that_can_tell(
-        self,
-        hass: HomeAssistant,
-        client: HomeAssistantClient,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A component without the flag cannot say whether the spec is
-        installed; info says unknown and how to get the answer."""
-        monkeypatch.setattr(
-            system,
-            "CAPABILITIES",
-            [c for c in system.CAPABILITIES if c != "server_entry_install_pending"],
-        )
-        monkeypatch.setattr(hass.config, "skip_pip", False)
-        server_entry(hass, pip_spec=PIP_SPEC)
-        result = await DevTools(client).ha_dev_manage_server(action="info")
-        assert result["data"]["component_server_entry"]["install_pending"] is None
-        warnings = result.get("warnings", [])
-        assert any("Update the ha_mcp_tools component" in w for w in warnings)
-
     async def test_info_warns_when_home_assistant_does_not_answer(
         self,
         hass: HomeAssistant,

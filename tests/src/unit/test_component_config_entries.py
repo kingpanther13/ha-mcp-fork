@@ -112,6 +112,7 @@ async def test_unknown_for_an_entry_home_assistant_does_not_have(
     )
 
 
+@pytest.mark.no_component_path
 async def test_unknown_command_invalidates_the_cached_caps(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
@@ -135,6 +136,7 @@ async def test_unknown_command_invalidates_the_cached_caps(
     invalidate.assert_called_once_with(component_core_client)
 
 
+@pytest.mark.no_component_path
 async def test_unknown_when_the_read_times_out(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
@@ -157,6 +159,7 @@ async def test_unknown_when_the_read_times_out(
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_unknown_when_the_socket_cannot_be_reached(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
@@ -218,36 +221,3 @@ async def test_reader_carries_the_scrub_degraded_flag(
     assert [row["entry_id"] for row in read.rows] == [entry.entry_id]
     assert read.secret_scrub_degraded is degraded
 
-
-@pytest.mark.parametrize("filters", [True, False], ids=["capability", "older"])
-async def test_reader_sends_the_type_only_to_a_component_that_filters_by_it(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-    filters: bool,
-) -> None:
-    """An older component would ignore the type, so it is not sent there."""
-    if not filters:
-        monkeypatch.setattr(
-            system,
-            "CAPABILITIES",
-            [cap for cap in system.CAPABILITIES if cap != "config_entries_type_filter"],
-        )
-    assert await async_setup_component(hass, "config", {})
-    _add_entry(hass, domain="sun")
-    ws = await _pooled_ws(component_core_client)
-
-    with patch.object(ws, "send_command", wraps=ws.send_command) as send:
-        read = await fetch_config_entries(
-            component_core_client, domain="sun", integration_type="service"
-        )
-
-    (frame,) = [
-        call.kwargs
-        for call in send.await_args_list
-        if call.args[0] == WS_CONFIG_ENTRIES
-    ]
-    assert ("type_filter" in frame) is filters
-    assert frame["domain"] == "sun"
-    assert read is not None
-    assert read.type_filtered is filters

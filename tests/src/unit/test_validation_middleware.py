@@ -579,18 +579,16 @@ async def test_without_the_component_the_hint_says_core_was_not_read(
 
 
 @pytest.mark.parametrize("domain", ["script", "automation"])
-async def test_a_component_without_the_config_keys_is_answered_the_same(
+async def test_a_component_without_the_config_keys_is_refused_as_outdated(
     monkeypatch: pytest.MonkeyPatch,
     component_core_client: HomeAssistantClient,
     domain: str,
 ) -> None:
     older_component(monkeypatch, "config_keys")
 
-    _assert_keys_unread(
-        await _trace_rejection(component_core_client, domain),
-        domain,
-        "component is too old",
-    )
+    body = await _trace_rejection(component_core_client, domain)
+
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
 
 
 @pytest.mark.parametrize(

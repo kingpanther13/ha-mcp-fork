@@ -40,7 +40,9 @@ from ha_mcp.tools import component_api, component_config_reads
 from ha_mcp.tools.tools_config_scenes import ConfigSceneTools
 
 from ._client_spies import sent_commands
+from ._component_frames import older_component
 from ._config_dir_yaml import setup_scenes
+from ._tool_errors import rejected_call_body
 from ._routing_core import (
     held_command,
     invalidations,
@@ -229,20 +231,17 @@ async def test_reading_a_scene_asks_the_component_only_which_scene_has_the_key(
     assert ENTITY_DUMP not in sent_types(sent)
 
 
-async def test_a_component_without_the_capability_leaves_it_to_the_registry(
+async def test_a_component_without_the_capability_is_refused(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(
-        system,
-        "CAPABILITIES",
-        [c for c in system.CAPABILITIES if c != "entity_lookup"],
+    older_component(monkeypatch, "entity_lookup")
+
+    body = await rejected_call_body(
+        ConfigSceneTools(client).ha_config_remove_scene(scene_id=SCENE_ID, wait=True)
     )
 
-    removed = await _remove(hass, client)
-
-    assert removed.lookups == []
-    assert removed.dumps == 1
-    assert ENTITY_ID in removed.polled
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
+    assert hass.states.get(ENTITY_ID) is not None
 
 
 async def test_a_component_without_the_command_is_invalidated_and_core_resolves(

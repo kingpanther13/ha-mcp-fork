@@ -512,8 +512,12 @@ async def _probe_component_caps(
                 caps.schema_version,
                 SUPPORTED_SCHEMA_VERSION,
             )
-            # Present but outdated: every capability check refuses it.
-            caps = replace(caps, capabilities=frozenset())
+            # Another generation is outdated: every capability check refuses
+            # it. No schema_version (parsed as 0) is a malformed reply.
+            if caps.schema_version > 0:
+                caps = replace(caps, capabilities=frozenset())
+            else:
+                caps = None
         _store_caps(client, caps)
         _PROBED_OVER[client] = ws
         result = response.get("result") if isinstance(response, dict) else None

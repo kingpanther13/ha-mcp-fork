@@ -85,17 +85,6 @@ async def _store_second_dashboard(client: HomeAssistantClient) -> None:
     assert created["success"], created
 
 
-def _component_without_doc_search(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A component from before the dashboards document search: the dashboards
-    leg walks each dashboard's config itself, one ``lovelace/config`` read per
-    dashboard, side by side."""
-    monkeypatch.setattr(
-        component_system,
-        "CAPABILITIES",
-        [c for c in component_system.CAPABILITIES if c != "dashboards_doc_search"],
-    )
-
-
 def _dashboard_legs() -> list[asyncio.Task[Any]]:
     """The dashboards leg tasks still running."""
     return [
@@ -193,13 +182,12 @@ class TestDashboardSplitComponentLegFailure:
         leg BEFORE the call completes: the leg task must not outlive the
         parent with an unobserved cancellation."""
         _setup_visibility_disabled(tmp_path, monkeypatch)
-        _component_without_doc_search(monkeypatch)
         await _store_energy_dashboard(hass, component_core_client)
         await _store_second_dashboard(component_core_client)
         ha_search = _build_ha_search(component_core_client)
 
         async with (
-            held_command(hass, "lovelace/config") as dashboards,
+            held_command(hass, WS_DASHBOARDS) as dashboards,
             held_command(hass, _COMPONENT_SEARCH) as search,
         ):
             call = asyncio.ensure_future(ha_search(**_QUERY))
@@ -222,14 +210,13 @@ class TestDashboardSplitComponentLegFailure:
         the leg must propagate — not be consumed right before the legacy
         fallback runs uncancellably (human review on #2291)."""
         _setup_visibility_disabled(tmp_path, monkeypatch)
-        _component_without_doc_search(monkeypatch)
         await _store_energy_dashboard(hass, component_core_client)
         await _store_second_dashboard(component_core_client)
         _fail_component_search(monkeypatch)
         ha_search = _build_ha_search(component_core_client)
 
         async with (
-            held_command(hass, "lovelace/config") as dashboards,
+            held_command(hass, WS_DASHBOARDS) as dashboards,
             held_command(hass, _COMPONENT_SEARCH) as search,
         ):
             call = asyncio.ensure_future(ha_search(**_QUERY))

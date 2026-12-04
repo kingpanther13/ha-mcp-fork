@@ -278,22 +278,6 @@ async def test_a_capture_without_the_component_is_refused(
 
 
 @pytest.mark.usefixtures("planes")
-async def test_a_capture_by_a_component_that_cannot_read_subentries_is_refused(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A component older than the subentry-data read."""
-    older_component(monkeypatch, "config_entries_subentry_data")
-    _entry(hass, s1=("Kitchen", PLANE))
-
-    cause = await _refusal(_manager(component_core_client, tmp_path))
-
-    assert "can read subentry data" in cause
-
-
-@pytest.mark.usefixtures("planes")
 @pytest.mark.parametrize(
     ("secrets", "expected"),
     [

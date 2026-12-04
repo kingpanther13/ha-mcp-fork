@@ -166,10 +166,10 @@ async def test_an_area_search_reads_areas_and_floors_from_the_component(
 async def without_overview(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A component from before its ``overview`` command: ``ha_get_overview``
-    reads the states and registries itself, next to the notifications and
-    repairs it reports."""
-    older_component(monkeypatch, "overview")
+    """Core no longer answers the component's ``overview`` command:
+    ``ha_get_overview`` reads the states and registries itself, next to the
+    notifications and repairs it reports."""
+    monkeypatch.delitem(hass.data["websocket_api"], "ha_mcp_tools/overview")
     for domain in ("persistent_notification", "repairs"):
         assert await async_setup_component(hass, domain, {})
 
@@ -193,12 +193,13 @@ async def test_the_overview_of_a_component_without_its_overview_command_reads_ar
 
 
 @pytest.fixture
-def without_search(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A component from before its ``search`` command: ``ha_search`` reads the
-    states and registries itself."""
-    older_component(monkeypatch, "search")
+def without_search(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Core no longer answers the component's ``search`` command: ``ha_search``
+    reads the states and registries itself."""
+    monkeypatch.delitem(hass.data["websocket_api"], "ha_mcp_tools/search")
 
 
+@pytest.mark.no_component_path
 @pytest.mark.parametrize(
     ("device_list", "core_lists", "asked"),
     [
@@ -210,7 +211,6 @@ def without_search(monkeypatch: pytest.MonkeyPatch) -> None:
             [_DEVICES],
             ["area", "floor", "label"],
             id="devices_from_core_without_device_list",
-            marks=pytest.mark.no_component_path,
         ),
     ],
 )
@@ -227,7 +227,7 @@ async def test_a_search_for_names_reads_the_registries_from_the_component(
     """The names come from the component; devices from Core only when the
     component does not offer its device list."""
     if not device_list:
-        older_component(monkeypatch, "device_list")
+        monkeypatch.delitem(hass.data["websocket_api"], "ha_mcp_tools/device_list")
     tools = SearchTools(client, SmartSearchTools(client=client))
 
     with _reads(hass) as seen:
@@ -298,6 +298,7 @@ async def test_the_overview_reports_a_device_held_twice(
     assert overview["warnings"] == [resolver.DEVICE_REGISTRY_CONFLICT_WARNING]
 
 
+@pytest.mark.no_component_path
 async def test_an_exact_search_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,
@@ -311,6 +312,7 @@ async def test_an_exact_search_reports_a_device_held_twice(
     assert resolver.DEVICE_REGISTRY_CONFLICT_WARNING in found["warnings"]
 
 
+@pytest.mark.no_component_path
 async def test_a_domain_listing_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,

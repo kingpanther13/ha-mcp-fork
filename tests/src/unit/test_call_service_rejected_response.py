@@ -175,9 +175,8 @@ async def test_a_failed_response_call_does_not_wait_for_its_target_to_change(
 async def test_a_response_call_core_refuses_by_schema_stays_a_validation_error(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
-    """Core checks the schema before the service runs, so nothing ran. The
-    error tells a user who has the component to update an older one, not to
-    install it."""
+    """Core checks the schema before the service runs, so nothing ran: the
+    component's refusal is the error, and nothing says the call may have run."""
     calls: list[ServiceCall] = []
 
     async def _handle(call: ServiceCall) -> ServiceResponse:
@@ -199,9 +198,7 @@ async def test_a_response_call_core_refuses_by_schema_stays_a_validation_error(
 
     assert error_of(exc)["code"] == "VALIDATION_FAILED"
     assert calls == []
-    (hint,) = _may_have_run_hints(exc)
-    assert COMPONENT_INSTALL_HINT not in hint
-    assert f"update an older one {COMPONENT_VIA_MARKETPLACE}" in hint
+    assert _may_have_run_hints(exc) == []
 
 
 async def test_a_rejected_response_inside_the_service_is_its_failure(

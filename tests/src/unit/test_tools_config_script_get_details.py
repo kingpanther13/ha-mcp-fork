@@ -108,19 +108,6 @@ async def test_without_the_component_the_repair_issue_answers(
     assert got["warnings"] == [REFERENCES_OMITTED_WITHOUT_COMPONENT]
 
 
-async def test_a_component_without_the_script_lookup_is_not_asked_for_it(
-    monkeypatch: pytest.MonkeyPatch, component_core_client: HomeAssistantClient
-) -> None:
-    """A released component's lookup refuses ``domain``; the server takes the
-    registry and repairs commands instead."""
-    older_component(monkeypatch, "script_lookup")
-
-    got = await _get(component_core_client, "failing")
-
-    _assert_failed_blueprint(got)
-    assert got["warnings"] == [REFERENCES_OMITTED_WITHOUT_COMPONENT]
-
-
 async def test_a_script_home_assistant_has_not_registered_yet_says_so(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:

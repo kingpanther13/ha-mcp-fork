@@ -201,41 +201,6 @@ async def test_a_summary_list_is_one_device_list_frame_without_entities(
     assert ENTITY_DUMP not in types
 
 
-async def test_a_component_without_child_semantics_is_not_trusted_for_a_list(
-    hass: HomeAssistant,
-    client: HomeAssistantClient,
-    entry: MockConfigEntry,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """An older component advertises ``device_list`` but may leave out child
-    devices, so the server reads Core's device list until the component
-    advertises the child-device capability."""
-    monkeypatch.setattr(
-        system,
-        "CAPABILITIES",
-        [
-            cap
-            for cap in system.CAPABILITIES
-            if cap != "device_registry_child_semantics"
-        ],
-    )
-    parent = _device(hass, entry, "parent-1")
-    child = dr.async_get(hass).async_get_or_create_child(
-        config_entry_id=entry.entry_id,
-        identifiers={("hue", "child-1")},
-        parent_device_id=parent.device_id,
-    )
-    socket = await pooled_socket(client)
-
-    with sent_commands(socket) as sent:
-        resp = await _get(client)
-
-    assert {row["id"] for row in resp["devices"]} == {parent.device_id, child.id}
-    types = sent_types(sent)
-    assert types.count(DEVICE_DUMP) == 1
-    assert DEVICE_LIST not in types
-
-
 async def test_the_area_filter_matches_a_child_through_its_parents_area(
     hass: HomeAssistant,
     registries: None,

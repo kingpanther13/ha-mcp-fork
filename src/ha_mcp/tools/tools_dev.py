@@ -2012,10 +2012,11 @@ class DevTools:
         the final ``{success, data}`` envelope, or ``None`` to fall back to the
         legacy options-flow submit.
 
-        The write is IDEMPOTENT, so a post-send ambiguity is harmless: EVERY
-        component error returns ``None`` (the embedded server raises instead) and
-        the legacy submit re-applies the SAME delta, which ``DATA_LAST_OPTIONS``
-        collapses to a no-op reload if the component's write landed.
+        The write is IDEMPOTENT, so a post-send ambiguity is harmless: a lost
+        answer returns ``None`` (the embedded server raises instead) and the
+        legacy submit re-applies the SAME delta, which ``DATA_LAST_OPTIONS``
+        collapses to a no-op reload if the component's write landed. The
+        component's refusal is the update's error.
         """
         caps = await get_component_caps(self._client)
         if not component_supports(caps, "server_entry_update"):
@@ -2040,21 +2041,17 @@ class DevTools:
         try:
             raw = await ws.send_command(WS_SERVER_ENTRY_UPDATE, **deltas)
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
+            if isinstance(exc, HomeAssistantCommandError) and not is_unknown_command(
+                exc
+            ):
+                # The component's refusal is the update's error.
+                exception_to_structured_error(exc, context={"action": "update_source"})
             if is_unknown_command(exc):
-                logger.warning(
-                    "%s unknown_command; invalidating caps and falling back to "
-                    "legacy: %r",
-                    WS_SERVER_ENTRY_UPDATE,
-                    exc,
-                )
                 invalidate_caps(self._client)
-            else:
-                logger.warning(
-                    "%s command error; falling back to legacy: %r",
-                    WS_SERVER_ENTRY_UPDATE,
-                    exc,
-                )
-            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"refused: {exc!r}")
+            logger.warning(
+                "%s got no answer; falling back to legacy: %r", WS_SERVER_ENTRY_UPDATE, exc
+            )
+            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}")
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantConnectionError (pooled-WS drop) or a plain post-send

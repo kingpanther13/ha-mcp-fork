@@ -24,6 +24,8 @@ from ha_mcp.client.rest_client import (
 from ha_mcp.tools import component_config_reads
 from ha_mcp.tools.reference_validator import validate_config_references
 
+from ._tool_errors import rejected_call_body
+
 _CONFIG: dict[str, Any] = {
     "triggers": [{"trigger": "event", "event_type": "arrived"}],
     "actions": [
@@ -132,32 +134,31 @@ async def test_without_the_component_the_references_are_reported_unchecked(
     assert "not installed" in result["references_unchecked"]
 
 
-async def test_an_outdated_component_is_told_apart_from_an_absent_one(
+async def test_an_outdated_component_is_refused(
     component_core_client: HomeAssistantClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An installed component from before the check was told it was missing.
-
-    The component's handshake lists the capabilities it registered; this one
-    lists every capability but the reference check.
-    """
+    """The component's handshake lists every capability but the reference
+    check: an outdated component, which is not supported."""
     advertised = [c for c in system.CAPABILITIES if c != "config_references"]
     monkeypatch.setattr(system, "CAPABILITIES", advertised)
-    result = await validate_config_references(
-        component_core_client, _CONFIG, "automation"
+
+    body = await rejected_call_body(
+        validate_config_references(component_core_client, _CONFIG, "automation")
     )
-    assert result["warnings"] == []
-    assert "update it" in result["references_unchecked"]
+
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
 
 
+@pytest.mark.no_component_path
 async def test_a_component_that_does_not_know_the_check_is_asked_again_after_update(
     component_core_client: HomeAssistantClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """The component advertises the check, but Core answers the command the
-    server sends unknown_command: the check is reported as needing an update,
-    and the cached capabilities are dropped so the next check probes the
-    component again."""
+    server sends unknown_command: the check is reported unchecked, and the
+    cached capabilities are dropped so the next check probes the component
+    again."""
     monkeypatch.setattr(
         component_config_reads,
         "WS_CONFIG_REFERENCES",
@@ -171,7 +172,7 @@ async def test_a_component_that_does_not_know_the_check_is_asked_again_after_upd
     )
 
     assert result["warnings"] == []
-    assert "update it" in result["references_unchecked"]
+    assert result["references_unchecked"]
     invalidated.assert_called_once_with(component_core_client)
 
 

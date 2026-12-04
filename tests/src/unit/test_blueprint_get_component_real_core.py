@@ -33,6 +33,7 @@ from ha_mcp.tools.tools_blueprints import BlueprintTools
 
 from ._client_spies import sent_commands
 from ._component_frames import pooled
+from ._tool_errors import rejected_call_body
 
 _PATH = "user/motion.yaml"
 _BLUEPRINT_GET = "ha_mcp_tools/blueprint_get"
@@ -105,7 +106,7 @@ async def _reloaded(hass: HomeAssistant) -> None:
 @pytest.fixture
 def without_blueprint_yaml(monkeypatch: pytest.MonkeyPatch) -> None:
     """A component that does not advertise ``blueprint_yaml``, as one that
-    predates it: the server never asks for an unadvertised command."""
+    predates it."""
     monkeypatch.setattr(
         system,
         "CAPABILITIES",
@@ -155,20 +156,17 @@ async def test_a_file_edited_since_core_loaded_it_is_served_as_core_runs_it(
     assert after["config"]["blueprint"]["name"] == "Edited Light"
 
 
-async def test_a_component_without_blueprint_yaml_reads_the_file(
+async def test_a_component_without_blueprint_yaml_is_refused(
     component_core_client: HomeAssistantClient,
     blueprint: Path,
     without_blueprint_yaml: None,
 ) -> None:
-    result = await _get(component_core_client)
+    body = await rejected_call_body(_get(component_core_client))
 
-    data = result["data"]
-    assert data["metadata"]["name"] == "Motion Light"
-    assert data["config"]["actions"] == [{"action": "light.turn_on"}]
-    assert (data["yaml"], data["yaml_source"]) == (_MOTION, "component")
-    assert _file_warned(result)
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
 
 
+@pytest.mark.no_component_path
 async def test_a_failed_blueprint_yaml_call_serves_the_file_and_says_so(
     component_core_client: HomeAssistantClient, blueprint: Path
 ) -> None:

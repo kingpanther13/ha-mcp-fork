@@ -174,31 +174,6 @@ class TestRouting:
         assert _total(spies) == 0
         assert _overview_frames(sent) == 1
 
-    async def test_a_component_without_child_device_semantics_uses_legacy(
-        self,
-        client: HomeAssistantClient,
-        component: HomeAssistantClient,
-        socket: HomeAssistantWebSocketClient,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """A component predating the child-device fix advertises ``overview``
-        but cannot authorize its device-registry slices."""
-        monkeypatch.setattr(
-            component_system,
-            "CAPABILITIES",
-            [
-                c
-                for c in component_system.CAPABILITIES
-                if c != "device_registry_child_semantics"
-            ],
-        )
-
-        with sent_commands(socket) as sent:
-            _, spies = await _overview(client)
-
-        assert _total(spies) > 0
-        assert _overview_frames(sent) == 0
-
     async def test_caps_probed_once_across_overviews(
         self,
         client: HomeAssistantClient,

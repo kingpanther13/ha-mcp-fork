@@ -152,6 +152,7 @@ def _orphans(resp: dict[str, Any]) -> set[str]:
 # --- the snapshot and Core's own reads agree ----------------------------------
 
 
+@pytest.mark.no_component_path
 async def test_the_snapshot_and_cores_own_reads_give_the_same_sections(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -161,8 +162,9 @@ async def test_the_snapshot_and_cores_own_reads_give_the_same_sections(
     """A field the snapshot carries differently from Core's own reads would
     change these sections for every install with the component."""
     tools = SystemTools(client)
-    with monkeypatch.context() as older:
-        older_component(older, "system_snapshot")
+    with monkeypatch.context() as without:
+        # Core no longer answers the snapshot: each section reads Core itself.
+        without.delitem(hass.data["websocket_api"], WS_SYSTEM_SNAPSHOT)
         core = await tools.ha_get_system_health(include=INCLUDE_ALL)
     invalidate_caps(client)
 
@@ -225,6 +227,7 @@ async def test_a_zwave_only_call_asks_the_snapshot_for_config_entries_only(
     assert resp["zwave_network"]["error"].startswith(ZWAVE_STATUS_RAN)
 
 
+@pytest.mark.no_component_path
 async def test_without_the_snapshot_each_section_reads_core_itself(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -233,7 +236,7 @@ async def test_without_the_snapshot_each_section_reads_core_itself(
 ) -> None:
     """Z-Wave reads the config entries and dead entities reads them again:
     the reads the snapshot collapses."""
-    older_component(monkeypatch, "system_snapshot")
+    monkeypatch.delitem(hass.data["websocket_api"], WS_SYSTEM_SNAPSHOT)
 
     with _reads(hass, client) as reads:
         resp = await SystemTools(client).ha_get_system_health(include=INCLUDE_ALL)

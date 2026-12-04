@@ -113,35 +113,6 @@ async def test_a_bulk_get_enriches_every_entity_from_one_frame(
     assert [set(frame["entity_ids"]) for frame in frames] == [{lamp.entity_id, plain}]
 
 
-@pytest.mark.parametrize(
-    "missing",
-    [
-        pytest.param("entity_enrich", id="no-enrich-command"),
-        # Placement from a component without it can be stale for a child device.
-        pytest.param("device_registry_child_semantics", id="no-child-semantics"),
-    ],
-)
-async def test_an_older_component_leaves_the_record_as_core_stores_it(
-    hass: HomeAssistant,
-    client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-    missing: str,
-) -> None:
-    older_component(monkeypatch, missing)
-    lamp = _lamp(hass)
-
-    with observed(hass, WS_ENTITY_ENRICH) as frames:
-        resp = await EntityTools(client).ha_get_entity(entity_id=lamp.entity_id)
-
-    entry = resp["entity_entry"]
-    assert entry["area_id"] == lamp.area_id
-    assert not [key for key in ENRICHMENT_KEYS if key in entry]
-    assert frames == []
-    (warning,) = resp["warnings"]
-    assert "too old" in warning
-    assert COMPONENT_VIA_MARKETPLACE in warning
-
-
 async def test_a_downgraded_component_leaves_the_record_and_is_probed_again(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
