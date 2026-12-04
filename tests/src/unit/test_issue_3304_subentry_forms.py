@@ -29,7 +29,6 @@ from homeassistant.helpers.selector import (
     ObjectSelectorField,
     TextSelector,
 )
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
@@ -153,17 +152,6 @@ class _ServerFlow(ConfigFlow):
 
 
 @pytest.fixture
-async def client(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient
-) -> HomeAssistantClient:
-    """The server's client on an install with the component. ``config``
-    serves the registry reads and ``llm`` Core's flow tools."""
-    for domain in ("config", "llm"):
-        assert await async_setup_component(hass, domain, {})
-    return component_core_client
-
-
-@pytest.fixture
 def server_entry(hass: HomeAssistant) -> Iterator[MockConfigEntry]:
     """An entry with one subentry of each type, holding the stored values."""
     mock_integration(hass, MockModule(_DOMAIN))
@@ -224,7 +212,7 @@ def _holds_the_reported_shape(step: dict[str, Any]) -> bool:
 @pytest.mark.parametrize("subentry_type", list(_FORMS))
 async def test_reading_a_subentrys_reconfigure_form_returns_it_whole(
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     server_entry: MockConfigEntry,
     subentry_type: str,
 ) -> None:
@@ -232,7 +220,7 @@ async def test_reading_a_subentrys_reconfigure_form_returns_it_whole(
     core = await _cores_reconfigure_form(hass, server_entry, subentry_type)
     assert _holds_the_reported_shape(core)
 
-    read = await IntegrationTools(client).ha_get_integration(
+    read = await IntegrationTools(flow_step_client).ha_get_integration(
         entry_id=server_entry.entry_id,
         include_flow="subentry",
         subentry_type=subentry_type,
@@ -245,13 +233,13 @@ async def test_reading_a_subentrys_reconfigure_form_returns_it_whole(
 @pytest.mark.parametrize("subentry_type", list(_FORMS))
 async def test_a_subentrys_reconfigure_form_is_shown_whole_and_its_answer_saves(
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     server_entry: MockConfigEntry,
     subentry_type: str,
 ) -> None:
     """ha_config_set_helper's update without config, as reported in #3304,
     then the answer: the values the caller leaves out stay as stored."""
-    tools = HelperConfigTools(client)
+    tools = HelperConfigTools(flow_step_client)
     target = {
         "helper_type": "config_subentry",
         "entry_id": server_entry.entry_id,

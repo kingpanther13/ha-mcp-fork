@@ -28,7 +28,6 @@ from homeassistant.helpers.schema_config_entry_flow import (
     SchemaFlowFormStep,
 )
 from homeassistant.helpers.selector import SELECTORS, Selector
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import mock_config_flow
 
 from ha_mcp.client.rest_client import HomeAssistantClient
@@ -41,17 +40,6 @@ from ._flow_step_core import (
     core_view_of_open_flow,
 )
 from ._mock_flow_integration import mock_flow_integration
-
-
-@pytest.fixture
-async def client(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient
-) -> HomeAssistantClient:
-    """The server's client on an install with the component. ``config``
-    serves the registry reads and ``llm`` Core's flow tools."""
-    for domain in ("config", "llm"):
-        assert await async_setup_component(hass, domain, {})
-    return component_core_client
 
 
 def _depends_on_recorder(helper_type: str) -> bool:
@@ -128,11 +116,11 @@ async def _menu_choices(hass: HomeAssistant, helper_type: str) -> list[str | Non
 
 
 async def _check_helper_flow(
-    hass: HomeAssistant, client: HomeAssistantClient, helper_type: str
+    hass: HomeAssistant, flow_step_client: HomeAssistantClient, helper_type: str
 ) -> None:
     for entity_id, (state, attributes) in _SOURCES.items():
         hass.states.async_set(entity_id, state, attributes)
-    tools = HelperConfigTools(client)
+    tools = HelperConfigTools(flow_step_client)
     for choice in await _menu_choices(hass, helper_type):
         core = await _core_preview(hass, helper_type, choice)
         shown = await tools.ha_config_list_helpers(
@@ -165,23 +153,23 @@ async def _check_helper_flow(
 
 @pytest.mark.parametrize("helper_type", _PLAIN_HELPERS)
 async def test_helper_forms_reach_the_caller_as_core_shows_them(
-    hass: HomeAssistant, client: HomeAssistantClient, helper_type: str
+    hass: HomeAssistant, flow_step_client: HomeAssistantClient, helper_type: str
 ) -> None:
     """Every helper flow Core lists, each option of its opening menu and the
     form after its first: a field, label, help text or selector shape the
     tools lose or crash on (#3304: compensation's data points) fails."""
-    await _check_helper_flow(hass, client, helper_type)
+    await _check_helper_flow(hass, flow_step_client, helper_type)
 
 
 @pytest.mark.parametrize("helper_type", _RECORDER_HELPERS)
 async def test_recorder_helper_forms_reach_the_caller_as_core_shows_them(
     recorder_mock: Recorder,
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     helper_type: str,
 ) -> None:
     """The helper flows whose integration needs the recorder to start."""
-    await _check_helper_flow(hass, client, helper_type)
+    await _check_helper_flow(hass, flow_step_client, helper_type)
 
 
 _SWEEP_DOMAIN = "flow_step_sweep"
@@ -241,7 +229,7 @@ def _flow_showing(form: probatio.Schema) -> type[ConfigFlow]:
 @pytest.mark.parametrize(("kind", "config"), _SELECTOR_CASES)
 async def test_every_selector_reaches_the_caller_as_core_shows_it(
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     kind: str,
@@ -263,7 +251,9 @@ async def test_every_selector_reaches_the_caller_as_core_shows_it(
     mock_flow_integration(hass, _SWEEP_DOMAIN, tmp_path, monkeypatch)
 
     with mock_config_flow(_SWEEP_DOMAIN, _flow_showing(form)):
-        opened = await IntegrationTools(client).ha_set_integration(domain=_SWEEP_DOMAIN)
+        opened = await IntegrationTools(flow_step_client).ha_set_integration(
+            domain=_SWEEP_DOMAIN
+        )
         flow_id = opened["flow_id"]
         core = await core_view_of_open_flow(
             hass, hass.config_entries.flow, flow_id, _SWEEP_DOMAIN

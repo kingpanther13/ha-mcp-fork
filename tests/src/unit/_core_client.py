@@ -116,6 +116,19 @@ async def component_core_client(
     return core_client
 
 
+@pytest.fixture
+async def flow_step_client(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> HomeAssistantClient:
+    """``component_core_client`` on a ``hass`` that serves Core's flow tools
+    (``llm``) and registry reads (``config``)."""
+    from homeassistant.setup import async_setup_component
+
+    for domain in ("config", "llm"):
+        assert await async_setup_component(hass, domain, {})
+    return component_core_client
+
+
 @pytest.fixture(params=["without_component", "with_component"])
 async def flow_client(
     request: pytest.FixtureRequest,

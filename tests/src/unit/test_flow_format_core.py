@@ -28,7 +28,6 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 from homeassistant.helpers.translation import async_get_translations
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockModule,
     mock_config_flow,
@@ -45,16 +44,6 @@ from ._flow_step_core import assert_is_cores_step, core_formatted_step
 from ._mock_flow_integration import answer_translations, mock_flow_integration
 
 
-@pytest.fixture
-async def client(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient
-) -> HomeAssistantClient:
-    """The component's client, on a ``hass`` that serves Core's flow tools."""
-    for domain in ("config", "llm"):
-        assert await async_setup_component(hass, domain, {})
-    return component_core_client
-
-
 def _by_name(fields: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {f["name"]: f for f in fields}
 
@@ -69,13 +58,13 @@ _DATAPOINTS = [
 
 
 async def test_compensation_s_object_selector_in_a_section_comes_back_intact(
-    hass: HomeAssistant, client: HomeAssistantClient
+    hass: HomeAssistant, flow_step_client: HomeAssistantClient
 ) -> None:
     """Compensation's second form holds an object selector with fields in a
     section, which the hand-built form crashed on (#3304): the step is
     Core's own, and answering it creates the helper."""
     hass.states.async_set("sensor.raw", "1")
-    tools = HelperConfigTools(client)
+    tools = HelperConfigTools(flow_step_client)
 
     shown = await tools.ha_config_set_helper(
         helper_type="compensation", config=dict(_COMPENSATION_SETUP)
@@ -112,11 +101,11 @@ async def test_compensation_s_object_selector_in_a_section_comes_back_intact(
 
 
 async def test_a_later_form_carries_core_s_label_and_help(
-    hass: HomeAssistant, client: HomeAssistantClient
+    hass: HomeAssistant, flow_step_client: HomeAssistantClient
 ) -> None:
     """A form the flow shows after the first one is described up front with
     the label and help text Core gives each of its fields."""
-    result = await HelperConfigTools(client).ha_config_list_helpers(
+    result = await HelperConfigTools(flow_step_client).ha_config_list_helpers(
         "statistics", describe=True
     )
 
@@ -157,7 +146,7 @@ class _LaterFormFlow(SchemaConfigFlowHandler):
 @pytest.mark.usefixtures("redact_on")
 async def test_a_later_forms_suggested_password_is_redacted(
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     enable_custom_integrations: None,
@@ -168,7 +157,7 @@ async def test_a_later_forms_suggested_password_is_redacted(
     mock_platform(hass, f"{_LATER_FORM_HELPER}.config_flow", None)
 
     with mock_config_flow(_LATER_FORM_HELPER, _LaterFormFlow):
-        result = await HelperConfigTools(client).ha_config_list_helpers(
+        result = await HelperConfigTools(flow_step_client).ha_config_list_helpers(
             _LATER_FORM_HELPER, describe=True
         )
 
@@ -207,7 +196,7 @@ class _LanguageFlow(ConfigFlow):
 
 async def test_a_flows_texts_are_in_core_s_language(
     hass: HomeAssistant,
-    client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -222,7 +211,7 @@ async def test_a_flows_texts_are_in_core_s_language(
     german = _language_strings("Verbinden", "Speichern", "Ampere")
     (folder / "de.json").write_text(json.dumps(german), encoding="utf-8")
     await hass.config.async_update(language="de")
-    tools = IntegrationTools(client)
+    tools = IntegrationTools(flow_step_client)
 
     with mock_config_flow(_LANGUAGE_PROBE, _LanguageFlow):
         result = await tools.ha_set_integration(domain=_LANGUAGE_PROBE)
