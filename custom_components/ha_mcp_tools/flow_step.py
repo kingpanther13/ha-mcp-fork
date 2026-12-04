@@ -5,11 +5,16 @@ Repairs fix flows to an LLM as tools of its Home Assistant LLM API
 (``config__start_flow``, ``config__configure_flow``,
 ``repairs__start_fix_flow``, ``repairs__configure_fix_flow``). This command
 calls them in process as the connection's user, so the step, its texts and
-every refusal are Core's. It takes and returns full flow, entry and subentry
-ids where Core's tools use short ones, and adds what Core's formatter does
-not present: a step's submit label, menu option descriptions, and the labels
-of translated selects and object selector fields. It needs no ``mcp_server``
-entry and no conversation agent.
+every refusal are Core's. It takes full flow, entry and subentry ids (or the
+short ones Core hands out) and gives the ids it adds in full, and adds what
+Core's formatter does not present: a step's submit label, menu option
+descriptions, and the labels of translated selects and object selector
+fields. Beside the step the reply carries Core's record of the open flow
+(``flow``), the flows that appeared during the call (``new_flows``), the
+entry or subentry a finished flow created, and, for a finished flow of an
+existing entry, the entry's state once its reload has run (waited on for up
+to ``_RELOAD_WAIT_S``). It needs no ``mcp_server`` entry and no conversation
+agent.
 """
 
 from __future__ import annotations
@@ -26,13 +31,12 @@ if TYPE_CHECKING:
     from homeassistant.core import Context, HomeAssistant
 
 WS_FLOW_STEP = "ha_mcp_tools/flow_step"
-# Advertised by websocket_api's info.
 CAPABILITY = "flow_step"
 _CONFIG_MANAGERS = ("config", "options", "subentries")
 _REPAIRS = "repairs"
 _KINDS = ("config", "options", "reconfigure", "subentry", "repair")
 _OPEN_STEP_TYPES = ("form", "menu")
-# How long a reply waits for the reload Core starts when a flow changes an entry.
+# How long a reply waits for the reload a changed entry gets.
 _RELOAD_WAIT_S = 20.0
 
 
@@ -63,7 +67,7 @@ def _given(msg: dict[str, Any], **names: str) -> dict[str, Any]:
 def _start_call(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[str, dict[str, Any]]:
     kind = msg["kind"]
     if kind == "repair":
-        args = _given(msg, domain="issue_domain", issue_id="issue_id")
+        args = _given(msg, domain="domain", issue_id="issue_id")
         return "repairs__start_fix_flow", args
     args = {
         "flow_type": kind,
@@ -127,14 +131,16 @@ async def _call_core(
         )
     except (HomeAssistantError, probatio.Invalid) as err:
         # The shape Core's chat log gives a tool call that raises.
-        return False, {"error": type(err).__name__, "error_text": str(err)}
+        text = str(err)
+        return False, {"error": type(err).__name__, **({"error_text": text} if text else {})}
     if result.error or "error" in result.data:
         return False, dict(result.data)
     return True, cast(dict[str, Any], result.data["result"])
 
 
 def _resolved_flow_id(hass: HomeAssistant, short_id: str) -> str | None:
-    """The full id of the open config flow Core names by ``short_id``."""
+    """The full id of the open config, options or subentry flow Core names
+    by ``short_id``; ``None`` when Core holds no such flow."""
     from homeassistant.components.config.llm import _resolve_short_flow_id
     from homeassistant.exceptions import HomeAssistantError
 
@@ -160,7 +166,8 @@ def _created_entry_id(hass: HomeAssistant, step: dict[str, Any]) -> str | None:
 def _subentry_parent(
     msg: dict[str, Any], held: tuple[str, dict[str, Any]] | None
 ) -> str | None:
-    """The entry a subentry flow of this call adds to."""
+    """The parent entry of this call's subentry flow, whose subentries are
+    compared to name one the flow adds."""
     if msg["action"] == "start":
         return msg.get("entry_id") if msg["kind"] == "subentry" else None
     if held is None or held[0] != "subentries":
@@ -262,7 +269,9 @@ async def _add_texts(
 
 
 def _caller_flow_id(hass: HomeAssistant, msg: dict[str, Any]) -> str | None:
-    """The full id of the flow a continue or abort names."""
+    """The full id of the flow a continue or abort names: a short id is
+    resolved (``None`` when Core holds no such flow); a repair flow's id is
+    used as given."""
     flow_id = msg.get("flow_id")
     if flow_id is None or ":" not in flow_id or msg["kind"] == "repair":
         return flow_id
@@ -364,6 +373,13 @@ async def _entry_after(entry: ConfigEntry, modified_before: Any) -> dict[str, An
 
 async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     """Start, inspect, answer or abort a flow through Core's own flow tool."""
+    # Core's private id resolvers, imported before anything is written, so a
+    # Core that moved them fails the call before it changes anything.
+    from homeassistant.components.config.llm import (  # noqa: F401
+        _resolve_short_entry_id,
+        _resolve_short_flow_id,
+    )
+
     managers = (_REPAIRS,) if msg["kind"] == "repair" else _CONFIG_MANAGERS
     held, flow_id = None, None
     if msg["action"] == "start":
@@ -395,7 +411,6 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     ours = _anchors(
         hass,
         msg.get("domain"),
-        msg.get("issue_domain"),
         msg.get("entry_id"),
         held[1].get("handler") if held else None,
         reply.get("entry_id"),
@@ -432,7 +447,6 @@ def command_specs(vol: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
                 vol.Optional("entry_id"): str,
                 vol.Optional("subentry_type"): str,
                 vol.Optional("subentry_id"): str,
-                vol.Optional("issue_domain"): str,
                 vol.Optional("issue_id"): str,
                 vol.Optional("flow_id"): str,
                 vol.Optional("user_input"): dict,

@@ -147,7 +147,7 @@ class _ComponentRoute:
         target = self._target
         if target.kind == "repair":
             return await self._write(
-                "start", issue_domain=target.domain, issue_id=target.issue_id
+                "start", domain=target.domain, issue_id=target.issue_id
             )
         return await self._write(
             "start",
