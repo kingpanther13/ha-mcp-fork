@@ -1,5 +1,5 @@
 name: "Matter virtual light A (dev env)"
-version: "1.0.2"
+version: "1.0.3"
 slug: "matter_device"
 description: "A matter.js on/off light, commissionable over IP; pairing code in the log"
 arch:
