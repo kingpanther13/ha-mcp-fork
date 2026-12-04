@@ -4,7 +4,7 @@ E2E tests for Config Entry Flow API.
 Covers:
 - Creating a form-only helper (min_max, mold_indicator)
 - Creating a multi-form helper one form per call (history_stats — user,
-  state, options)
+  state, options; compensation — an object selector with fields, #3304)
 - Creating a menu-based helper (group — menu then form)
 - Error feedback on a menu answered with config (menu_options inline)
 - Deletion of config-entry-based helpers
@@ -55,6 +55,11 @@ async def _create_config_entry_helper(
         description=f"{description} is registered",
     )
     return entry_id
+
+
+def _field(fields: list[dict], name: str) -> dict:
+    """The field ``name`` of a step's field list."""
+    return next(field for field in fields if field["name"] == name)
 
 
 @pytest.mark.asyncio
@@ -146,6 +151,90 @@ class TestConfigEntryFlow:
                 predicate=lambda d: d.get("data", {}).get("entity_id") == entity_ids[0],
                 description="history_stats helper entity is queryable",
             )
+        finally:
+            await safe_call_tool(
+                mcp_client,
+                "ha_remove_helpers_integrations",
+                {"target": entry_id, "confirm": True},
+            )
+
+    @pytest.mark.component_topology
+    async def test_create_compensation_helper(self, mcp_client):
+        """Create a compensation helper form by form (issue #3304).
+
+        Its second form holds an object selector with ``fields`` inside a
+        section, which the tools crashed on. The step comes back as Core
+        gives it: formatted ``fields`` through the component, Core's raw
+        ``data_schema`` without it.
+        """
+        points = [
+            {"uncompensated_value": 0.0, "compensated_value": 1.0},
+            {"uncompensated_value": 10.0, "compensated_value": 11.0},
+        ]
+        component = component_surface_available()
+        form_key = "fields" if component else "data_schema"
+        async with MCPAssertions(mcp_client) as mcp:
+            opened = await mcp.call_tool_success(
+                "ha_config_set_helper",
+                {
+                    "helper_type": "compensation",
+                    "config": {
+                        "name": "test_compensation_e2e",
+                        "entity_id": "sensor.demo_temperature",
+                    },
+                },
+            )
+            flow_id = opened["flow_id"]
+            try:
+                step = opened["step"]
+                assert step["step_id"] == "options", opened
+                polynomial = _field(step[form_key], "polynomial_config")
+                data_points = _field(polynomial["schema"], "data_points")
+                assert set(data_points["selector"]["object"]["fields"]) == {
+                    "uncompensated_value",
+                    "compensated_value",
+                }, data_points
+                data = await mcp.call_tool_success(
+                    "ha_config_set_helper",
+                    {
+                        "helper_type": "compensation",
+                        "flow_id": flow_id,
+                        "config": {
+                            "polynomial_config": {"data_points": points, "degree": 1}
+                        },
+                    },
+                )
+            except BaseException:
+                await safe_call_tool(
+                    mcp_client,
+                    "ha_config_set_helper",
+                    {"helper_type": "compensation", "flow_id": flow_id, "abort": True},
+                )
+                raise
+        entry_id = data.get("entry_id")
+        assert entry_id is not None, data
+
+        try:
+            async with MCPAssertions(mcp_client) as mcp:
+                if component:
+                    read = await mcp.call_tool_success(
+                        "ha_get_integration",
+                        {"entry_id": entry_id, "include_options": True},
+                    )
+                    stored = read["entry"]["options"]["polynomial_config"]
+                    assert stored["data_points"] == points, read
+                else:
+                    read = await mcp.call_tool_success(
+                        "ha_get_integration",
+                        {"entry_id": entry_id, "include_flow": "options"},
+                    )
+                    shown = _field(
+                        _field(read["flow_preview"]["data_schema"], "polynomial_config")[
+                            "schema"
+                        ],
+                        "data_points",
+                    )
+                    assert shown["description"]["suggested_value"] == points, read
         finally:
             await safe_call_tool(
                 mcp_client,
