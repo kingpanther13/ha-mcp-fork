@@ -891,11 +891,9 @@ async def _dashboards_via_component(
 ) -> dict[str, Any] | None:
     """One ``ha_mcp_tools/dashboards`` read; ``None`` ⇒ use the legacy path.
 
-    The component's ``result`` for ``mode`` when it advertises ``dashboards``
-    and reports ``available: true`` (Lovelace is set up). ``None`` on a
-    capability miss, ``unknown_command`` (caps invalidated), a command,
-    timeout or connection error, a malformed envelope or ``available: false``;
-    the embedded server raises instead (``component_failed``). A
+    The component's ``result`` for ``mode``; with ``available: false``
+    (Lovelace is not set up) its empty answer. ``None`` without a component,
+    or where ``component_failed`` lets a failure through. A
     connection error falls back: the legacy path rides the REST client's
     bridge, which raises in turn on a dead transport (#1947).
     """
@@ -928,13 +926,8 @@ async def _dashboards_via_component(
         component_failed(WS_DASHBOARDS, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
-    if not isinstance(result, dict) or not result.get("available"):
-        logger.debug(
-            "%s (mode=%s) returned unavailable/malformed result; falling back to legacy",
-            WS_DASHBOARDS,
-            mode,
-        )
-        component_failed(WS_DASHBOARDS, f"{mode}: unavailable or malformed")
+    if not isinstance(result, dict) or not isinstance(result.get("available"), bool):
+        component_failed(WS_DASHBOARDS, f"{mode}: malformed")
         return None
     return result
 
@@ -2064,6 +2057,11 @@ class DashboardConfigTools:
         dashboard HA lists, which never includes the default.
         """
         result = await _dashboards_via_component(self._client, "docs")
+        if result is not None and not result["available"]:
+            return [], [
+                "Home Assistant has not set up Lovelace, so no dashboard "
+                "could be read or searched."
+            ]
         if result is not None and isinstance(result.get("docs"), list):
             failed = int(result.get("load_failed", 0) or 0)
             return result["docs"], _unread_dashboards_warning(failed)

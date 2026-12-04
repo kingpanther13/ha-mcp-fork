@@ -1280,8 +1280,9 @@ class ServiceTools(EventCallMixin):
         **D9 — at-most-once (correctness-critical).** The boundary is PRE-SEND vs
         POST-SEND, NOT "error vs success":
 
-        * PRE-SEND → ``None`` (safe legacy first fire; the embedded server raises):
-          no component, ``unknown_command`` or an ESTABLISHMENT failure. A
+        * PRE-SEND → ``None`` (safe legacy first fire): no component, or, with
+          ``legacy_component_fallback`` on, ``unknown_command`` or an ESTABLISHMENT
+          failure; otherwise those are the call's error (``component_failed``). A
           command-ERROR RESPONSE is the component's answer (its D1 block, Core's
           schema, ``ServiceNotFound``): it is the call's error, never re-POSTed.
           A call asking for a response gets ``service_error``, also not re-POSTed.
