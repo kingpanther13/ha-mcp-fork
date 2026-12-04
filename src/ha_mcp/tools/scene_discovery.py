@@ -136,7 +136,9 @@ async def _core_registry_rows(client: Any) -> list[dict[str, Any]]:
 @no_component_only
 async def _core_scene_states(client: Any) -> list[dict[str, Any]]:
     return [
-        row for row in await client.get_states() if row["entity_id"].startswith("scene.")
+        row
+        for row in await client.get_states()
+        if row["entity_id"].startswith("scene.")
     ]
 
 

@@ -25,11 +25,11 @@ from collections import Counter
 from typing import Any
 
 from .backup_entity_ids import _manager
-from .tools.no_component import no_component_only
 from .client.rest_client import (
     HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
+from .tools.no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 

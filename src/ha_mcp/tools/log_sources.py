@@ -48,7 +48,6 @@ from .error_log_parsing import (
     _TruncatedRecord,
 )
 from .helpers import exception_to_structured_error, raise_tool_error
-from .no_component import no_component_only
 from .log_common import (
     DEFAULT_LOG_LIMIT,
     MAX_LIMIT,
@@ -56,6 +55,7 @@ from .log_common import (
     _addon_auth_error_suggestions,
     _coerce_limit,
 )
+from .no_component import no_component_only
 from .util_helpers import normalize_log_level
 
 logger = logging.getLogger(__name__)

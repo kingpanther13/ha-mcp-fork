@@ -79,7 +79,14 @@ async def list_entries(
             listed.setdefault("warnings", []).append(SCRUB_DEGRADED_WARNING)
         return listed
     return await _list_entries_from_core(
-        client, params, domain_norm, query, include_opts, exact_match, limit_int, offset_int
+        client,
+        params,
+        domain_norm,
+        query,
+        include_opts,
+        exact_match,
+        limit_int,
+        offset_int,
     )
 
 

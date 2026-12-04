@@ -37,7 +37,6 @@ from .component_registries import (
 )
 from .config_helpers.registry import validate_registry_ids
 from .entity_param_parsing import _parse_string_list_field
-from .no_component import no_component_only
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
@@ -46,6 +45,7 @@ from .helpers import (
     register_tool_methods,
     validate_identifier_not_empty,
 )
+from .no_component import no_component_only
 from .response_helpers import project_fields, project_records, result_fields_warning
 from .tool_hints import read_only_hints, write_hints
 

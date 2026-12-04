@@ -49,12 +49,12 @@ _OBJECT_ID_DESCRIPTION = (
 )
 
 
-
 @no_component_only
 async def _rest_states(client: Any) -> list[dict[str, Any]]:
     """Core's REST states, whose last_reported can lag."""
     states: list[dict[str, Any]] = await client.get_states()
     return states
+
 
 class GroupTools:
     """Entity group management tools for Home Assistant."""

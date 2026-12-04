@@ -100,8 +100,7 @@ async def test_guard_reports_a_no_component_path_taken_with_the_component(
         await _label_ids(component_core_client)
 
     assert no_component_paths == [
-        "No-component path "
-        "ha_mcp.tools.component_registries.core_registry_list_reply"
+        "No-component path ha_mcp.tools.component_registries.core_registry_list_reply"
     ]
     no_component_paths.clear()
 

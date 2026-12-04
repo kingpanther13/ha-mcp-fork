@@ -169,9 +169,7 @@ async def _from_component(client: Any, entity_id: str) -> dict[str, Any] | None:
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
         logger.warning("%s failed: %s", WS_LOADED_CONFIG, result.get("error"))
-        return component_unanswered(
-            WS_LOADED_CONFIG, f"refused: {result.get('error')}"
-        )
+        return component_unanswered(WS_LOADED_CONFIG, f"refused: {result.get('error')}")
     reply = result.get("result")
     if _well_formed(reply):
         return reply

@@ -24,11 +24,11 @@ from ..component_api import (
     invalidate_caps,
     is_unknown_command,
 )
-from ..no_component import no_component_only
 from ..helpers import (
     exception_to_structured_error,
     raise_tool_error,
 )
+from ..no_component import no_component_only
 from ..response_helpers import add_timezone_metadata
 from ..response_helpers import project_entity_record as _project_entity
 from .base import SearchToolsBase

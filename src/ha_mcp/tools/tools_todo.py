@@ -38,7 +38,6 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .component_todo import todo_call, todo_write
-from .no_component import no_component_only
 from .helpers import (
     clearable_value,
     exception_to_structured_error,
@@ -49,6 +48,7 @@ from .helpers import (
     register_tool_methods,
     validate_identifier_not_empty,
 )
+from .no_component import no_component_only
 from .tool_hints import read_only_hints, write_hints
 
 
@@ -951,7 +951,6 @@ class TodoTools:
                 "check with ha_get_todo()"
             )
         return removed, warnings + read_warnings
-
 
     @no_component_only
     async def _core_remove(

@@ -32,7 +32,6 @@ from .component_api import (
     invalidate_caps,
     is_unknown_command,
 )
-from .no_component import no_component_only
 from .config_helpers.create import _execute_create_simple_helper
 from .config_helpers.update import _execute_update_simple_helper
 from .helpers import (
@@ -43,6 +42,7 @@ from .helpers import (
     validate_identifier_not_empty,
     ws_failure_code,
 )
+from .no_component import no_component_only
 from .tool_hints import read_only_hints, write_hints
 from .ws_waiters import wait_for_entity_removed
 from .zone_home import HOME_ZONE, set_home_zone

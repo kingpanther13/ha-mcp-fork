@@ -6,8 +6,8 @@ from ...client.exceptions import HomeAssistantConnectionError
 from ...errors import ErrorCode, create_error_response, create_validation_error
 from ...visibility.resolver import visibility_state_and_wire
 from ..component_api import (
-    component_unanswered,
     ask_component,
+    component_unanswered,
     component_unusable_warning,
     get_component_caps,
 )
