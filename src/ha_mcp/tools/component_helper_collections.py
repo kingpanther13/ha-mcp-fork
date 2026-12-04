@@ -110,9 +110,7 @@ async def read_helper_item(
     target = {"item_id": item_id} if item_id is not None else {"entity_id": entity_id}
     result = await _read(client, WS_HELPER_ITEM, helper_type=helper_type, **target)
     if not result or result.get("success") is not True:
-        component_unanswered(
-            WS_HELPER_ITEM, f"refused: {(result or {}).get('error')}"
-        )
+        component_unanswered(WS_HELPER_ITEM, f"refused: {(result or {}).get('error')}")
         return None
     return result
 

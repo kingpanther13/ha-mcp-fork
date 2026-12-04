@@ -85,9 +85,7 @@ async def _component_context(
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %s", TRACE_CONTEXT_COMMAND, result.get("error"))
-        component_unanswered(
-            TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}"
-        )
+        component_unanswered(TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}")
         return None
     parsed = _component_payload(result.get("result"))
     if parsed is None:
