@@ -95,8 +95,7 @@ async def set_download_source(
         # The source is saved; only the read-back failed.
         saved = {}
         warnings.append(
-            "The saved form could not be read back: "
-            f"{extract_tool_error_message(err)}"
+            f"The saved form could not be read back: {extract_tool_error_message(err)}"
         )
     warnings += saved.pop("warnings", [])
     return {
