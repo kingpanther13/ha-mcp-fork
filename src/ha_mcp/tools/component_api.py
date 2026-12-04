@@ -46,7 +46,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import get_websocket_client, websocket_manager
 from ..config import is_embedded_mode
 from ..errors import ErrorCode, create_error_response
-from .helpers import raise_tool_error
+from .helpers import raise_core_refusal, raise_tool_error
 from .no_component import refuse_in_embedded, taking_no_component_path
 
 logger = logging.getLogger(__name__)
@@ -702,6 +702,9 @@ async def ask_component(
     if not reply.get("success"):
         if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
             invalidate_caps(client)
+        elif is_embedded_mode():
+            # The component's refusal is Core's answer: keep its code.
+            raise_core_refusal(name, reply)
         component_unanswered(name, f"refused: {reply.get('error')}")
         return None
     result = reply.get("result")

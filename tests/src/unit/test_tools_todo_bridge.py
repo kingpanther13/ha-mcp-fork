@@ -370,6 +370,7 @@ class TestBridge:
         assert got["warnings"][0].startswith("Could not tell the new item apart")
 
     @pytest.mark.parametrize("move_after", [None, ""])
+    @pytest.mark.no_component_path
     async def test_a_write_not_sent_after_the_resolve_is_a_connection_failure(
         self,
         hass: HomeAssistant,

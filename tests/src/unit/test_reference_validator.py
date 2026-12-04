@@ -176,6 +176,7 @@ async def test_a_component_that_does_not_know_the_check_is_asked_again_after_upd
     invalidated.assert_called_once_with(component_core_client)
 
 
+@pytest.mark.no_component_path
 async def test_a_dropped_connection_never_aborts_the_write_and_says_why(
     component_core_client: HomeAssistantClient,
     monkeypatch: pytest.MonkeyPatch,
@@ -192,6 +193,7 @@ async def test_a_dropped_connection_never_aborts_the_write_and_says_why(
     assert result == {"warnings": [], "references_unchecked": "closed"}
 
 
+@pytest.mark.no_component_path
 async def test_a_timed_out_check_never_aborts_the_write_and_says_why(
     component_core_client: HomeAssistantClient,
     monkeypatch: pytest.MonkeyPatch,

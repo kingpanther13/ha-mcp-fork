@@ -195,6 +195,7 @@ class TestTemplateResults:
         assert error["source_line"] == "{{ 1 / (v | int(1)) }}"
         assert len(_diagnose_calls(component_socket)) == 1
 
+    @pytest.mark.no_component_path
     async def test_unanswered_line_lookup_keeps_home_assistant_error(
         self,
         component_core_client: HomeAssistantClient,
@@ -211,6 +212,7 @@ class TestTemplateResults:
 
         _assert_line_lookup_failed(error, sent, invalidated)
 
+    @pytest.mark.no_component_path
     async def test_dropped_line_lookup_keeps_home_assistant_error(
         self,
         component_core_client: HomeAssistantClient,
@@ -227,6 +229,7 @@ class TestTemplateResults:
 
         _assert_line_lookup_failed(error, sent, invalidated)
 
+    @pytest.mark.no_component_path
     async def test_unknown_command_invalidates_the_cached_caps(
         self,
         hass: HomeAssistant,

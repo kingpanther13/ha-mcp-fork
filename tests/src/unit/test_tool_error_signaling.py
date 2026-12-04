@@ -346,6 +346,7 @@ class TestSchemaAndAuthClassification:
 
     # The refused reconnect's heartbeat timer, as above.
     @pytest.mark.parametrize("expected_lingering_timers", [True])
+    @pytest.mark.no_component_path
     async def test_a_token_revoked_before_the_registry_read_is_an_auth_error(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:

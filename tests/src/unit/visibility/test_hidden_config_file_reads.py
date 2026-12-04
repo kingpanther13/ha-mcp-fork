@@ -434,6 +434,7 @@ async def test_a_component_without_the_check_refuses_the_read_as_outdated(
     assert error_code(exc) == "COMPONENT_OUTDATED"
 
 
+@pytest.mark.no_component_path
 async def test_a_read_while_the_component_cannot_be_reached_is_refused(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
@@ -445,6 +446,7 @@ async def test_a_read_while_the_component_cannot_be_reached_is_refused(
     assert error_code(exc) == "CONNECTION_FAILED"
 
 
+@pytest.mark.no_component_path
 async def test_a_read_the_component_cannot_answer_is_refused(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:

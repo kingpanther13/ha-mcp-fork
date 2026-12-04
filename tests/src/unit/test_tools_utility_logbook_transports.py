@@ -207,6 +207,7 @@ async def test_dropped_paged_connection_does_not_repeat_a_dense_read(
 
 @_REFUSED_SOCKET_TIMER
 @pytest.mark.usefixtures("logbook", "component_core_client")
+@pytest.mark.no_component_path
 async def test_component_rejected_token_ends_in_an_auth_error(
     rejected_client: HomeAssistantClient,
 ) -> None:

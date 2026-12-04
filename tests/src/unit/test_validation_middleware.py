@@ -598,6 +598,7 @@ async def test_a_component_without_the_config_keys_is_refused_as_outdated(
         ("automation", automation_config, "PLATFORM_SCHEMA"),
     ],
 )
+@pytest.mark.no_component_path
 async def test_a_component_whose_keys_command_fails_points_at_the_log(
     monkeypatch: pytest.MonkeyPatch,
     component_core_client: HomeAssistantClient,
