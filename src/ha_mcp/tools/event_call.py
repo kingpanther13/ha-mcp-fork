@@ -31,6 +31,7 @@ from .component_api import (
     UNKNOWN_COMMAND_CODE,
     component_probe_auth_kind,
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
 )
@@ -41,6 +42,7 @@ from .helpers import (
     log_tool_usage,
     raise_tool_error,
 )
+from .no_component import no_component_only
 from .tool_hints import write_hints
 
 logger = logging.getLogger(__name__)
@@ -357,7 +359,7 @@ class EventCallMixin:
             )
         except HomeAssistantCommandNotSent as exc:
             _stop_on_auth(exc, event_type)
-            return None
+            return component_unanswered(WS_CALL_EVENT, f"not sent: {exc}")
         except HomeAssistantConnectionError:
             return _partial_result(event_type, {})
         except Exception as err:  # noqa: BLE001
@@ -374,12 +376,13 @@ class EventCallMixin:
         )
         if payload is _UNKNOWN_COMMAND:
             invalidate_caps(self._client)
-            return None
+            return component_unanswered(WS_CALL_EVENT, "unknown_command")
         fields = event_listener_fields(
             _component_listener_counts(payload, event_type), event_type
         )
         return _success_result(event_type, payload, fields)
 
+    @no_component_only
     async def _fire_event_ws(
         self, event_type: str, data: dict[str, Any] | None
     ) -> dict[str, Any]:

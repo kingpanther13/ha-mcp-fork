@@ -19,6 +19,7 @@ from ..config import get_global_settings
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     ask_component,
+    component_unanswered,
     component_unusable_warning,
     get_component_caps,
 )
@@ -160,13 +161,14 @@ async def _check_save_compatible(
         verdict = await ask_component(
             client, "blueprint_validate", domain=domain, yaml=yaml_text
         )
-    except HomeAssistantConnectionError:
+    except HomeAssistantConnectionError as exc:
         # A failing check counts as a missing component (custom-component.md).
-        verdict = None
+        verdict = component_unanswered("ha_mcp_tools/blueprint_validate", repr(exc))
     # ``validation_errors`` is a list of errors, or None for none; anything
     # else, a missing key included, is malformed and counts as no component.
     errors = verdict.get("validation_errors", False) if verdict else False
     if not isinstance(errors, list | None):
+        component_unanswered("ha_mcp_tools/blueprint_validate", "malformed reply")
         return component_unusable_warning(
             await get_component_caps(client),
             "the blueprint was saved without Home Assistant's compatibility "

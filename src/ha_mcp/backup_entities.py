@@ -36,11 +36,13 @@ from .client.rest_client import HomeAssistantCommandError
 from .errors import ErrorCode
 from .tools.component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
 )
 from .tools.config_helpers.registry import validate_registry_ids
+from .tools.no_component import no_component_only
 
 _SNAPSHOT_FIELDS = (
     "id",
@@ -113,6 +115,7 @@ async def _component_send(client: Any, capability: str, message: dict[str, Any])
             "%s unknown to the component; using Core's commands", message["type"]
         )
         invalidate_caps(client)
+        component_unanswered(message["type"], f"refused: {err!r}")
         return _NOT_SERVED
 
 
@@ -126,6 +129,11 @@ async def _lookup(client: Any, entry_id: str) -> dict[str, Any]:
     if found is not _NOT_SERVED:
         lookup: dict[str, Any] = _manager()._require_dict(found, _ENTRY_COMMAND)
         return lookup
+    return await _core_lookup(client, entry_id)
+
+
+@no_component_only
+async def _core_lookup(client: Any, entry_id: str) -> dict[str, Any]:
     rows = await _manager()._entity_registry_rows(client)
     return {"entry": next((row for row in rows if row.get("id") == entry_id), None)}
 
@@ -285,6 +293,7 @@ async def _check_references(client: Any, config: dict[str, Any]) -> None:
         ) from err
 
 
+@no_component_only
 async def _write_back(
     client: Any,
     source: str,

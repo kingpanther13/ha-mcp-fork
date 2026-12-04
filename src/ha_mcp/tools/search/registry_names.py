@@ -6,6 +6,7 @@ from ...client.exceptions import HomeAssistantConnectionError
 from ...errors import ErrorCode, create_error_response, create_validation_error
 from ...visibility.resolver import visibility_state_and_wire
 from ..component_api import (
+    component_unanswered,
     ask_component,
     component_unusable_warning,
     get_component_caps,
@@ -34,8 +35,8 @@ async def search_registry_names(
             offset=offset,
             include_disabled=include_disabled,
         )
-    except HomeAssistantConnectionError:
-        reply = None
+    except HomeAssistantConnectionError as exc:
+        reply = component_unanswered("ha_mcp_tools/registry_name_search", repr(exc))
     if reply is None:
         raise_tool_error(
             create_error_response(

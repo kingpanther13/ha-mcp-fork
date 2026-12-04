@@ -24,6 +24,7 @@ from .component_api import (
     EXPOSURE_FULL_NAME,
     ComponentDiscoveryError,
     component_supports,
+    component_unanswered,
     component_unasked_warning,
     component_unusable_warning,
     get_component_caps,
@@ -37,6 +38,7 @@ from .helpers import (
     ha_error_code_field,
     raise_core_refusal,
 )
+from .no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -79,14 +81,14 @@ async def _fetch_exposure_via_component(client: Any) -> dict[str, Any] | None:
             invalidate_caps(client)
         else:
             logger.warning("%s failed; read Core's list: %r", WS_EXPOSURE, exc)
-        return None
+        return component_unanswered(WS_EXPOSURE, f"not answered: {exc!r}")
     result = raw.get("result")
     if not (
         isinstance(result, dict)
         and isinstance(result.get("exposed_entities"), dict)
         and isinstance(result.get("entity_info"), dict)
     ):
-        return None
+        return component_unanswered(WS_EXPOSURE, "malformed result")
     return result
 
 
@@ -121,13 +123,19 @@ async def read_exposure(
                 )
             return component["exposed_entities"], component["entity_info"], stale
         warning = component_unusable_warning(caps, _WITHOUT_ENTITY_INFO)
+    return await _core_exposure(client), {}, warning
+
+
+@no_component_only
+async def _core_exposure(client: Any) -> dict[str, Any]:
+    """Core's exposed-entity map."""
     result = await client.send_websocket_message(
         {"type": "homeassistant/expose_entity/list"}
     )
     if not result.get("success"):
         raise_core_refusal("Failed to get exposure settings", result)
-    exposed = (result.get("result") or {}).get("exposed_entities") or {}
-    return exposed, {}, warning
+    exposed: dict[str, Any] = (result.get("result") or {}).get("exposed_entities") or {}
+    return exposed
 
 
 def list_exposures(

@@ -47,6 +47,7 @@ from ..client.websocket_client import get_websocket_client
 from ..config import get_embedded_config_dir
 from .component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -223,6 +224,7 @@ async def _via_component(client: Any, domain: str, path: str) -> _ComponentBody:
             logger.warning(
                 "ha_mcp_tools/blueprint_get failed; served metadata-only: %r", exc
             )
+        component_unanswered("ha_mcp_tools/blueprint_get", f"refused: {exc!r}")
         return _NO_COMPONENT_BODY
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError or any other error → metadata-only
@@ -231,6 +233,7 @@ async def _via_component(client: Any, domain: str, path: str) -> _ComponentBody:
             "ha_mcp_tools/blueprint_get connection error; served metadata-only: %r",
             exc,
         )
+        component_unanswered("ha_mcp_tools/blueprint_get", f"not answered: {exc!r}")
         return _NO_COMPONENT_BODY
     result = raw.get("result") or {}
     config = result.get("config")

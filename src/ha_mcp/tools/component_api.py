@@ -427,7 +427,11 @@ async def get_component_caps(
 ) -> ComponentCaps | None:
     """The component's capabilities; ``None`` (raised in the embedded server,
     see :func:`component_unanswered`) when no usable component answered."""
-    caps = await _probe_component_caps(client, strict=strict)
+    try:
+        caps = await _probe_component_caps(client, strict=strict)
+    except ComponentDiscoveryError as exc:
+        component_unanswered(INFO_COMMAND, str(exc))
+        raise
     if caps is None:
         component_unanswered(
             INFO_COMMAND,

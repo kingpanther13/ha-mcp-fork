@@ -21,6 +21,7 @@ from .integration_schema import (
     options_withheld_warning,
     withhold_component_options,
 )
+from .no_component import no_component_only
 from .response_helpers import build_pagination_metadata
 from .util_helpers import get_logger_levels
 
@@ -77,7 +78,23 @@ async def list_entries(
         if include_opts and read.secret_scrub_degraded:
             listed.setdefault("warnings", []).append(SCRUB_DEGRADED_WARNING)
         return listed
+    return await _list_entries_from_core(
+        client, params, domain_norm, query, include_opts, exact_match, limit_int, offset_int
+    )
 
+
+@no_component_only
+async def _list_entries_from_core(
+    client: Any,
+    params: dict[str, str],
+    domain_norm: str | None,
+    query: str | None,
+    include_opts: bool | None,
+    exact_match: bool | None,
+    limit_int: int,
+    offset_int: int,
+) -> dict[str, Any]:
+    """Core's REST entry list, without options."""
     response = await _fetch_rest_entries(client, params)
 
     # Fetch current logger levels once; enrich each entry with its effective level.

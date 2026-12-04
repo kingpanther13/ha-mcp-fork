@@ -37,6 +37,7 @@ from .component_registries import (
 )
 from .config_helpers.registry import validate_registry_ids
 from .entity_param_parsing import _parse_string_list_field
+from .no_component import no_component_only
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
@@ -281,7 +282,13 @@ class AreaTools:
                 component_result.get("areas") or [],
                 component_result.get("floors") or [],
             )
+        return await self._core_area_floor_registries(progress)
 
+    @no_component_only
+    async def _core_area_floor_registries(
+        self, progress: dict[str, Any]
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """Core's two list commands, read concurrently."""
         # Fetch both registries concurrently. Sequential awaits add a
         # round-trip per call on the WS transport; gather halves the
         # tool-side latency. Use return_exceptions=True so a failure on

@@ -20,6 +20,7 @@ from .helpers import (
     extract_structured_error_reason,
     raise_tool_error,
 )
+from .no_component import no_component_only
 from .scene_checks import refuse_unactivatable_scene
 from .ws_waiters import REGISTER_TIMEOUT
 
@@ -99,28 +100,35 @@ async def lookup_entity_id(
         client, storage_key, domain=domain
     )
     if matches is None:
-        if domain == "script":
-            direct = await client.send_websocket_message(
-                {
-                    "type": "config/entity_registry/get",
-                    "entity_id": f"script.{storage_key}",
-                }
-            )
-            row = direct.get("result")
-            if direct.get("success") and isinstance(row, dict):
-                entity_id = _matching_entity_id([row], storage_key, domain)
-                if entity_id is not None:
-                    return entity_id
-        listing = await client.send_websocket_message(
-            {"type": "config/entity_registry/list"}
-        )
-        if listing.get("success") is False:
-            raise HomeAssistantAPIError(
-                f"Entity registry lookup failed: {listing.get('error')} "
-                f"(code={listing.get('error_code')})"
-            )
-        matches = listing.get("result") or []
+        return await _core_lookup_entity_id(client, storage_key, domain)
     return _matching_entity_id(matches, storage_key, domain)
+
+
+@no_component_only
+async def _core_lookup_entity_id(
+    client: Any, storage_key: str, domain: Literal["scene", "script"]
+) -> str | None:
+    if domain == "script":
+        direct = await client.send_websocket_message(
+            {
+                "type": "config/entity_registry/get",
+                "entity_id": f"script.{storage_key}",
+            }
+        )
+        row = direct.get("result")
+        if direct.get("success") and isinstance(row, dict):
+            entity_id = _matching_entity_id([row], storage_key, domain)
+            if entity_id is not None:
+                return entity_id
+    listing = await client.send_websocket_message(
+        {"type": "config/entity_registry/list"}
+    )
+    if listing.get("success") is False:
+        raise HomeAssistantAPIError(
+            f"Entity registry lookup failed: {listing.get('error')} "
+            f"(code={listing.get('error_code')})"
+        )
+    return _matching_entity_id(listing.get("result") or [], storage_key, domain)
 
 
 async def resolve_entity_id_after_write(

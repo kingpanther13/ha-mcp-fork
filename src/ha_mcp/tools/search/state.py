@@ -19,10 +19,12 @@ from ...errors import create_validation_error
 from ..component_api import (
     REST_LAST_REPORTED_WARNING,
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
 )
+from ..no_component import no_component_only
 from ..helpers import (
     exception_to_structured_error,
     raise_tool_error,
@@ -74,7 +76,7 @@ async def fetch_states_via_component(
             invalidate_caps(client)
         else:
             logger.warning("ha_mcp_tools/states failed; fell back to legacy: %r", exc)
-        return None
+        return component_unanswered("ha_mcp_tools/states", f"refused: {exc!r}")
     except Exception as exc:  # noqa: BLE001
         # Mostly HomeAssistantConnectionError (a pooled-WS drop or a failed
         # (re)connect); a WS auth failure or a raw socket error lands here
@@ -83,13 +85,13 @@ async def fetch_states_via_component(
         logger.warning(
             "ha_mcp_tools/states connection error; fell back to legacy: %r", exc
         )
-        return None
+        return component_unanswered("ha_mcp_tools/states", f"not answered: {exc!r}")
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("states"), dict):
         logger.warning(
             "ha_mcp_tools/states returned a malformed payload; fell back to legacy"
         )
-        return None
+        return component_unanswered("ha_mcp_tools/states", "malformed payload")
     return result
 
 
@@ -278,6 +280,7 @@ class StateMixin(SearchToolsBase):
             )
             return None  # unreachable: exception_to_structured_error always raises
 
+    @no_component_only
     async def _fetch_single_state(self, eid: str) -> dict[str, Any]:
         """Fetch state for one entity; returns structured error dict on failure."""
         try:
@@ -304,15 +307,17 @@ class StateMixin(SearchToolsBase):
         """
         component = await fetch_states_via_component(self._client, [entity_id])
         if component is None:
-            legacy_state: dict[str, Any] = await self._client.get_entity_state(
-                entity_id
-            )
-            return legacy_state, False
+            return await self._rest_state(entity_id), False
         states = component.get("states") or {}
         if entity_id in states:
             record: dict[str, Any] = states[entity_id]
             return record, True
         raise _missing_entity_exc(entity_id)
+
+    @no_component_only
+    async def _rest_state(self, entity_id: str) -> dict[str, Any]:
+        state: dict[str, Any] = await self._client.get_entity_state(entity_id)
+        return state
 
     async def _resolve_bulk_state_results(
         self, unique_ids: list[str]
