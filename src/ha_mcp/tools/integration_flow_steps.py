@@ -21,7 +21,12 @@ from typing import Any
 
 from ..client.rest_client import _NO_ANSWER_ERRORS, HomeAssistantConnectionError
 from ..errors import ErrorCode, create_error_response
-from .component_api import ask_component, component_serves
+from .component_api import (
+    COMPONENT_VIA_MARKETPLACE,
+    ask_component,
+    component_supports,
+    get_component_caps,
+)
 from .component_flow import flow_outline, steps_after
 from .config_entry_flow import (
     _reject_redaction_sentinels,
@@ -100,7 +105,8 @@ class _ComponentRoute:
                 )
             )
         if not reply.get("ok"):
-            error = reply.get("error") if isinstance(reply.get("error"), dict) else {}
+            error = reply.get("error")
+            error = error if isinstance(error, dict) else {}
             message = error.get("error") or error.get("error_text") or str(error)
             raise_core_refusal(str(message), error, params.get("flow_id"))
         return reply
@@ -160,18 +166,35 @@ def _outcome(reply: dict[str, Any]) -> FlowOutcome:
     step = reply.get("step")
     step = step if isinstance(step, dict) else {}
     flow_id = step.get("flow_id")
+    entry = reply.get("entry")
+    entry = entry if isinstance(entry, dict) else {}
     return FlowOutcome(
         flow_id=None if flow_ended(step) or not isinstance(flow_id, str) else flow_id,
         step=step,
         entry_id=reply.get("entry_id"),
         subentry_id=reply.get("subentry_id"),
+        entry_state=entry.get("state"),
+        entry_updated=entry.get("updated"),
+        new_flows=list(reply.get("new_flows") or []),
     )
 
 
 async def _route(client: Any, target: FlowTarget) -> FlowRoute:
-    if await component_serves(client, _COMMAND):
-        return _ComponentRoute(client, target)
-    return RestFlowRoute(client, target)
+    """The component's route; Core's REST endpoints only when no component
+    answers at all. A component without the command is an error."""
+    caps = await get_component_caps(client, strict=True)
+    if caps is None:
+        return RestFlowRoute(client, target)
+    if not component_supports(caps, _COMMAND):
+        raise_tool_error(
+            create_error_response(
+                ErrorCode.COMPONENT_NOT_INSTALLED,
+                "The ha_mcp_tools component is too old to run Home Assistant "
+                f"flows. Update it {COMPONENT_VIA_MARKETPLACE}",
+                context={"command": f"ha_mcp_tools/{_COMMAND}"},
+            )
+        )
+    return _ComponentRoute(client, target)
 
 
 def _form_fields(step: dict[str, Any]) -> Any:
@@ -262,19 +285,18 @@ async def advance_flow(
     if menu_choice is not None:
         pending.insert(0, (menu_choice, {}))
     for index, (choice, values) in enumerate(pending):
-        if outcome.flow_id is None:
+        open_id, current = outcome.flow_id, outcome.step
+        if open_id is None:
             outcome.unsent = len(pending) - index
             break
-        current = outcome.step
         if choice is not None:
-            outcome = await route.answer(outcome.flow_id, next_step_id=choice)
+            outcome = await route.answer(open_id, next_step_id=choice)
         else:
             outcome = await route.answer(
-                outcome.flow_id,
-                user_input=_submission(target, current, values, defaults),
+                open_id, user_input=_submission(target, current, values, defaults)
             )
             if _rejected_on_submit(outcome.step, current):
-                raise_rejected_answer(str(outcome.flow_id), outcome.step)
+                raise_rejected_answer(open_id, outcome.step)
         _judged(target, outcome)
     outcome.warnings = [*route.warnings, *outcome.warnings]
     outcome.step = redacted_step(outcome.step)
@@ -298,14 +320,14 @@ async def preview_flow(
     client: Any, target: FlowTarget, *, menu_choice: str | None = None
 ) -> FlowOutcome:
     """The target's first step (after ``menu_choice``, given one), read by
-    starting its flow and aborting it again."""
+    starting its flow and aborting it again. Whatever step Core returns comes
+    back; only Core's refusal of the call raises."""
     route = await _route(client, target)
-    outcome = _judged(target, await route.start())
+    outcome = await route.start()
     flow_id = outcome.flow_id
     try:
         if menu_choice is not None and flow_id is not None:
             outcome = await route.answer(flow_id, next_step_id=menu_choice)
-            _judged(target, outcome)
     finally:
         if outcome.flow_id is not None:
             await shielded_abort(
@@ -326,6 +348,12 @@ _LATER_FORMS_NOTE = (
     "before it; one marked may_follow is an unverified candidate: Home "
     "Assistant picks the next step from the answers, and the declaration does "
     "not say which of these it can pick."
+)
+_OPEN_STEP_MESSAGE = (
+    "The flow is open at this step. Answer a form with flow_id and config, "
+    "a menu with flow_id and menu_choice; read the step again with flow_id "
+    "alone (a progress step moves on by itself); or end the flow with "
+    "flow_id and abort=True."
 )
 _OUTLINE_LOST_WARNING = (
     "The flow's later forms could not be read: the connection to Home "
@@ -367,22 +395,20 @@ async def step_response(
     client: Any, target: FlowTarget, outcome: FlowOutcome
 ) -> dict[str, Any]:
     """The response for an open step: Core's step, the later forms Core
-    declares, and how to go on."""
+    declares, and how to go on. A preview's (no ``flow_id``) carries only
+    the step, its later forms and the warnings."""
     later, lost = await _later_forms(client, target, outcome.step)
-    response: dict[str, Any] = {
-        "success": True,
-        "flow_id": outcome.flow_id,
-        "step": outcome.step,
-    }
+    response: dict[str, Any] = {"step": outcome.step}
     if later:
         response["later_forms"] = later
         response["note"] = _LATER_FORMS_NOTE
-    response["message"] = (
-        "The flow is open at this step. Answer a form with flow_id and config, "
-        "a menu with flow_id and menu_choice; read the step again with flow_id "
-        "alone (a progress step moves on by itself); or end the flow with "
-        "flow_id and abort=True."
-    )
+    if outcome.flow_id is not None:
+        response = {
+            "success": True,
+            "flow_id": outcome.flow_id,
+            **response,
+            "message": _OPEN_STEP_MESSAGE,
+        }
     if warnings := list(dict.fromkeys([*outcome.warnings, *lost])):
         response["warnings"] = warnings
     return response
