@@ -5,7 +5,6 @@ with ``errors``, or the abort that ended the flow. The flow stays open unless
 Home Assistant ended it.
 """
 
-from enum import StrEnum
 from typing import Any, NoReturn
 
 from ..client.rest_client import HomeAssistantAPIError
@@ -15,22 +14,8 @@ from .component_api import COMPONENT_INSTALL_HINT
 from .flow_target import FlowTarget
 from .helpers import raise_tool_error
 
-
-class ReconfigureStatus(StrEnum):
-    """How far a write through a flow got. Everything from ``APPLIED_*`` on
-    means Home Assistant committed the change, or may have, so a caller must
-    not blindly retry those."""
-
-    #: The flow was aborted before any value reached Home Assistant.
-    FLOW_ABORTED_BEFORE_APPLY = "flow_aborted_before_apply"
-    #: Home Assistant rejected the change; nothing was committed.
-    APPLY_FAILED = "apply_failed"
-    #: Committed, but the flow never consumed every supplied value.
-    APPLIED_BUT_INCOMPLETE = "applied_but_incomplete"
-    #: Committed, and the entry reloaded cleanly.
-    APPLIED_AND_VERIFIED = "applied_and_verified"
-    #: Maybe committed: the answer was lost.
-    APPLIED_BUT_UNVERIFIED = "applied_but_unverified"
+# The status of a write whose answer was lost: it may have been applied.
+APPLIED_BUT_UNVERIFIED = "applied_but_unverified"
 
 
 def _parse_flow_api_error(api_error: HomeAssistantAPIError) -> dict[str, Any]:
@@ -168,7 +153,7 @@ def raise_no_answer(
             ],
             context={
                 "flow_id": flow_id,
-                "status": ReconfigureStatus.APPLIED_BUT_UNVERIFIED,
+                "status": APPLIED_BUT_UNVERIFIED,
                 "submitted_keys": sorted(submitted),
             },
         )

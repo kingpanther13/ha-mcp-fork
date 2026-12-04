@@ -42,14 +42,21 @@ class FlowTarget:
 @dataclass
 class FlowOutcome:
     """Where a flow stands after a call: Core's ``step``, and ``flow_id``
-    while the flow is open."""
+    while the flow is open. Once a flow of an existing entry has ended,
+    ``entry_state`` is the entry's state after the reload Core ran and
+    ``entry_updated`` whether the flow changed it. ``new_flows`` are Core's
+    records of the flows Core opened during the call beside this one (the
+    flow a result's ``next_flow`` names)."""
 
     flow_id: str | None
     step: dict[str, Any]
     unsent: int = 0
     entry_id: str | None = None
     subentry_id: str | None = None
+    entry_state: str | None = None
+    entry_updated: bool | None = None
     warnings: list[str] = field(default_factory=list)
+    new_flows: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def is_open(self) -> bool:
@@ -81,8 +88,10 @@ def record_matches(target: FlowTarget, record: dict[str, Any] | None) -> bool:
     manager, handler = record.get("manager"), record.get("handler")
     source = record.get("source")
     if target.kind == "config":
-        return manager == "config" and handler == target.domain and (
-            source not in ("reauth", "reconfigure")
+        return (
+            manager == "config"
+            and handler == target.domain
+            and (source not in ("reauth", "reconfigure"))
         )
     if target.kind in ("reconfigure", "reauth"):
         return (
