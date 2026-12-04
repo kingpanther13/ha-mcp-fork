@@ -14,7 +14,6 @@ from typing import Any, cast
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
@@ -29,6 +28,7 @@ from ha_mcp.redaction import (
 )
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
+from ._mock_flow_integration import loaded
 from ._redaction_forms_core import (
     EMPTY,
     MENU,
@@ -77,13 +77,6 @@ async def _get(client: HomeAssistantClient, **kwargs: Any) -> dict[str, Any]:
     return cast(
         "dict[str, Any]", await IntegrationTools(client).ha_get_integration(**kwargs)
     )
-
-
-async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
-    """``entry`` set up: Core's own flow tool edits only a loaded entry's
-    options."""
-    assert await hass.config_entries.async_setup(entry.entry_id)
-    return entry
 
 
 def _inner(fields: list[Any], section: str, name: str) -> dict[str, Any]:
@@ -228,7 +221,7 @@ async def component_client(
 async def test_an_options_preview_hides_the_secrets_in_the_options_and_the_form(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
-    entry = await _loaded(hass, add_entry(hass))
+    entry = await loaded(hass, add_entry(hass))
 
     resp = await _get(component_client, entry_id=entry.entry_id, include_flow="options")
 
@@ -253,7 +246,7 @@ async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
 ) -> None:
     """A menu or a form without fields marks no field, so no stored value
     can be told safe."""
-    entry = await _loaded(
+    entry = await loaded(
         hass,
         add_entry(
             hass,
@@ -276,7 +269,7 @@ async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
 async def test_an_entry_without_options_needs_no_withheld_warning(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
-    entry = await _loaded(hass, add_entry(hass, EMPTY, {}))
+    entry = await loaded(hass, add_entry(hass, EMPTY, {}))
 
     resp = await _get(component_client, entry_id=entry.entry_id, include_flow="options")
 

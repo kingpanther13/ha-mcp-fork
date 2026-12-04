@@ -15,7 +15,7 @@ import json
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Protocol, cast
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -254,8 +254,7 @@ async def _cores_own_options_step(
     for flow_id in open_flow_ids(hass):
         hass.config_entries.options.async_abort(flow_id)
     assert not result.error, result.data
-    started: dict[str, Any] = result.data["result"]
-    return started
+    return cast("dict[str, Any]", result.data["result"])
 
 
 def _without_flow_id(step: dict[str, Any]) -> dict[str, Any]:

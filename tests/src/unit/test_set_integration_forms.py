@@ -157,7 +157,8 @@ def _formatted(hass: HomeAssistant) -> bool:
 
 
 def _field_names(step: dict[str, Any]) -> list[str]:
-    return [f["name"] for f in step.get("fields", step.get("data_schema"))]
+    fields: list[dict[str, Any]] = step.get("fields") or step["data_schema"]
+    return [f["name"] for f in fields]
 
 
 async def test_set_integration_returns_the_setup_form_and_keeps_the_flow_open(
