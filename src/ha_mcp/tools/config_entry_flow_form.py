@@ -110,4 +110,3 @@ def form_submission(
     # empties a declared field only, and Core refuses the rest.
     data.update((key, value) for key, value in values.items() if key not in declared)
     return data
-

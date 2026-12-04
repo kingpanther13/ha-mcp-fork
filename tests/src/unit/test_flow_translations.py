@@ -8,25 +8,16 @@ error reply is Core's.
 from __future__ import annotations
 
 import contextlib
-import json
-from pathlib import Path
-from typing import Any
 from unittest.mock import AsyncMock, patch
 
-import probatio
 import pytest
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend import websocket_get_translations
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import section
 from homeassistant.helpers.translation import async_get_translations
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockModule,
-    mock_config_flow,
     mock_integration,
-    mock_platform,
 )
 
 from ha_mcp.client.rest_client import (

@@ -200,8 +200,10 @@ async def _route(client: Any, target: FlowTarget) -> FlowRoute:
 def _form_fields(step: dict[str, Any]) -> Any:
     """The form's fields: Core's formatted ``fields``, or the REST step's
     raw ``data_schema``."""
-    return step["fields"] if isinstance(step.get("fields"), list) else step.get(
-        "data_schema"
+    return (
+        step["fields"]
+        if isinstance(step.get("fields"), list)
+        else step.get("data_schema")
     )
 
 

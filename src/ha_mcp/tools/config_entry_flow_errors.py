@@ -14,7 +14,6 @@ from .component_api import COMPONENT_INSTALL_HINT
 from .flow_target import FlowTarget
 from .helpers import raise_tool_error
 
-
 # The status of a write whose answer was lost: it may have been applied.
 APPLIED_BUT_UNVERIFIED = "applied_but_unverified"
 

@@ -237,8 +237,16 @@ async def test_a_start_whose_answer_was_lost_may_have_been_applied(
     await advance_flow(client, target)  # reads the component's capabilities first
 
     with (
-        patch.object(client, "send_websocket_message", AsyncMock(side_effect=HomeAssistantConnectionError("reset"))),
-        patch.object(client, "guarded_request", AsyncMock(side_effect=HomeAssistantConnectionError("reset"))),
+        patch.object(
+            client,
+            "send_websocket_message",
+            AsyncMock(side_effect=HomeAssistantConnectionError("reset")),
+        ),
+        patch.object(
+            client,
+            "guarded_request",
+            AsyncMock(side_effect=HomeAssistantConnectionError("reset")),
+        ),
         pytest.raises(ToolError) as lost,
     ):
         await advance_flow(client, target)
@@ -262,7 +270,9 @@ async def test_abort_ends_the_targets_flow(
 async def test_a_preview_returns_the_first_form_and_leaves_no_flow_open(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
-    outcome = await preview_flow(client, FlowTarget("config", "group"), menu_choice="light")
+    outcome = await preview_flow(
+        client, FlowTarget("config", "group"), menu_choice="light"
+    )
 
     assert outcome.flow_id is None
     assert "entities" in _by_name(_fields(outcome.step))
@@ -329,12 +339,12 @@ def _without_labels(fields: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fields without the labels the component adds beside Core's keys."""
     out = []
     for field in fields:
-        field = {
+        core = {
             k: v for k, v in field.items() if k not in ("option_labels", "field_labels")
         }
-        if isinstance(field.get("schema"), list):
-            field["schema"] = _without_labels(field["schema"])
-        out.append(field)
+        if isinstance(core.get("schema"), list):
+            core["schema"] = _without_labels(core["schema"])
+        out.append(core)
     return out
 
 
@@ -419,6 +429,10 @@ class _ProbeRun:
     release: asyncio.Event | None = None
 
 
+async def _released(release: asyncio.Event) -> None:
+    await release.wait()
+
+
 def _form(flow: Any, step_id: str, stored: Mapping[str, Any], **kwargs: Any) -> Any:
     schema = probatio.Schema(
         {
@@ -488,7 +502,7 @@ class _ProbeFlow(ConfigFlow):
         release = _ProbeRun.release
         assert release is not None
         if self.task is None:
-            self.task = self.hass.async_create_task(release.wait())
+            self.task = self.hass.async_create_task(_released(release))
         if self.task.done():
             return self.async_show_progress_done(next_step_id="scanned")
         return self.async_show_progress(
@@ -533,7 +547,9 @@ async def test_a_form_returned_with_errors_raises_them_and_stays_open(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
     with pytest.raises(ToolError) as refused:
-        await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "refuse"})
+        await advance_flow(
+            client, FlowTarget("config", _PROBE), config={"host": "refuse"}
+        )
 
     body = error_body(refused)
     assert body["errors"].keys() == {"host"}
@@ -544,7 +560,9 @@ async def test_a_config_flow_that_aborts_raises_with_cores_reason(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
     with pytest.raises(ToolError) as refused:
-        await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "abort"})
+        await advance_flow(
+            client, FlowTarget("config", _PROBE), config={"host": "abort"}
+        )
 
     assert error_body(refused)["reason"] == "gone"
     assert open_flow_ids(hass) == []
@@ -566,7 +584,9 @@ async def test_a_reconfigure_flows_abort_is_its_outcome(
 async def test_a_progress_step_is_returned_without_waiting(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
-    outcome = await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "scan"})
+    outcome = await advance_flow(
+        client, FlowTarget("config", _PROBE), config={"host": "scan"}
+    )
 
     assert outcome.is_open
     assert outcome.step["step_id"] == "scan"

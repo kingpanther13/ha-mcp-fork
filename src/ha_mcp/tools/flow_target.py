@@ -88,8 +88,10 @@ def record_matches(target: FlowTarget, record: dict[str, Any] | None) -> bool:
     manager, handler = record.get("manager"), record.get("handler")
     source = record.get("source")
     if target.kind == "config":
-        return manager == "config" and handler == target.domain and (
-            source not in ("reauth", "reconfigure")
+        return (
+            manager == "config"
+            and handler == target.domain
+            and (source not in ("reauth", "reconfigure"))
         )
     if target.kind in ("reconfigure", "reauth"):
         return (

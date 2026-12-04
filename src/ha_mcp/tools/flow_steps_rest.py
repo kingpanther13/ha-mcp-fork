@@ -226,9 +226,7 @@ class RestFlowRoute:
         )
 
         async def send() -> Any:
-            return await self._client._request(
-                "POST", self._url(flow_id), json=payload
-            )
+            return await self._client._request("POST", self._url(flow_id), json=payload)
 
         target = self._target
         if target.kind != "subentry" or target.subentry_id is not None:

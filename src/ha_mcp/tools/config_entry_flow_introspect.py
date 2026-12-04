@@ -97,4 +97,3 @@ class _FlowType(StrEnum):
     MENU = "menu"
     ABORT = "abort"
     CREATE_ENTRY = "create_entry"
-
