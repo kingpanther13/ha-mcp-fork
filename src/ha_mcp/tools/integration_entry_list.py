@@ -37,9 +37,8 @@ async def list_entries(
     integration_type: str | None = None,
 ) -> dict[str, Any]:
     """List config entries with optional domain/query filtering and pagination."""
-    # The component's one in-process read (domain filtered there, options on
-    # each row); Core's REST list decides integration_type when the component
-    # cannot filter by type.
+    # The component's one in-process read (domain and type filtered there,
+    # options on each row).
     # Normalize the domain to HA's canonical lowercase: both the component
     # and Core's REST list filter by exact match.
     domain_norm = domain.strip().lower() if domain else None
@@ -56,18 +55,9 @@ async def list_entries(
         client, domain=domain_norm, integration_type=params.get("type")
     )
     if read is not None:
-        rows = read.rows
-        if integration_type is not None and not read.type_filtered:
-            # A component without the type filter: Core's REST list
-            # decides which entries match the type.
-            matching = {
-                entry.get("entry_id")
-                for entry in await _fetch_rest_entries(client, params)
-            }
-            rows = [row for row in rows if row.get("entry_id") in matching]
         listed = await _list_entries_from_component(
             client,
-            rows,
+            read.rows,
             domain_norm,
             query,
             include_opts,

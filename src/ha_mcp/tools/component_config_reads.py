@@ -68,7 +68,6 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
-    ENTITY_LOOKUP_LOADED,
     component_serves,
     component_supports,
     component_unanswered,
@@ -153,11 +152,8 @@ async def fetch_entity_lookup_via_component(
 
 async def scenes_with_id(client: Any, scene_id: str) -> list[dict[str, Any]] | None:
     """The ``homeassistant`` scenes Core registered under ``scene_id``, each
-    with ``loaded``; None when the component does not answer or lacks
-    ``entity_lookup_loaded``, also when a scene row of the answer lacks
-    ``loaded`` (an older component on a connection opened after the check)."""
-    if not await component_serves(client, ENTITY_LOOKUP_LOADED):
-        return None
+    with ``loaded``; None when no component answers or a scene row lacks
+    ``loaded``."""
     matches = await fetch_entity_lookup_via_component(client, scene_id, domain="scene")
     if matches is None:
         return None
@@ -232,12 +228,7 @@ async def fetch_config_references_via_component(
             "ha_mcp_tools component, which is not installed or did not answer; "
             + _INSTALL_HINT
         )
-    outdated = _unavailable(
-        "references were not checked: the installed ha_mcp_tools component "
-        "predates the reference check; update it via the Marketplace"
-    )
-    if not component_supports(caps, CONFIG_REFERENCES):
-        return outdated
+    component_supports(caps, CONFIG_REFERENCES)
     try:
         ws = await get_websocket_client(
             url=client.base_url,
@@ -249,7 +240,6 @@ async def fetch_config_references_via_component(
         component_unanswered(WS_CONFIG_REFERENCES, f"refused: {exc!r}")
         if is_unknown_command(exc):
             invalidate_caps(client)
-            return outdated
         logger.warning("%s failed: %r", WS_CONFIG_REFERENCES, exc)
         return _unavailable(str(exc) or type(exc).__name__)
     except Exception as exc:

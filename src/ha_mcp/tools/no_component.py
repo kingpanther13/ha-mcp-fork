@@ -30,31 +30,39 @@ def refuse_in_embedded(what: str, reason: str) -> NoReturn:
     )
 
 
+def _enter(name: str) -> None:
+    """Raise in the embedded server; elsewhere log ``name`` at DEBUG on this
+    module's logger, which the unit tests watch."""
+    if is_embedded_mode():
+        refuse_in_embedded(name, "it serves installs without the component")
+    logger.debug("No-component path %s", name)
+
+
+def taking_no_component_path(condition: bool, name: str) -> bool:
+    """``condition``, for the ``if`` of an inline no-component branch: when it
+    holds, entering the branch is entering a ``no_component_only`` path."""
+    if condition:
+        _enter(name)
+    return condition
+
+
 def no_component_only[F: Callable[..., Any]](func: F) -> F:
-    """Mark ``func`` as a path for installs without the component.
-
-    It raises in the embedded server. Every call is logged at DEBUG on this
-    module's logger, which the unit tests watch.
-    """
+    """Mark ``func`` as a path for installs without the component: it raises
+    in the embedded server."""
     name = f"{func.__module__}.{func.__qualname__}"
-
-    def _enter() -> None:
-        if is_embedded_mode():
-            refuse_in_embedded(name, "it serves installs without the component")
-        logger.debug("No-component path %s", name)
 
     if inspect.iscoroutinefunction(func):
 
         @functools.wraps(func)
         async def async_wrapper(*args: Any, **kwargs: Any) -> Any:
-            _enter()
+            _enter(name)
             return await func(*args, **kwargs)
 
         return async_wrapper  # type: ignore[return-value]
 
     @functools.wraps(func)
     def wrapper(*args: Any, **kwargs: Any) -> Any:
-        _enter()
+        _enter(name)
         return func(*args, **kwargs)
 
     return wrapper  # type: ignore[return-value]

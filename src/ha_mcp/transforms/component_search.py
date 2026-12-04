@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_UNIFIED_CAPABILITIES = ("search", "device_registry_child_semantics", "search_unified")
+_UNIFIED_CAPABILITIES = ("search",)
 _LEGACY_PARAMETERS = frozenset({"search_types", "include_config", "config_time_budget"})
 _DESCRIPTION = (
     "Search Home Assistant entities and configuration contents.\n\n"

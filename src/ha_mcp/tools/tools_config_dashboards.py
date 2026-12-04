@@ -2060,16 +2060,13 @@ class DashboardConfigTools:
     async def _search_docs(self) -> tuple[list[dict[str, Any]], list[str]]:
         """Every storage dashboard's ``{url_path, config}`` and warnings about gaps.
 
-        One component frame when it advertises ``dashboards_docs``; otherwise, or
-        when that frame is unavailable, one read per storage dashboard HA lists,
-        which never includes the default.
+        One component frame; without the component, one read per storage
+        dashboard HA lists, which never includes the default.
         """
-        caps = await get_component_caps(self._client)
-        if component_supports(caps, "dashboards_docs"):
-            result = await _dashboards_via_component(self._client, "docs")
-            if result is not None and isinstance(result.get("docs"), list):
-                failed = int(result.get("load_failed", 0) or 0)
-                return result["docs"], _unread_dashboards_warning(failed)
+        result = await _dashboards_via_component(self._client, "docs")
+        if result is not None and isinstance(result.get("docs"), list):
+            failed = int(result.get("load_failed", 0) or 0)
+            return result["docs"], _unread_dashboards_warning(failed)
         docs, unread = await self._collect_legacy_search_docs()
         return docs, [
             *unread,

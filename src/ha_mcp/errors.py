@@ -89,6 +89,8 @@ class ErrorCode(StrEnum):
     COMPONENT_NOT_INSTALLED = "COMPONENT_NOT_INSTALLED"
     # The embedded server's own component did not answer a command it needs.
     COMPONENT_COMMAND_FAILED = "COMPONENT_COMMAND_FAILED"
+    # The component answers but lacks a capability the tool needs.
+    COMPONENT_OUTDATED = "COMPONENT_OUTDATED"
 
     # Code-mode sandbox errors. The sandbox is a separate execution
     # context; runtime failures inside it map cleanly to one of these
@@ -242,6 +244,10 @@ DEFAULT_SUGGESTIONS: dict[ErrorCode, list[str]] = {
     ErrorCode.COMPONENT_NOT_INSTALLED: [
         "Install the required custom component via the Marketplace",
         "Restart Home Assistant after installation",
+    ],
+    ErrorCode.COMPONENT_OUTDATED: [
+        "Update the ha_mcp_tools component via the Marketplace",
+        "Restart Home Assistant after the update",
     ],
     ErrorCode.COMPONENT_COMMAND_FAILED: [
         "Reload the HA-MCP Server entry or restart Home Assistant",

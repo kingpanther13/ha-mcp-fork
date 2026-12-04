@@ -15,10 +15,9 @@ it reports which rung answered so callers can be honest about the copy they got:
    from ``domain`` + ``path``, jailed under that root, and opened read-only in a
    worker thread. This tier NEVER consults ``ALLOWED_READ_DIRS`` / the operator's
    extra directories and never registers or enables a filesystem tool.
-2. ``component`` — ``ha_mcp_tools/blueprint_get`` returns the on-disk text when
-   the component advertises the ``blueprint_text`` capability. A component
-   advertising only ``blueprint_get`` still supplies the parsed ``config``, which
-   is kept while the ladder keeps looking for text.
+2. ``component`` — ``ha_mcp_tools/blueprint_get`` returns the on-disk text and
+   the parsed ``config``; a ``config`` without text is kept while the ladder
+   keeps looking for text.
 3. ``tools_entry`` — the privileged ``read_file`` service of the File & YAML
    Tools entry (``blueprints`` is a read-allowed directory there).
 4. ``source_url`` — a re-download from the URL core recorded at import time.
@@ -187,16 +186,15 @@ _NO_COMPONENT_BODY = _ComponentBody(None, None, None)
 
 
 async def _via_component(client: Any, domain: str, path: str) -> _ComponentBody:
-    """Tier 2: the component's parsed body, plus its raw text on 2.2.0+.
+    """Tier 2: the component's parsed body and its raw text.
 
     Returns:
 
-    - text and/or config — the component served the blueprint. ``text`` is
-      present only when the component advertises ``blueprint_text``; an older
-      build supplies ``config`` alone and the ladder keeps looking for text.
-    - all ``None`` — metadata-only is the expected outcome: the component is
-      absent or lacks ``blueprint_get``, was downgraded (``unknown_command`` →
-      the cached caps are invalidated), errored, or the WS transport failed.
+    - text and/or config — the component served the blueprint.
+    - all ``None`` — metadata-only is the expected outcome: no component
+      answered, it was downgraded (``unknown_command`` → the cached caps are
+      invalidated), errored, or the WS transport failed (the embedded server
+      raises instead).
       There is no legacy full-body fetch, so a transport failure simply leaves
       the caller with the metadata it already has.
     - a ``warning`` with no body — the component is present and the caller has
@@ -207,7 +205,6 @@ async def _via_component(client: Any, domain: str, path: str) -> _ComponentBody:
     caps = await get_component_caps(client)
     if not component_supports(caps, "blueprint_get"):
         return _NO_COMPONENT_BODY
-    wants_text = component_supports(caps, "blueprint_text")
     try:
         ws = await get_websocket_client(
             url=client.base_url,
@@ -238,7 +235,7 @@ async def _via_component(client: Any, domain: str, path: str) -> _ComponentBody:
     result = raw.get("result") or {}
     config = result.get("config")
     config = config if isinstance(config, dict) else None
-    text = result.get("yaml") if wants_text else None
+    text = result.get("yaml")
     text = text if isinstance(text, str) and text else None
     if config is None and text is None:
         return _ComponentBody(None, None, COMPONENT_BODY_WARNING)

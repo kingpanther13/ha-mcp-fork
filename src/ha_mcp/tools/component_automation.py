@@ -31,15 +31,13 @@ logger = logging.getLogger(__name__)
 
 WS_AUTOMATION_CONFIG = "ha_mcp_tools/automation_config"
 CAPABILITY = "automation_config"
-# A component that advertises it also looks up scripts (``domain: "script"``).
-SCRIPT_LOOKUP_CAPABILITY = "script_lookup"
 
 
 async def _automation_config(
-    client: Any, action: str, *, capability: str = CAPABILITY, **fields: Any
+    client: Any, action: str, **fields: Any
 ) -> dict[str, Any] | None:
     """The component's reply to one action; None when it gave no usable one."""
-    if not component_supports(await get_component_caps(client), capability):
+    if not component_supports(await get_component_caps(client), CAPABILITY):
         return None
     try:
         result = await client.send_websocket_message(
@@ -113,11 +111,9 @@ async def automation_lookup(
         fields["entity_id"] = entity_id
     if unique_id is not None:
         fields["unique_id"] = unique_id
-    capability = CAPABILITY
     if domain == "script":
         fields["domain"] = domain
-        capability = SCRIPT_LOOKUP_CAPABILITY
-    reply = await _automation_config(client, "lookup", capability=capability, **fields)
+    reply = await _automation_config(client, "lookup", **fields)
     if reply is None or not isinstance(reply.get("found"), bool):
         component_unanswered(WS_AUTOMATION_CONFIG, "lookup: no found flag")
         return None

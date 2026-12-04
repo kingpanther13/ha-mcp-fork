@@ -6,18 +6,16 @@ that let the server answer read queries (search, config-get, overview, ...)
 from HA's live registries in a single round-trip, instead of the multi-fetch
 REST/WS pipelines the server uses today.
 
-Because the component ships through the Marketplace on its own cadence, a given
-install may be at any version — old (no WS surface at all), new (full surface),
-or somewhere in between. This module negotiates that with a single cached
-``ha_mcp_tools/info`` probe per client:
+An external server may meet a component of another release; an outdated
+component is not supported. This module reads what the component offers with a
+single cached ``ha_mcp_tools/info`` probe per client:
 
-- ``info`` enumerates the ``capabilities`` the running component actually
-  registered. The server checks ``component_supports(caps, "<capability>")``
-  before routing a tool through the component, so a capability that a released
-  component hasn't shipped yet simply never gets used — no version lockstep.
-- If ``info`` itself is ``unknown_command``, the component predates the WS
-  surface entirely; caps are cached as ``None`` and every consumer falls back
-  to its legacy path.
+- ``info`` enumerates the ``capabilities`` the running component registered.
+  ``component_supports(caps, "<capability>")`` refuses a component that answers
+  without the capability a tool needs, telling the user to update it.
+- If ``info`` itself is ``unknown_command``, no component answers; caps are
+  cached as ``None`` and an app or standalone server takes its path for
+  installs without the component (the embedded server raises instead).
 
 ``read_info`` reads ``info`` fresh for callers that show a field which can
 change while the client lives (the bug report's component version and webhook
@@ -34,7 +32,7 @@ import asyncio
 import logging
 import time
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from ..client.rest_client import (
@@ -47,7 +45,9 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client, websocket_manager
 from ..config import is_embedded_mode
-from .no_component import refuse_in_embedded
+from ..errors import ErrorCode, create_error_response
+from .helpers import raise_tool_error
+from .no_component import refuse_in_embedded, taking_no_component_path
 
 logger = logging.getLogger(__name__)
 
@@ -63,33 +63,9 @@ InfoResult = dict[str, Any]
 UNKNOWN_COMMAND_CODE = "unknown_command"
 
 # The wire-format generation this server speaks. A probe advertising any other
-# ``schema_version`` is treated as no-caps (see ``get_component_caps``): the
-# routing gate can't trust command payloads shaped for a different generation.
+# ``schema_version`` is an outdated component: its caps advertise nothing.
 SUPPORTED_SCHEMA_VERSION = 1
 
-# Additive semantic capability shared by every component path whose result is
-# enriched from the device registry.  The pre-2.1.3 ``device_list``/``device_get``
-# commands (and search/overview/entity enrichment built on the same registry)
-# predate Core 2026.9 child devices.  Because component and server releases update
-# independently, command presence alone cannot authorize the newer semantics.
-DEVICE_REGISTRY_CHILD_SEMANTICS = "device_registry_child_semantics"
-
-# Additive flag on search and overview: entity rows carry the name Core
-# composes, and search matches on it. A component without it serves the legacy
-# friendly_name alone, and the server says so where that changes the answer.
-ENTITY_COMPOSED_NAME = "entity_composed_name"
-
-# Additive flag on entity_enrich: each entity carries the name Core composes
-# (as under ENTITY_COMPOSED_NAME) as ``full_name``.
-ENTITY_ENRICH_FULL_NAME = "entity_enrich_full_name"
-
-# Additive flag on entity_lookup: each match carries ``loaded``, whether the
-# domain's entity component holds the entity.
-ENTITY_LOOKUP_LOADED = "entity_lookup_loaded"
-
-# Additive flag on exposure: each entity_info row carries the name Core
-# composes (as under ENTITY_COMPOSED_NAME) as ``full_name``.
-EXPOSURE_FULL_NAME = "exposure_full_name"
 
 # Negative (None) caps entries expire after this many seconds of monotonic
 # time, so a component installed / upgraded mid-session is re-probed and
@@ -100,8 +76,8 @@ EXPOSURE_FULL_NAME = "exposure_full_name"
 # ``_PROBED_OVER``) and are dropped by ``invalidate_caps`` (a
 # supposedly-supported command coming back ``unknown_command``). This
 # ABSENT-negative window covers a definitive
-# "component responded, no usable surface" verdict (``unknown_command`` /
-# unsupported schema_version). Inconclusive failures use the short window below.
+# "component responded, no usable surface" verdict (``unknown_command``).
+# Inconclusive failures use the short window below.
 _NEGATIVE_CACHE_TTL_S = 300.0
 
 # A separate, SHORTER window for inconclusive discovery: transport failures,
@@ -296,7 +272,7 @@ def _store_caps(client: Any, caps: ComponentCaps | None) -> None:
     """Cache a positive result or a definitive ABSENT-negative for ``client``.
 
     A ``None`` here is the long-window absent-negative (``info`` responded
-    ``unknown_command`` / unsupported schema). Clears any prior
+    ``unknown_command``). Clears any prior
     transient-negative stamp so a client never carries both negative kinds.
     """
     _PROBE_FAILURES.pop(client, None)
@@ -412,14 +388,16 @@ def _after_failed_probe(
 
 
 def component_unanswered(what: str, reason: str) -> None:
-    """``None``, the caller's cue to take its no-component path, for a
-    component command or capability that gave no answer.
+    """The caller's cue to take its no-component path, for a component command
+    or capability that gave no answer: entering that path, as
+    ``taking_no_component_path`` marks it.
 
     The embedded server runs inside the component and has no such path: there
     this raises an error naming ``what`` and ``reason``.
     """
     if is_embedded_mode():
         refuse_in_embedded(what, reason)
+    taking_no_component_path(True, what)
 
 
 async def get_component_caps(
@@ -453,8 +431,7 @@ async def _probe_component_caps(
     With ``strict=True``, failed or malformed discovery raises
     ``ComponentDiscoveryError``, including failures cached by earlier read tools.
     When this call's own probe failed, its exception is the ``__cause__``.
-    A definitive unknown command, unsupported schema, or valid capability list
-    without the requested command still permits legacy routing. The default
+    A definitive unknown command permits the no-component path. The default
     retains best-effort read behavior. Inconclusive failures expire after 30
     seconds for both readers and writers.
 
@@ -482,9 +459,9 @@ async def _probe_component_caps(
       for the same short transient window. None establishes capability absence;
       strict writers refuse the edit until a subsequent probe succeeds.
 
-    A probe whose ``schema_version`` is not ``SUPPORTED_SCHEMA_VERSION`` is
-    treated as no-caps (cached negative, logged once): the server can't trust
-    command payloads shaped for a different wire-format generation.
+    A probe whose ``schema_version`` is not ``SUPPORTED_SCHEMA_VERSION`` is an
+    outdated component: its caps advertise nothing, so every capability check
+    refuses it.
     """
     client = _per_user(client)
     hit, caps = _live_cache_entry(client)
@@ -535,7 +512,8 @@ async def _probe_component_caps(
                 caps.schema_version,
                 SUPPORTED_SCHEMA_VERSION,
             )
-            caps = None
+            # Present but outdated: every capability check refuses it.
+            caps = replace(caps, capabilities=frozenset())
         _store_caps(client, caps)
         _PROBED_OVER[client] = ws
         result = response.get("result") if isinstance(response, dict) else None
@@ -555,17 +533,22 @@ async def _probe_component_caps(
 
 
 def component_supports(caps: ComponentCaps | None, capability: str) -> bool:
-    """Return True when the component advertised ``capability``; the embedded
-    server raises instead of returning False."""
-    if caps is not None and capability in caps.capabilities:
-        return True
-    component_unanswered(
-        f"capability {capability}",
-        "no component answered"
-        if caps is None
-        else "the component does not advertise it",
-    )
-    return False
+    """True when the component advertises ``capability``; False when no
+    component answered (raised in the embedded server). A component that
+    answers without it is outdated, which no install supports: that raises."""
+    if caps is None:
+        component_unanswered(f"capability {capability}", "no component answered")
+        return False
+    if capability not in caps.capabilities:
+        raise_tool_error(
+            create_error_response(
+                ErrorCode.COMPONENT_OUTDATED,
+                f"The installed ha_mcp_tools component does not offer {capability}. "
+                f"Update it {COMPONENT_VIA_MARKETPLACE}",
+                context={"capability": capability},
+            )
+        )
+    return True
 
 
 def is_unknown_command(exc: Exception) -> bool:
@@ -673,7 +656,7 @@ def component_unusable_warning(caps: ComponentCaps | None, without: str) -> str:
     """Why a read came without the component's part, and how to get it.
 
     ``caps`` is None when no component answered (install it); otherwise the
-    component predates the command (update it).
+    component's read failed (an outdated component is refused before this).
     """
     if caps is None:
         return (
@@ -681,8 +664,8 @@ def component_unusable_warning(caps: ComponentCaps | None, without: str) -> str:
             f"Install it {COMPONENT_VIA_MARKETPLACE}"
         )
     return (
-        f"The ha_mcp_tools component is too old, so {without}. "
-        f"Update it {COMPONENT_VIA_MARKETPLACE}"
+        f"The ha_mcp_tools component's read failed, so {without}; "
+        "Home Assistant's log may say why."
     )
 
 

@@ -14,7 +14,6 @@ from ...client.rest_client import (
 from ...client.websocket_client import get_websocket_client
 from ...core_floor import core_floor_warning
 from ..component_api import (
-    DEVICE_REGISTRY_CHILD_SEMANTICS,
     component_supports,
     component_unanswered,
     get_component_caps,
@@ -439,9 +438,7 @@ class OverviewMixin(SearchToolsBase):
         identically on both paths.
         """
         caps = await get_component_caps(self._client)
-        if component_supports(caps, "overview") and component_supports(
-            caps, DEVICE_REGISTRY_CHILD_SEMANTICS
-        ):
+        if component_supports(caps, "overview"):
             component_result = await self._overview_via_component(inputs)
             if component_result is not None:
                 return component_result

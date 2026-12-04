@@ -16,7 +16,6 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
-    DEVICE_REGISTRY_CHILD_SEMANTICS,
     component_supports,
     component_unanswered,
     get_component_caps,
@@ -36,10 +35,7 @@ async def _component_inventory(client: Any) -> list[dict[str, Any]] | None:
     """Enumerate scenes through the existing capability-gated search command."""
     try:
         caps = await get_component_caps(client)
-        if not (
-            component_supports(caps, "search")
-            and component_supports(caps, DEVICE_REGISTRY_CHILD_SEMANTICS)
-        ):
+        if not component_supports(caps, "search"):
             return None
         assert caps is not None
         advertised = caps.limits.get("max_results", 500)

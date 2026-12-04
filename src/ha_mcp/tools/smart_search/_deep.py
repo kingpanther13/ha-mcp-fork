@@ -986,11 +986,9 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
         dashboard is skipped in-process (nothing to scan), consistent with
         :func:`no_stored_config`.
 
-        ``None`` ⇒ run the legacy per-dashboard walk instead: the component
-        lacks the ``dashboards_doc_search`` capability (older components
-        emit only the card-scoped ``matches``, which would silently narrow
-        coverage), any ``_dashboards_via_component`` fallback (capability
-        miss / command error / lovelace unavailable), an empty query, a
+        ``None`` ⇒ run the legacy per-dashboard walk instead: any
+        ``_dashboards_via_component`` fallback (no component / command error /
+        lovelace unavailable), an empty query, a
         malformed ``document_matches`` — or a non-zero ``yaml_skipped``.
         The component never reads YAML-mode dashboard bodies, but the legacy
         walk this path replaces does (``lovelace/config`` loads them, and the
@@ -1003,9 +1001,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
         follow-up on issue #2008).
         """
         if not query_lower:
-            return None
-        caps = await get_component_caps(self.client)
-        if not component_supports(caps, "dashboards_doc_search"):
             return None
         result = await _dashboards_via_component(
             self.client, "search", query=query_lower
