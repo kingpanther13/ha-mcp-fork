@@ -26,7 +26,6 @@ from ._command_faults import before_handling, dropped_on, pooled_socket
 from ._component_frames import older_component
 from ._tool_errors import rejected_call_body
 
-
 pytestmark = pytest.mark.usefixtures("core_registries")
 
 
