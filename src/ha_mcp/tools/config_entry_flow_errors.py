@@ -69,6 +69,11 @@ def redacted_step(step: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+_NO_FLOW_OPEN = (
+    "The message is Home Assistant's own reason for refusing the call. No flow "
+    "is open, so there is nothing to abort."
+)
+
 # Core's flow tools name their own arguments in their refusals.
 _CORE_ARGUMENTS = (
     "Home Assistant's next_step_id is this tool's menu_choice, and its "
@@ -90,9 +95,8 @@ def raise_flow_refusal(
             message,
             suggestions=[
                 *([_CORE_ARGUMENTS] if names_flow_tool_argument(message) else []),
-                *([FLOW_STILL_OPEN] if flow_id else []),
-            ]
-            or None,
+                FLOW_STILL_OPEN if flow_id else _NO_FLOW_OPEN,
+            ],
             context={"flow_id": flow_id, "core_error": error},
         )
     )

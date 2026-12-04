@@ -187,15 +187,24 @@ class _PlainFlow(ConfigFlow):
 
 
 @pytest.fixture
-def plain_entry(hass: HomeAssistant) -> Iterator[MockConfigEntry]:
-    """An entry of an integration that is not a helper, with an options flow."""
-    mock_integration(hass, MockModule(_PLAIN))
+async def plain_entry(hass: HomeAssistant) -> AsyncIterator[MockConfigEntry]:
+    """A loaded entry of an integration that is not a helper, with an options
+    flow: Core starts an options flow for a loaded entry only."""
+    mock_integration(
+        hass,
+        MockModule(
+            _PLAIN,
+            async_setup_entry=AsyncMock(return_value=True),
+            async_unload_entry=AsyncMock(return_value=True),
+        ),
+    )
     mock_platform(hass, f"{_PLAIN}.config_flow")
     entry = MockConfigEntry(
         domain=_PLAIN, title="Hub", data={"host": "10.0.0.1"}, options={"host": "a"}
     )
     entry.add_to_hass(hass)
     with mock_config_flow(_PLAIN, _PlainFlow):
+        assert await hass.config_entries.async_setup(entry.entry_id)
         yield entry
 
 
