@@ -26,7 +26,6 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
-    COMPONENT_VIA_MARKETPLACE,
     component_outdated,
     component_supports,
     component_unanswered,
