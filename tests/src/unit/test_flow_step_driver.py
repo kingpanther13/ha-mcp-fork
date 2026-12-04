@@ -217,6 +217,24 @@ async def test_a_flow_opened_for_another_target_is_refused_unanswered(
     assert opened.flow_id in open_flow_ids(hass)
 
 
+async def test_a_refusal_for_a_flow_core_no_longer_holds_names_no_open_flow(
+    component_core_client: HomeAssistantClient,
+) -> None:
+    """Core's "not found" for an ended flow must not come back with the
+    flow_id and the advice to answer or abort it."""
+    target = FlowTarget("config", "derivative")
+    opened = await advance_flow(component_core_client, target)
+    assert opened.flow_id is not None
+    await abort_flow(component_core_client, target, opened.flow_id)
+
+    with pytest.raises(ToolError) as refused:
+        await abort_flow(component_core_client, target, opened.flow_id)
+
+    body = error_body(refused)
+    assert body["flow_id"] is None
+    assert "nothing to abort" in body["error"]["suggestion"]
+
+
 async def test_a_start_whose_answer_was_lost_may_have_been_applied(
     hass: HomeAssistant, flow_client: HomeAssistantClient
 ) -> None:

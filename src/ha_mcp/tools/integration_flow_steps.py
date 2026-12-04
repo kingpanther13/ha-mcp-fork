@@ -127,7 +127,9 @@ class _ComponentRoute:
             # A tool that raised: the exception's class is "error", its text
             # "error_text".
             message = error.get("error_text") or error.get("error") or str(error)
-            raise_flow_refusal(str(message), error, flow_id)
+            # The command names the flow only while Core still holds it.
+            open_id = flow_id if result.get("flow") else None
+            raise_flow_refusal(str(message), error, open_id)
         return result
 
     async def _write(self, action: str, **params: Any) -> FlowOutcome:
