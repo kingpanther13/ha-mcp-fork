@@ -15,10 +15,10 @@ from ..client.rest_client import (
     HomeAssistantConnectionError,
 )
 from ..errors import ErrorCode, create_error_response
-from .config_entry_reload_watch import watch_entry_reload
 from .hacs_backend import abort_flow_id, flow_data, marketplace_entry
 from .helpers import raise_tool_error
 from .integration_flow_steps import (
+    FlowOutcome,
     FlowTarget,
     abort_flow,
     advance_flow,
@@ -34,11 +34,10 @@ async def _target(ws_client: Any) -> FlowTarget:
     return FlowTarget("reconfigure", "marketplace", entry["entry_id"])
 
 
-def _unanswered_why(settled: dict[str, Any] | None) -> str:
-    """What the reload watch observed, for a Marketplace that did not answer."""
-    if settled is None:
-        return "no settled reload of it was observed"
-    state = settled.get("state")
+def _unanswered_why(state: str | None) -> str:
+    """What the reload Core ran says, for a Marketplace that did not answer."""
+    if state is None:
+        return "its state after the reload Home Assistant ran was not read"
     if state != "loaded":
         return (
             f"it reloaded with the new token and is '{state}', not loaded; the "
@@ -48,15 +47,17 @@ def _unanswered_why(settled: dict[str, Any] | None) -> str:
 
 
 async def _outcome(
-    ws_client: Any,
-    flow_id: str,
-    step: dict[str, Any],
-    settled: dict[str, Any] | None,
+    ws_client: Any, flow_id: str, outcome: FlowOutcome
 ) -> dict[str, Any]:
-    """The flow ended with Core's ``step``, and ``settled`` is the entry after
-    the reload Core ran (None when none was observed); the Marketplace says
-    whether GitHub is connected."""
-    answer: dict[str, Any] = {**_ACTION, "flow_id": flow_id, "step": step}
+    """The flow ended with Core's step, after the reload Core ran with the
+    new token; the Marketplace says whether GitHub is connected."""
+    answer: dict[str, Any] = {
+        **_ACTION,
+        "flow_id": flow_id,
+        "step": outcome.step,
+        "entry_state": outcome.entry_state,
+    }
+    warnings = list(outcome.warnings)
     try:
         info = await ws_client.send_command("marketplace/info")
     except (
@@ -64,16 +65,12 @@ async def _outcome(
         HomeAssistantCommandTimeout,
         HomeAssistantConnectionError,
     ) as err:
-        return {
-            **answer,
-            "github_connected": None,
-            "entry_state": settled.get("state") if settled else None,
-            "warnings": [
-                f"The Marketplace did not report its GitHub state ({err}): "
-                f"{_unanswered_why(settled)}. Read store.github_connected with "
-                "ha_get_hacs_info(action='search')."
-            ],
-        }
+        warnings.append(
+            f"The Marketplace did not report its GitHub state ({err}): "
+            f"{_unanswered_why(outcome.entry_state)}. Read store.github_connected "
+            "with ha_get_hacs_info(action='search')."
+        )
+        return {**answer, "github_connected": None, "warnings": warnings}
     if not (info.get("result") or {}).get("github_connected"):
         raise_tool_error(
             create_error_response(
@@ -91,6 +88,7 @@ async def _outcome(
         "github_connected": True,
         "message": "The sign-in flow ended, and the Marketplace reports GitHub "
         "as connected.",
+        **({"warnings": warnings} if warnings else {}),
     }
 
 
@@ -105,15 +103,11 @@ async def connect_github(
     if flow_id is None:
         opened = await advance_flow(client, target)
         return flow_data(_ACTION, await step_response(client, target, opened))
-    # Subscribed before the flow can end: Core reloads the entry with the new
-    # token as it ends, and only a stream opened first sees that reload settle.
-    async with watch_entry_reload(client, str(target.entry_id)) as reloaded:
-        outcome = await advance_flow(client, target, flow_id=flow_id)
-        if outcome.is_open and outcome.step.get("type") == "form":
-            # The confirmation form has no fields; answering it asks GitHub
-            # for the code.
-            outcome = await advance_flow(client, target, flow_id=flow_id, config={})
-        if outcome.is_open:
-            return flow_data(_ACTION, await step_response(client, target, outcome))
-        settled = await reloaded()
-    return await _outcome(ws_client, flow_id, outcome.step, settled)
+    outcome = await advance_flow(client, target, flow_id=flow_id)
+    if outcome.is_open and outcome.step.get("type") == "form":
+        # The confirmation form has no fields; answering it asks GitHub for
+        # the code.
+        outcome = await advance_flow(client, target, flow_id=flow_id, config={})
+    if outcome.is_open:
+        return flow_data(_ACTION, await step_response(client, target, outcome))
+    return await _outcome(ws_client, flow_id, outcome)

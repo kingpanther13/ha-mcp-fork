@@ -439,7 +439,8 @@ class HacsTools:
         this server: ask whether they read it (Settings > Marketplace) before
         ``accept_warning``. Adding and detecting a repository also need a
         connected GitHub account. A saved download source reloads the
-        Marketplace, and the call waits for it.
+        Marketplace; with the ha_mcp_tools component the call waits for that
+        reload and returns the Marketplace's state as entry_state.
         """
         supplied = {
             "repository_id": repository_id,

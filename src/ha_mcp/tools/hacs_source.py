@@ -3,16 +3,14 @@
 Core's Marketplace options flow is one form whose select names the download
 profiles, the panel's "Download source". The read opens that flow, returns
 Core's form as ``flow_preview`` and ends it; the write answers it one step per
-call, then waits out the reload Core runs once the saved source changed and
-reads the form again, as Core's answer to a finished options flow does not
+call. A saved source returns the entry's state after the reload Core runs and
+the form read again, as Core's answer to a finished options flow does not
 carry what it saved.
 """
 
-import contextlib
 from typing import Any
 
 from .._vendor.fastmcp.exceptions import ToolError
-from .config_entry_reload_watch import watch_entry_reload
 from .hacs_backend import abort_flow_id, flow_data, marketplace_entry
 from .helpers import extract_tool_error_message
 from .integration_flow_steps import (
@@ -47,23 +45,6 @@ async def download_source(ws_client: Any, client: Any) -> dict[str, Any]:
     return {**_READ, "entry_id": target.entry_id, **await _form(client, target)}
 
 
-def _reload_warning(settled: dict[str, Any] | None) -> str | None:
-    if settled is None:
-        return (
-            "No settled reload of the Marketplace was observed. Home Assistant "
-            "reloads it only when the saved source differs from the one before; "
-            "the reload may also not have been visible or not settled within "
-            "the wait. Settings > Devices & services > Marketplace shows its "
-            "state."
-        )
-    if (state := settled.get("state")) != "loaded":
-        return (
-            f"The Marketplace reloaded with the saved source and is now "
-            f"'{state}', not loaded; the Home Assistant log says why."
-        )
-    return None
-
-
 async def set_download_source(
     ws_client: Any,
     *,
@@ -77,18 +58,15 @@ async def set_download_source(
         return flow_data(
             _WRITE, await abort_flow(client, target, abort_flow_id(flow_id))
         )
-    submits = flow_id is not None or config is not None
-    # Subscribed before the submit: Core queues the reload and returns, so
-    # only a stream opened first sees it settle.
-    watch = watch_entry_reload(client, str(target.entry_id)) if submits else None
-    async with watch or contextlib.nullcontext() as reloaded:
-        outcome = await advance_flow(client, target, flow_id=flow_id, config=config)
-        if outcome.is_open:
-            return flow_data(_WRITE, await step_response(client, target, outcome))
-        settled = await reloaded() if reloaded is not None else None
+    outcome = await advance_flow(client, target, flow_id=flow_id, config=config)
+    if outcome.is_open:
+        return flow_data(_WRITE, await step_response(client, target, outcome))
     warnings = list(outcome.warnings)
-    if warning := _reload_warning(settled):
-        warnings.append(warning)
+    if outcome.entry_state not in (None, "loaded"):
+        warnings.append(
+            f"The Marketplace reloaded with the saved source and is now "
+            f"'{outcome.entry_state}', not loaded; the Home Assistant log says why."
+        )
     try:
         saved = await _form(client, target)
     except ToolError as err:
@@ -102,7 +80,8 @@ async def set_download_source(
         **_WRITE,
         "entry_id": target.entry_id,
         "step": outcome.step,
-        "entry_state": settled.get("state") if settled else None,
+        "entry_state": outcome.entry_state,
+        "entry_updated": outcome.entry_updated,
         **saved,
         "message": "Home Assistant saved the download source; flow_preview, "
         "when present, is the form read back from it, with the saved choice "

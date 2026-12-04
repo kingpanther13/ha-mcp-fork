@@ -148,12 +148,17 @@ async def test_a_fix_handed_over_to_another_flow_returns_that_flow(
     hass: HomeAssistant, fix_tools: UpdateTools, issue_id: str, fixed: bool
 ) -> None:
     """Core's next_flow is the fix continuing elsewhere, not a failure; Core
-    keeps the issue when the fix flow itself aborted."""
+    keeps the issue when the fix flow itself aborted. Without the component
+    the step names it as next_flow; with it, Core's record of the flow it
+    opened comes as new_flows."""
     result = await _fix(fix_tools, issue_id)
 
     [setup] = hass.config_entries.flow.async_progress()
+    handed = result.get("next_flow") or [
+        flow["flow_id"] for flow in result.get("new_flows", [])
+    ]
     assert result["fixed"] is fixed
-    assert result["next_flow"] == ["config_flow", setup["flow_id"]]
+    assert setup["flow_id"] in handed
     assert issue_exists(hass, issue_id) is not fixed
 
 

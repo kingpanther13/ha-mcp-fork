@@ -115,14 +115,15 @@ def _refuse_component_issue(domain: str, issue_id: str) -> None:
     )
 
 
-# How a caller goes on with the flow Core hands a fix over to (next_flow).
+# How a caller goes on with the flow Core hands a fix over to.
 _CONTINUE_NEXT_FLOW = (
-    "Home Assistant handed the fix over to another flow, next_flow ([flow "
-    "type, flow_id]). Continue a config_flow with ha_set_integration (the "
+    "Home Assistant handed the fix over to another flow: next_flow ([flow "
+    "type, flow_id]), or new_flows (Home Assistant's record of each flow it "
+    "opened). Continue a config flow with ha_set_integration (the "
     "integration's domain, or the entry's entry_id for its reauth flow), an "
-    "options_flow with ha_set_integration and that entry_id, a "
-    "config_subentries_flow with ha_config_set_helper(helper_type="
-    "'config_subentry'), or continue it in Home Assistant's UI."
+    "options flow with ha_set_integration and that entry_id, a subentry flow "
+    "with ha_config_set_helper(helper_type='config_subentry'), or continue it "
+    "in Home Assistant's UI."
 )
 
 
@@ -143,6 +144,9 @@ def _finished(target: FlowTarget, outcome: FlowOutcome) -> dict[str, Any]:
     }
     if next_flow := step.get("next_flow"):
         response["next_flow"] = next_flow
+    if outcome.new_flows:
+        response["new_flows"] = outcome.new_flows
+    if next_flow or outcome.new_flows:
         response["message"] += " " + _CONTINUE_NEXT_FLOW
     warnings = list(outcome.warnings)
     if outcome.unsent:

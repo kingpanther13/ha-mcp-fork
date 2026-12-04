@@ -34,7 +34,6 @@ from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
-from ha_mcp.tools import config_entry_reload_watch
 from ha_mcp.tools.tools_hacs import HacsTools
 
 from ._command_faults import dropped_on, unanswered
@@ -271,6 +270,7 @@ class TestConnectGitHub:
         assert outcome["step"]["type"] == "abort"
         assert info["result"]["github_connected"] is True
 
+    @WITH_COMPONENT
     async def test_the_outcome_waits_for_the_reload_with_the_new_token(
         self,
         hass: HomeAssistant,
@@ -316,6 +316,7 @@ class TestConnectGitHub:
         assert waited
         assert outcome["github_connected"] is True
 
+    @WITH_COMPONENT
     async def test_a_reload_that_fails_with_the_new_token_is_named(
         self,
         hass: HomeAssistant,
@@ -475,12 +476,12 @@ class TestDownloadSource:
 
         assert marketplace.options[CONF_PROFILE] == other
         assert saved["step"]["type"] == "create_entry"
-        assert saved["entry_state"] == ConfigEntryState.LOADED.value
         # The write reads the form back under the read's own name.
         assert _shown(_profile(saved["flow_preview"])) == other
         assert _shown(_profile(read["flow_preview"])) == other
         assert self._open(hass) == set()
 
+    @WITH_COMPONENT
     async def test_a_reload_that_leaves_the_marketplace_unloaded_is_reported(
         self, hass: HomeAssistant, marketplace: MockConfigEntry, tools: HacsTools
     ) -> None:
@@ -504,29 +505,39 @@ class TestDownloadSource:
         assert saved["data"]["entry_state"] == ConfigEntryState.SETUP_ERROR.value
         assert any(ConfigEntryState.SETUP_ERROR.value in w for w in saved["warnings"])
 
-    async def test_the_source_already_in_use_is_saved_without_a_claimed_reload(
-        self,
-        hass: HomeAssistant,
-        marketplace: MockConfigEntry,
-        tools: HacsTools,
-        monkeypatch: pytest.MonkeyPatch,
+    @WITH_COMPONENT
+    async def test_a_changed_source_is_reported_as_an_update_and_reloaded(
+        self, hass: HomeAssistant, marketplace: MockConfigEntry, tools: HacsTools
     ) -> None:
-        """Core reloads the Marketplace only when the saved options changed:
-        the call reports no reload rather than one it never saw."""
-        # Shortens the wait for a commit that never comes; any value works.
-        monkeypatch.setattr(config_entry_reload_watch, "COMMIT_VISIBLE_TIMEOUT", 0.2)
+        mirror = next(p for p in PROFILES if p != DEFAULT_PROFILE)
+
+        saved = (
+            await tools.ha_manage_hacs(
+                action="set_download_source", config={CONF_PROFILE: mirror}
+            )
+        )["data"]
+
+        assert saved["entry_updated"] is True
+        assert saved["entry_state"] == ConfigEntryState.LOADED.value
+
+    @WITH_COMPONENT
+    async def test_the_source_already_in_use_is_saved_as_no_change(
+        self, hass: HomeAssistant, marketplace: MockConfigEntry, tools: HacsTools
+    ) -> None:
+        """Core changes nothing for the source already saved, and says so."""
         hass.config_entries.async_update_entry(
             marketplace, options={CONF_PROFILE: DEFAULT_PROFILE}
         )
 
-        saved = await tools.ha_manage_hacs(
-            action="set_download_source", config={CONF_PROFILE: DEFAULT_PROFILE}
-        )
+        saved = (
+            await tools.ha_manage_hacs(
+                action="set_download_source", config={CONF_PROFILE: DEFAULT_PROFILE}
+            )
+        )["data"]
 
         assert marketplace.options[CONF_PROFILE] == DEFAULT_PROFILE
-        assert saved["data"]["entry_state"] is None
-        assert _shown(_profile(saved["data"]["flow_preview"])) == DEFAULT_PROFILE
-        assert saved["warnings"]
+        assert saved["entry_updated"] is False
+        assert _shown(_profile(saved["flow_preview"])) == DEFAULT_PROFILE
 
     async def test_a_source_core_does_not_offer_is_cores_refusal(
         self, hass: HomeAssistant, marketplace: MockConfigEntry, tools: HacsTools
