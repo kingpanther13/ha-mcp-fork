@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator, Mapping
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import probatio
 import pytest
@@ -29,8 +30,9 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser, mock_config_f
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
-from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools.component_api import COMPONENT_INSTALL_HINT
+from ha_mcp.tools.config_entry_flow_errors import APPLIED_BUT_UNVERIFIED
 from ha_mcp.tools.integration_flow_steps import (
     FlowTarget,
     abort_flow,
@@ -226,6 +228,22 @@ async def test_a_flow_opened_for_another_target_is_refused_unanswered(
 
     assert error_body(refused)["flow_id"] == opened.flow_id
     assert opened.flow_id in open_flow_ids(hass)
+
+
+async def test_a_start_whose_answer_was_lost_may_have_been_applied(
+    hass: HomeAssistant, client: HomeAssistantClient
+) -> None:
+    target = FlowTarget("config", "derivative")
+    await advance_flow(client, target)  # reads the component's capabilities first
+
+    with (
+        patch.object(client, "send_websocket_message", AsyncMock(side_effect=HomeAssistantConnectionError("reset"))),
+        patch.object(client, "guarded_request", AsyncMock(side_effect=HomeAssistantConnectionError("reset"))),
+        pytest.raises(ToolError) as lost,
+    ):
+        await advance_flow(client, target)
+
+    assert error_body(lost)["status"] == APPLIED_BUT_UNVERIFIED
 
 
 async def test_abort_ends_the_targets_flow(
@@ -601,3 +619,16 @@ async def test_a_forms_stored_password_is_redacted_under_redact_secrets(
 
     assert "sk-LIVE" not in str(outcome.step)
     assert "10.0.0.1" in str(outcome.step)
+
+
+@pytest.mark.usefixtures("redact_on")
+async def test_a_refused_forms_stored_password_is_redacted_in_the_error(
+    hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
+) -> None:
+    target = await reconfigure_target(client, entry.entry_id)
+
+    with pytest.raises(ToolError) as refused:
+        await advance_flow(client, target, config={"host": "refuse"})
+
+    assert "sk-LIVE" not in str(refused.value)
+    assert error_body(refused)["errors"].keys() == {"host"}
