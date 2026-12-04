@@ -35,6 +35,9 @@ from .coercion import UNSET, parse_json_param
 
 logger = logging.getLogger(__name__)
 
+# The ``status`` of a write whose answer was lost: it may have been applied.
+APPLIED_BUT_UNVERIFIED = "applied_but_unverified"
+
 
 def raise_tool_error(error_response: dict[str, Any]) -> NoReturn:
     """

@@ -113,6 +113,7 @@ async def restore_config_subentry(
     title: str | None = None,
 ) -> dict[str, Any]:
     """Reconfigure the subentry to ``data``; ``stored`` is its current data.
+    ``flow_end`` in the result is Core's abort that ended the flow.
 
     A snapshot field none of the reconfigure forms offers must still equal the
     stored value. When Home Assistant marks the last form (``last_step``) that
@@ -124,7 +125,18 @@ async def restore_config_subentry(
         entry_id, config=dict(data), fixed=stored, reconfigures=True
     )
     await _walk_snapshot(client, progress, subentry_type, subentry_id, title)
-    return {"success": True, "entry_id": entry_id, "subentry_id": subentry_id}
+    ended = progress.current_step
+    return {
+        "success": True,
+        "entry_id": entry_id,
+        "subentry_id": subentry_id,
+        # Core's abort, which a mismatched readback is explained by.
+        "flow_end": {
+            key: ended[key]
+            for key in ("reason", "description", "description_placeholders")
+            if ended.get(key) is not None
+        },
+    }
 
 
 async def recreate_config_subentry(
