@@ -114,6 +114,8 @@ async def marketplace(
     try:
         yield entry
     finally:
+        # Without the component a saved source returns before Core's reload ends.
+        await hass.async_block_till_done()
         await hass.config_entries.async_unload(entry.entry_id)
 
 

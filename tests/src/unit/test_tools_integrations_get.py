@@ -419,4 +419,3 @@ async def test_an_options_flow_core_cannot_start_is_an_unread_probe(
 
     assert read == ({}, False)
     abort.assert_not_awaited()
-

@@ -2785,10 +2785,13 @@ async def _apply_and_verify(
             if verification == "unavailable"
             else "verification did not match the snapshot"
         )
+        flow_end = result.get("flow_end") if isinstance(result, dict) else None
         raise BackupRestoreError(
-            f"{label} restore was applied but {outcome}; inspect it before retrying",
+            f"{label} restore was applied but {outcome}; inspect it before retrying"
+            + (f". Home Assistant ended the flow with {flow_end}" if flow_end else ""),
             apply_status="applied",
             verification_status=verification,
+            **({"flow_end": flow_end} if flow_end else {}),
         )
     return result
 
