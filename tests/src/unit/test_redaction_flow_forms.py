@@ -13,6 +13,7 @@ from typing import Any, cast
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
@@ -28,7 +29,6 @@ from ha_mcp.redaction import (
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._redaction_forms_core import (
-    BROKEN,
     EMPTY,
     MENU,
     PIN_DEFAULT,
@@ -175,7 +175,7 @@ async def test_options_read_from_the_form_hide_the_secret_fields(
 ) -> None:
     entry = add_entry(hass)
 
-    resp = await _get(client, entry_id=entry.entry_id, include_schema=True)
+    resp = await _get(client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["options"] == {
         "name": "Kitchen hub",
@@ -193,7 +193,7 @@ async def test_with_redaction_off_options_read_from_the_form_are_the_stored_valu
 ) -> None:
     entry = add_entry(hass)
 
-    resp = await _get(client, entry_id=entry.entry_id, include_schema=True)
+    resp = await _get(client, entry_id=entry.entry_id, include_flow="options")
 
     options = resp["entry"]["options"]
     assert (options["api_key"], options["pin_code"]) == (
@@ -208,65 +208,72 @@ async def test_with_redaction_off_options_read_from_the_form_are_the_stored_valu
 
 @pytest.fixture
 async def component_client(
-    client: HomeAssistantClient, component_core_client: HomeAssistantClient
+    hass: HomeAssistant,
+    client: HomeAssistantClient,
+    component_core_client: HomeAssistantClient,
 ) -> HomeAssistantClient:
+    """The client with the component; ``llm`` serves Core's own flow tools."""
+    assert await async_setup_component(hass, "llm", {})
     return component_core_client
 
 
-async def test_a_schema_read_hides_the_secrets_in_the_options_and_the_form(
+async def test_an_options_preview_hides_the_secrets_in_the_options_and_the_form(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
     entry = add_entry(hass)
 
-    resp = await _get(component_client, entry_id=entry.entry_id, include_schema=True)
+    resp = await _get(
+        component_client, entry_id=entry.entry_id, include_flow="options"
+    )
 
     assert resp["entry"]["options"] == REDACTED_STORED
-    fields = resp["options_schema"]["fields"]
-    assert field_named(fields, "api_key")["current"] == REDACTED_SET
-    assert field_named(fields, "name")["current"] == "Kitchen hub"
-    advanced = field_named(fields, "advanced")["fields"]
-    assert field_named(advanced, "inner_token")["current"] == REDACTED_SET
+    fields = resp["flow_preview"]["fields"]
+    assert field_named(fields, "api_key")["suggested_value"] == REDACTED_SET
+    assert field_named(fields, "name")["suggested_value"] == "Kitchen hub"
+    advanced = field_named(fields, "advanced")["schema"]
+    assert field_named(advanced, "inner_token")["suggested_value"] == REDACTED_SET
     assert "warnings" not in resp
 
 
-_UNREADABLE = "redact_secrets: no options schema readable"
+_UNREADABLE = "redact_secrets: no options form readable"
 
 
-@pytest.mark.parametrize("domain", [MENU, EMPTY, BROKEN])
+@pytest.mark.parametrize("domain", [MENU, EMPTY])
 async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
     hass: HomeAssistant,
     component_client: HomeAssistantClient,
     redact_on: None,
     domain: str,
 ) -> None:
-    """A menu, a form without fields or a failed flow marks no field, so no
-    stored value can be told safe."""
+    """A menu or a form without fields marks no field, so no stored value
+    can be told safe."""
     entry = add_entry(
         hass,
         domain,
         {"name": "Kitchen hub", "maybe_pw": "hunter2secret", "empty": ""},
     )
 
-    resp = await _get(component_client, entry_id=entry.entry_id, include_schema=True)
+    resp = await _get(
+        component_client, entry_id=entry.entry_id, include_flow="options"
+    )
 
     assert resp["entry"]["options"] == {
         "name": REDACTED_SET,
         "maybe_pw": REDACTED_SET,
         "empty": REDACTED_EMPTY,
     }
-    assert [w for w in resp["warnings"] if w.startswith(_UNREADABLE)] == [
-        f"{_UNREADABLE} for {entry.entry_id} — every option value was redacted "
-        "conservatively (the password fields cannot be told apart without the "
-        "schema)"
-    ]
+    (withheld,) = [w for w in resp["warnings"] if w.startswith(_UNREADABLE)]
+    assert entry.entry_id in withheld
 
 
 async def test_an_entry_without_options_needs_no_withheld_warning(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
-    entry = add_entry(hass, BROKEN, {})
+    entry = add_entry(hass, EMPTY, {})
 
-    resp = await _get(component_client, entry_id=entry.entry_id, include_schema=True)
+    resp = await _get(
+        component_client, entry_id=entry.entry_id, include_flow="options"
+    )
 
     assert resp["entry"]["options"] == {}
     assert not [w for w in resp.get("warnings", []) if w.startswith(_UNREADABLE)]

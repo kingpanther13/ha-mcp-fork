@@ -150,14 +150,14 @@ async def test_include_health_without_the_component_says_it_is_needed(
     assert NEEDS_COMPONENT in read["warnings"]
 
 
-async def test_include_reconfigure_schema_describes_the_form_and_closes_the_flow(
+async def test_a_reconfigure_preview_returns_its_form_and_closes_the_flow(
     hass: HomeAssistant, flow_tools: IntegrationTools, hub: MockConfigEntry
 ) -> None:
     read = await flow_tools.ha_get_integration(
-        entry_id=hub.entry_id, include_reconfigure_schema=True
+        entry_id=hub.entry_id, include_flow="reconfigure"
     )
 
-    assert read["reconfigure_schema"]["step_id"] == "reconfigure"
+    assert read["flow_preview"]["step_id"] == "reconfigure"
     assert config_flow_ids(hass) == []
 
 

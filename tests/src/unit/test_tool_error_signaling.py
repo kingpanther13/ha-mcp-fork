@@ -14,7 +14,6 @@ import logging
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from typing import Any
-from unittest.mock import patch
 
 import pytest
 import voluptuous as vol
@@ -41,7 +40,6 @@ from ha_mcp.client.rest_client import (
     HomeAssistantConnectionError,
 )
 from ha_mcp.errors import ErrorCode, create_error_response
-from ha_mcp.tools.component_registry_lookup import WS_REGISTRY_LOOKUP
 from ha_mcp.tools.helpers import exception_to_structured_error, raise_tool_error
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
@@ -346,13 +344,14 @@ class TestSchemaAndAuthClassification:
 
     # The refused reconnect's heartbeat timer, as above.
     @pytest.mark.parametrize("expected_lingering_timers", [True])
-    async def test_a_token_revoked_before_the_registry_read_is_an_auth_error(
+    async def test_a_token_revoked_before_the_flow_starts_is_an_auth_error(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:
         """A reconfigure whose token Core revokes after reading the entry
-        fails the registry read, and the caller is told the token was
+        fails the flow's start, and the caller is told the token was
         refused, not that Home Assistant is unreachable."""
-        assert await async_setup_component(hass, "config", {})
+        for domain in ("config", "llm"):
+            assert await async_setup_component(hass, domain, {})
         mock_integration(hass, MockModule(RECONFIGURABLE))
         mock_platform(hass, f"{RECONFIGURABLE}.config_flow")
         entry = MockConfigEntry(domain=RECONFIGURABLE, title="Hub")
@@ -361,20 +360,14 @@ class TestSchemaAndAuthClassification:
 
         with (
             mock_config_flow(RECONFIGURABLE, _ReconfigurableFlow),
-            token_revoked_on(hass, WS_REGISTRY_LOOKUP, client.token),
-            patch.object(
-                client, "list_entity_registry", wraps=client.list_entity_registry
-            ) as registry_read,
+            token_revoked_on(hass, "ha_mcp_tools/flow_step", client.token),
         ):
             body = await rejected_call_body(
                 IntegrationTools(client).ha_set_integration(
-                    entry_id=entry.entry_id,
-                    reconfigure=True,
-                    expected_entity_ids=["switch.relay"],
+                    entry_id=entry.entry_id, reconfigure=True
                 )
             )
 
-        registry_read.assert_awaited_once()
         assert body["error"]["code"] == "AUTH_INVALID_TOKEN"
         assert open_flow_ids(hass) == []
 
