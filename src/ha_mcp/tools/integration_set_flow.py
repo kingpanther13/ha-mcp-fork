@@ -27,6 +27,18 @@ from .integration_flow_steps import (
 
 Answers = dict[str, Any] | list[dict[str, Any]] | None
 
+# How a caller continues a flow Core opened during the call (new_flows).
+_CONTINUE_NEW_FLOWS = (
+    " Home Assistant opened another flow during this call, listed in new_flows "
+    "with its manager, handler and flow_id. Continue it with that flow_id, by "
+    "manager: config with ha_set_integration and the integration's domain (a "
+    "new entry), or that entry's entry_id (its reauth flow; reconfigure=True "
+    "for its reconfigure flow); options with ha_set_integration and that "
+    "entry_id; subentries with ha_config_set_helper(helper_type="
+    "'config_subentry'), that entry_id and the subentry type. Or continue it "
+    "in Home Assistant's UI."
+)
+
 
 async def _entry_target(client: Any, entry_id: str, flow_id: str | None) -> FlowTarget:
     """The entry's options flow, or its reauth flow when Core lists ``flow_id``
@@ -135,6 +147,7 @@ async def run_flow_mode(
         response.setdefault("warnings", []).extend(warnings)
     if outcome.new_flows:
         response["new_flows"] = outcome.new_flows
+        response["message"] = response.get("message", "") + _CONTINUE_NEW_FLOWS
     if target.entry_id is not None:
         response.setdefault("entry_id", target.entry_id)
     response.setdefault("domain", target.domain)

@@ -153,8 +153,8 @@ class TestIntegrationSetupSchema:
         self, mcp_client, ha_client
     ):
         """Forecast.Solar: a second plane needs an API key, so Core aborts that
-        subentry flow and the preview fails with Core's reason; the existing
-        plane's reconfigure flow opens with a form."""
+        subentry flow and the preview is Core's abort; the existing plane's
+        reconfigure flow opens with a form."""
         flow_done = await create_forecast_solar_entry(ha_client)
         assert flow_done.get("type") == "create_entry", flow_done
         entry_id = flow_done["result"]["entry_id"]
@@ -175,7 +175,7 @@ class TestIntegrationSetupSchema:
                     s for s in listed["subentries"] if s.get("subentry_type") == "plane"
                 ]
                 assert len(planes) == 1, listed
-                second_plane = await mcp.call_tool_failure(
+                second_plane = await mcp.call_tool_success(
                     "ha_get_integration",
                     {
                         "entry_id": entry_id,
@@ -199,9 +199,10 @@ class TestIntegrationSetupSchema:
                 {"target": entry_id, "confirm": True},
             )
 
-        assert second_plane["reason"] == reason
+        add_step = second_plane["flow_preview"]
+        assert (add_step["type"], add_step["reason"]) == ("abort", reason)
         if component_surface_available():
-            assert second_plane["description"] == expected
+            assert add_step["description"] == expected
         edit_form = existing_plane["flow_preview"]
         assert (edit_form["type"], edit_form["step_id"]) == ("form", "reconfigure")
         assert _fields(edit_form)
