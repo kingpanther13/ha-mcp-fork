@@ -241,23 +241,3 @@ async def watch_entry_reload(
         if subscription is not None:
             ws, (sub_id, _) = subscription
             await ws.release_subscription(sub_id)
-
-
-@contextlib.asynccontextmanager
-async def watch_entry_update(
-    client: Any, entry_id: str
-) -> AsyncIterator[Callable[[], Awaitable[dict[str, Any]]]]:
-    """``watch_entry_reload`` for a reconfigure or reauth answer: yields a
-    function giving ``entry_state`` (after the reload Core runs, else as read
-    then) and ``entry_updated`` (the entry's ``modified_at`` changed)."""
-    before = _modified_at(await client.get_config_entry(entry_id))
-    async with watch_entry_reload(client, entry_id) as settled:
-
-        async def outcome() -> dict[str, Any]:
-            entry = await settled() or await client.get_config_entry(entry_id)
-            return {
-                "entry_state": entry.get("state"),
-                "entry_updated": _modified_at(entry) != before,
-            }
-
-        yield outcome
