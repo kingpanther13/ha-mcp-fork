@@ -38,8 +38,8 @@ from pytest_homeassistant.common import (
 from ._component_core import ws_result
 from ._mock_flow_integration import mock_flow_integration
 from ._repair_flows_core import DOMAIN as REPAIR_DOMAIN
-from ._repair_flows_core import MENU, STRINGS as REPAIR_STRINGS
-from ._repair_flows_core import _create_fix_flow, issue_exists, raise_issue
+from ._repair_flows_core import MENU, _create_fix_flow, issue_exists, raise_issue
+from ._repair_flows_core import STRINGS as REPAIR_STRINGS
 
 _ADDED_STEP_KEYS = ("submit", "menu_option_descriptions")
 _ADDED_FIELD_KEYS = ("option_labels", "field_labels")
@@ -80,10 +80,10 @@ def _without_added(step: dict[str, Any]) -> dict[str, Any]:
     def fields(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
         for item in items:
-            item = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
-            if isinstance(item.get("schema"), list):
-                item["schema"] = fields(item["schema"])
-            out.append(item)
+            core = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
+            if isinstance(core.get("schema"), list):
+                core["schema"] = fields(core["schema"])
+            out.append(core)
         return out
 
     core = {k: v for k, v in step.items() if k not in _ADDED_STEP_KEYS}
@@ -290,9 +290,7 @@ async def test_an_options_form_shows_the_entry_s_current_values(
     await _step(ws, action="abort", kind="options", flow_id=reply["step"]["flow_id"])
 
 
-async def test_an_aborted_flow_is_gone_from_core(
-    hass: HomeAssistant, ws: Any
-) -> None:
+async def test_an_aborted_flow_is_gone_from_core(hass: HomeAssistant, ws: Any) -> None:
     started = await _step(ws, action="start", kind="config", domain="derivative")
     flow_id = started["step"]["flow_id"]
 
@@ -450,7 +448,11 @@ async def test_a_subentry_is_added_and_reconfigured_by_its_full_id(
     entry = MockConfigEntry(domain=_PROBE)
     entry.add_to_hass(hass)
     started = await _step(
-        ws, action="start", kind="subentry", entry_id=entry.entry_id, subentry_type="item"
+        ws,
+        action="start",
+        kind="subentry",
+        entry_id=entry.entry_id,
+        subentry_type="item",
     )
     assert started["flow"]["manager"] == "subentries"
     assert started["flow"]["handler"] == [entry.entry_id, "item"]

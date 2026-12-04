@@ -61,7 +61,10 @@ def _start_call(hass: HomeAssistant, msg: dict[str, Any]) -> tuple[str, dict[str
     if kind == "repair":
         args = _given(msg, domain="issue_domain", issue_id="issue_id")
         return "repairs__start_fix_flow", args
-    args = {"flow_type": kind, **_given(msg, domain="domain", subentry_type="subentry_type")}
+    args = {
+        "flow_type": kind,
+        **_given(msg, domain="domain", subentry_type="subentry_type"),
+    }
     if "entry_id" in msg:
         entry = hass.config_entries.async_get_entry(msg["entry_id"])
         args["entry_id"] = _qualified(entry.domain if entry else None, msg["entry_id"])
