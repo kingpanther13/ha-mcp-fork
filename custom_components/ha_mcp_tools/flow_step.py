@@ -18,7 +18,7 @@ import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 from .const import DOMAIN
-from .flow_format import _flow_domain, _flow_strings, translations
+from .flow_strings import flow_domain, flow_strings, translations
 from .flow_record import flow_manager, flow_record
 
 if TYPE_CHECKING:
@@ -92,7 +92,7 @@ def _continue_call(
         tool = "repairs__configure_fix_flow"
     else:
         tool = "config__configure_flow"
-        found = _flow_domain(hass, held[0], held[1]["handler"]) if held else None
+        found = flow_domain(hass, held[0], held[1]["handler"]) if held else None
         # An id Core handed out (``<domain>:<suffix>``) goes back unchanged.
         if flow_id is not None and ":" not in flow_id:
             flow_id = _qualified(found[0] if found else None, flow_id)
@@ -234,10 +234,10 @@ async def _add_texts(
         issue = ir.async_get(hass).async_get_issue(handler, record["issue_id"])
         domain: str | None = handler
     else:
-        found = _flow_domain(hass, manager, handler)
+        found = flow_domain(hass, manager, handler)
         domain = found[0] if found else None
     key = {"translation_key": issue.translation_key if issue else None}
-    strings = await _flow_strings(hass, manager, {"handler": handler}, key)
+    strings = await flow_strings(hass, manager, {"handler": handler}, key)
     if strings is None or domain is None:
         return
     trans, base, _ = strings

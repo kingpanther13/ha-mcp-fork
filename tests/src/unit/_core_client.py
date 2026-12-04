@@ -145,14 +145,6 @@ async def flow_client(
     return core_client
 
 
-def formats_flow_texts(hass: HomeAssistant) -> bool:
-    """Whether a flow's texts come from Core's own formatter here: the
-    component's commands are registered."""
-    from homeassistant.components import websocket_api
-
-    return "ha_mcp_tools/flow_format" in hass.data[websocket_api.DOMAIN]
-
-
 @pytest.fixture
 async def backup_manager(
     hass: HomeAssistant, core_client: HomeAssistantClient, tmp_path: Path
