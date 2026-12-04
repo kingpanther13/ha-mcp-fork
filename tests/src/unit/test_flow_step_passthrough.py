@@ -188,9 +188,14 @@ _SWEEP_DOMAIN = "flow_step_sweep"
 
 # Configs for the selectors Core cannot build from an empty one.
 _SELECTOR_CONFIGS: dict[str, dict[str, Any]] = {
+    "attribute": {"entity_id": "sensor.source"},
     "automation_behavior": {"mode": "trigger"},
     "choose": {"choices": {"text": {"selector": {"text": {}}}}},
+    "constant": {"value": True, "label": "Enabled"},
+    "device_class": {"domain": "sensor"},
+    "file": {"accept": ".txt"},
     "numeric_threshold": {"mode": "is"},
+    "qr_code": {"data": "https://example.invalid/pair"},
     "select": {"options": ["low", "high"]},
 }
 
