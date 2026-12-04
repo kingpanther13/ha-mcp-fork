@@ -487,6 +487,7 @@ async def test_a_flow_core_opens_after_a_create_is_named_in_new_flows(
             "entry_id": None,
             "subentry_id": None,
             "issue_id": None,
+            "same_target": True,
         }
     ]
     await _step(ws, action="abort", kind="subentry", flow_id=item["flow_id"])

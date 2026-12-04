@@ -274,11 +274,26 @@ def _open_flow_ids(hass: HomeAssistant) -> dict[str, list[str]]:
     return found
 
 
+def _anchors(hass: HomeAssistant, *named: Any) -> set[str]:
+    """The entry ids and integration domains among ``named`` (ids, domains and
+    flow handlers), with the domain of each entry."""
+    found: set[str] = set()
+    for name in named:
+        found |= {n for n in ([name] if isinstance(name, str) else name or ()) if n}
+    for name in list(found):
+        if (entry := hass.config_entries.async_get_entry(name)) is not None:
+            found.add(entry.domain)
+    return found
+
+
 def _new_flows(
-    hass: HomeAssistant, before: dict[str, list[str]], own: str | None
+    hass: HomeAssistant, before: dict[str, list[str]], own: str | None, ours: set[str]
 ) -> list[dict[str, Any]]:
-    """Core's records of the flows the call opened beside its own, such as
-    the one a result's ``next_flow`` names (Core's formatter drops it)."""
+    """Core's records of the flows that appeared while the call ran, beside
+    its own. Core's formatter drops a result's ``next_flow``, so which of
+    them the call's flow handed over to is not known: ``same_target`` marks
+    one that names the call's integration or entry (``ours``); any other may
+    be a discovery or another caller's flow."""
     flows = []
     for name, ids in _open_flow_ids(hass).items():
         for flow_id in ids:
@@ -286,7 +301,11 @@ def _new_flows(
                 continue
             record = flow_record(hass, {"manager": name, "flow_id": flow_id})
             if record.pop("found"):
-                flows.append({"manager": name, "flow_id": flow_id, **record})
+                named = _anchors(hass, record.get("handler"), record.get("entry_id"))
+                same = bool(named & ours)
+                flows.append(
+                    {"manager": name, "flow_id": flow_id, **record, "same_target": same}
+                )
     return flows
 
 
@@ -369,7 +388,15 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     elif (flow_id := _resolved_flow_id(hass, answer["flow_id"])) is not None:
         answer["flow_id"] = flow_id
     reply = await _step_reply(hass, answer, flow_id, managers)
-    reply["new_flows"] = _new_flows(hass, open_before, flow_id)
+    ours = _anchors(
+        hass,
+        msg.get("domain"),
+        msg.get("issue_domain"),
+        msg.get("entry_id"),
+        held[1].get("handler") if held else None,
+        reply.get("entry_id"),
+    )
+    reply["new_flows"] = _new_flows(hass, open_before, flow_id, ours)
     if entry is not None and "flow" not in reply:
         reply["entry"] = await _entry_after(entry, modified_before)
     if answer.get("type") == "create_entry" and parent is not None:
