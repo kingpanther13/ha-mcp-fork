@@ -168,7 +168,9 @@ async def fix_repair(
     target = FlowTarget("repair", domain, issue_id=issue_id)
     if abort:
         flow_id = validate_identifier_not_empty(
-            flow_id, "flow_id", message="abort=True needs the flow_id of the flow to end"
+            flow_id,
+            "flow_id",
+            message="abort=True needs the flow_id of the flow to end",
         )
         return await abort_flow(client, target, flow_id)
     outcome = await advance_flow(

@@ -1,23 +1,12 @@
 """
 Config-entry flow machinery shared by the helper, integration and backup tools.
 
-``ha_config_set_helper`` and ``ha_set_integration`` answer one flow step per
-call (``integration_flow_steps``), as the HA UI does. What lives here is the
-part no caller answers step by step: a backup restore replays a stored
-snapshot into a flow's forms (``restore_config_entry_options``,
-``recreate_flow_helper`` and, for subentries, ``config_subentry_restore``),
-and the guards for ha-mcp's own config entries.
-
-The step machinery lives in sibling modules, each importing only modules
-upstream of it:
-
-- ``config_entry_flow_introspect``: the flow-type vocabulary and the shielded
-  flow aborts
-- ``config_entry_flow_errors``: Home Assistant's flow answers as structured
-  errors, and the reconfigure outcome vocabulary
-- ``config_entry_flow_form``: one form's submit, as the HA dialog builds it
-- ``config_entry_flow_progress``: waiting out a progress step within a budget
-- ``config_entry_flow_submit``: submitting a step and classifying its answer
+Every tool that drives a flow answers one step per call through
+``integration_flow_steps``, as the HA UI does. What lives here is the part no
+caller answers step by step: a backup restore replays a stored snapshot into
+the forms of Core's REST flows (``restore_config_entry_options``,
+``recreate_flow_helper`` and, for subentries, ``config_subentry_restore``)
+and is verified by readback, and the guards for ha-mcp's own config entries.
 """
 
 import asyncio

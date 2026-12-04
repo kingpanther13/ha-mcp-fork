@@ -95,7 +95,9 @@ async def test_a_refused_answer_keeps_the_flow_open_and_a_corrected_one_fixes(
     assert list(body["errors"]) == ["code"]
     assert open_fix_flows(hass) == {opened["flow_id"]: "code"}
 
-    fixed = await _fix(fix_tools, FORM, flow_id=opened["flow_id"], config={"code": CODE})
+    fixed = await _fix(
+        fix_tools, FORM, flow_id=opened["flow_id"], config={"code": CODE}
+    )
 
     assert fixed["fixed"] is True
     assert not issue_exists(hass, FORM)
