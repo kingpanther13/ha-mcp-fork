@@ -181,6 +181,39 @@ async def test_an_options_edit_keeps_the_values_the_answer_leaves_out(
     assert entry.options["source"] == "sensor.energy"
 
 
+async def test_an_options_edit_reports_the_entry_after_cores_reload(
+    hass: HomeAssistant, component_client: HomeAssistantClient
+) -> None:
+    entry_id = await _derivative(hass, component_client)
+    target = await options_target(component_client, entry_id)
+
+    outcome = await advance_flow(component_client, target, config={"round": 4})
+
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert outcome.entry_state == entry.state.value
+    assert outcome.entry_updated is True
+
+
+async def test_an_outdated_component_is_told_to_update_not_bypassed(
+    hass: HomeAssistant, component_client: HomeAssistantClient
+) -> None:
+    """A component that answers without the flow command does not send the
+    call down the route for installs without the component."""
+    from custom_components.ha_mcp_tools.websocket_api.constants import CAPABILITIES
+
+    served = list(CAPABILITIES)
+    CAPABILITIES[:] = [cap for cap in served if cap != "flow_step"]
+    try:
+        with pytest.raises(ToolError) as refused:
+            await advance_flow(component_client, FlowTarget("config", "derivative"))
+    finally:
+        CAPABILITIES[:] = served
+
+    assert error_body(refused)["command"] == "ha_mcp_tools/flow_step"
+    assert open_flow_ids(hass) == []
+
+
 async def test_a_flow_opened_for_another_target_is_refused_unanswered(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
@@ -333,6 +366,18 @@ async def test_without_the_component_core_s_rest_refusal_is_its_text(
     assert body["error"]["message"] == body["core_error"]["response_body"]["message"]
 
 
+async def test_without_the_component_an_ended_entry_flow_says_its_state_is_unread(
+    hass: HomeAssistant, rest_client: HomeAssistantClient
+) -> None:
+    entry_id = await _derivative(hass, rest_client)
+    target = await options_target(rest_client, entry_id)
+
+    outcome = await advance_flow(rest_client, target, config={"round": 4})
+
+    assert outcome.entry_state is None
+    assert len(outcome.warnings) == 2
+
+
 async def test_without_the_component_a_flow_core_lists_in_progress_is_bound(
     hass: HomeAssistant, rest_client: HomeAssistantClient, probe: None
 ) -> None:
@@ -383,6 +428,10 @@ async def _answered(
             return flow.async_abort(reason="gone")
         if user_input.get("host") == "scan":
             return await flow.async_step_scan()
+        if user_input.get("host") == "spawn":
+            await flow.hass.config_entries.flow.async_init(
+                _PROBE, context={"source": "zeroconf"}
+            )
     return _form(flow, step_id, stored)
 
 
@@ -402,6 +451,8 @@ class _ProbeFlow(ConfigFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
         return await _answered(self, "user", {}, user_input)
 
     async def async_step_zeroconf(self, discovery_info: Any) -> ConfigFlowResult:
@@ -506,6 +557,27 @@ async def test_a_progress_step_is_returned_without_waiting(
     assert release is not None
     release.set()
     await hass.async_block_till_done()
+
+
+async def test_a_preview_returns_cores_abort_without_raising(
+    hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
+) -> None:
+    outcome = await preview_flow(client, FlowTarget("config", _PROBE))
+
+    assert outcome.step["reason"] == "single_instance_allowed"
+
+
+async def test_a_flow_core_opened_during_the_call_is_reported(
+    hass: HomeAssistant, component_client: HomeAssistantClient, probe: None
+) -> None:
+    outcome = await advance_flow(
+        component_client, FlowTarget("config", _PROBE), config={"host": "spawn"}
+    )
+
+    opened = [flow["flow_id"] for flow in outcome.new_flows]
+    assert outcome.flow_id is not None
+    assert opened == [f for f in open_flow_ids(hass) if f != outcome.flow_id]
+    assert len(opened) == 1
 
 
 async def test_a_subentry_create_reports_the_subentry_it_made(
