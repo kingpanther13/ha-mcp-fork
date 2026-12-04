@@ -270,7 +270,9 @@ async def _subentry_backup(
         "entity_id": f"{entry_id}/{subentry_id}",
     }
     if component_surface_available():
-        return await _wait_for_backup(mcp_client, **target)
+        return await _wait_for_backup(
+            mcp_client, domain=target["domain"], entity_id=target["entity_id"]
+        )
     listed = await mcp_client.call_tool(
         "ha_manage_backup", {"scope": "edits", "action": "list", **target}
     )

@@ -23,7 +23,8 @@ from ...utilities.topology import component_surface_available
 def _fields(step: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """A form's fields by name: Core's formatted ``fields``, or its raw REST
     ``data_schema`` without the component."""
-    return {f["name"]: f for f in step.get("fields", step.get("data_schema"))}
+    fields = step.get("fields") or step.get("data_schema") or []
+    return {f["name"]: f for f in fields}
 
 
 async def _config_strings(
