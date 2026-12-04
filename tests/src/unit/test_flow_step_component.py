@@ -33,8 +33,10 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockConfigEntry,
+    MockModule,
     MockUser,
     mock_config_flow,
+    mock_integration,
     mock_platform,
 )
 
@@ -601,3 +603,61 @@ async def test_a_fix_flow_is_started_and_finished_through_core_s_repair_tools(
     )
     assert fixed["step"]["type"] == "create_entry"
     assert not issue_exists(hass, MENU)
+
+
+_RELOADED = "ha_mcp_reload_probe"
+
+
+class _ReloadFlow(ConfigFlow):
+    VERSION = 1
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                self._get_reconfigure_entry(), data_updates=user_input
+            )
+        return self.async_show_form(step_id="reconfigure", data_schema=_NAME)
+
+
+async def test_a_finished_reconfigure_reports_the_entry_after_core_s_reload(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core answers a reconfigure before the reload it queued has run; a
+    reply read then would report the entry mid-reload."""
+
+    async def set_up(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        await asyncio.sleep(0.2)
+
+    async def unload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        return None
+
+    mock_integration(
+        hass, MockModule(_RELOADED, async_setup_entry=set_up, async_unload_entry=unload)
+    )
+    mock_platform(hass, f"{_RELOADED}.config_flow")
+    entry = MockConfigEntry(domain=_RELOADED, data={"name": "old"})
+    entry.add_to_hass(hass)
+    with mock_config_flow(_RELOADED, _ReloadFlow):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        started = await _step(
+            ws, action="start", kind="reconfigure", entry_id=entry.entry_id
+        )
+        assert "entry" not in started
+
+        finished = await _step(
+            ws,
+            action="continue",
+            kind="reconfigure",
+            flow_id=started["step"]["flow_id"],
+            user_input={"name": "new"},
+        )
+
+    assert finished["step"]["type"] == "abort"
+    assert finished["entry"] == {
+        "entry_id": entry.entry_id,
+        "state": "loaded",
+        "updated": True,
+    }
+    assert entry.data == {"name": "new"}
