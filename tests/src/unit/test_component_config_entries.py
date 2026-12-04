@@ -22,13 +22,9 @@ from pytest_homeassistant.common import MockConfigEntry
 from custom_components.ha_mcp_tools.websocket_api import system
 from ha_mcp.client.rest_client import (
     HomeAssistantClient,
-    HomeAssistantCommandTimeout,
-    HomeAssistantConnectionError,
 )
 from ha_mcp.client.websocket_client import get_websocket_client, websocket_manager
 from ha_mcp.config import get_global_settings
-from ha_mcp.tools import component_config_entries
-from ha_mcp.tools.component_api import get_component_caps, invalidate_caps
 from ha_mcp.tools.component_config_entries import (
     WS_CONFIG_ENTRIES,
     fetch_config_entries,
