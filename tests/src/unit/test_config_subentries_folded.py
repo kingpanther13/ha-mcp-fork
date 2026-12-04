@@ -478,7 +478,7 @@ async def test_an_open_subentry_flow_is_ended_with_abort(
     assert aborted["aborted"] is True
     assert open_flow_ids(hass) == []
     # The ended flow is not answered as open again.
-    with pytest.raises(ToolError) as caught:
+    with pytest.raises(ToolError):
         await _set_subentry(
             client, parent, "model", flow_id=shown["flow_id"], config={"name": "x"}
         )

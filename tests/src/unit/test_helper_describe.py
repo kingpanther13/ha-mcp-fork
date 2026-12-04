@@ -13,10 +13,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.components.llm.flow import format_result
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
@@ -25,13 +23,9 @@ from ha_mcp.read_only import read_only_request
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
 from ._component_core import ws_result
+from ._flow_step_core import core_formats, cores_own
 from ._helper_tool_core import create_item, set_up
 from ._template_helper_core import create_template_sensor, state_template
-
-# What the component puts beside Core's keys in a step (DESIGN: flow_step).
-_ADDED_STEP_KEYS = ("submit", "menu_option_descriptions")
-_ADDED_FIELD_KEYS = ("option_labels", "field_labels")
-
 
 def _fields(fields: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {f["name"]: f for f in fields}
@@ -202,24 +196,6 @@ async def test_a_menu_choice_for_a_storage_helper_is_refused_not_ignored(
 # --- flow helpers -------------------------------------------------------------
 
 
-def _without_added(step: dict[str, Any]) -> dict[str, Any]:
-    """``step`` without the keys the component adds beside Core's."""
-
-    def fields(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        out = []
-        for item in items:
-            item = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
-            if isinstance(item.get("schema"), list):
-                item["schema"] = fields(item["schema"])
-            out.append(item)
-        return out
-
-    core = {k: v for k, v in step.items() if k not in _ADDED_STEP_KEYS}
-    if "fields" in core:
-        core["fields"] = fields(core["fields"])
-    return core
-
-
 async def test_a_flow_helper_is_described_by_cores_step_unchanged(
     hass: HomeAssistant, flow_tools: HelperConfigTools
 ) -> None:
@@ -231,23 +207,9 @@ async def test_a_flow_helper_is_described_by_cores_step_unchanged(
     raw = await hass.config_entries.flow.async_init(
         "derivative", context={"source": "user"}
     )
-    strings = await async_get_translations(
-        hass, hass.config.language, "config", {"derivative", "homeassistant"}
-    )
-    titles = await async_get_translations(
-        hass, hass.config.language, "title", {"derivative"}
-    )
-    expected = format_result(
-        raw,
-        strings,
-        "component.derivative.config",
-        fallback_title=titles.get("component.derivative.title"),
-    )
+    expected = await core_formats(hass, "derivative", raw)
     hass.config_entries.flow.async_abort(raw["flow_id"])
-    described = _without_added(result["step"])
-    assert {k: v for k, v in described.items() if k != "flow_id"} == {
-        k: v for k, v in expected.items() if k != "flow_id"
-    }
+    assert cores_own(result["step"]) == expected
     assert result["source"] == "config_flow"
     assert hass.config_entries.flow.async_progress() == []
 

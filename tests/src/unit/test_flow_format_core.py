@@ -14,7 +14,6 @@ from typing import Any
 
 import probatio
 import pytest
-from homeassistant.components.llm.flow import format_result
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.schema_config_entry_flow import (
@@ -42,12 +41,8 @@ from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._core_setup import install_custom_helper
+from ._flow_step_core import core_formats, cores_own
 from ._mock_flow_integration import answer_translations, mock_flow_integration
-
-# What the component puts beside Core's keys in a step (DESIGN: flow_step).
-_ADDED_STEP_KEYS = ("submit", "menu_option_descriptions")
-_ADDED_FIELD_KEYS = ("option_labels", "field_labels")
-
 
 @pytest.fixture
 async def client(
@@ -61,42 +56,6 @@ async def client(
 
 def _by_name(fields: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {f["name"]: f for f in fields}
-
-
-def _cores_own(step: dict[str, Any]) -> dict[str, Any]:
-    """``step`` without its flow_id and the keys the component adds."""
-
-    def fields(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        out = []
-        for item in items:
-            item = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
-            if isinstance(item.get("schema"), list):
-                item["schema"] = fields(item["schema"])
-            out.append(item)
-        return out
-
-    core = {
-        k: v for k, v in step.items() if k not in (*_ADDED_STEP_KEYS, "flow_id")
-    }
-    if "fields" in core:
-        core["fields"] = fields(core["fields"])
-    return core
-
-
-async def _core_formats(hass: HomeAssistant, domain: str, raw: Any) -> dict[str, Any]:
-    """Core's own formatter's view of a config flow step."""
-    language = hass.config.language
-    strings = await async_get_translations(
-        hass, language, "config", {domain, "homeassistant"}
-    )
-    titles = await async_get_translations(hass, language, "title", {domain})
-    formatted = format_result(
-        raw,
-        strings,
-        f"component.{domain}.config",
-        fallback_title=titles.get(f"component.{domain}.title"),
-    )
-    return {k: v for k, v in formatted.items() if k != "flow_id"}
 
 
 # --- compensation (#3304) -------------------------------------------------------
@@ -127,9 +86,9 @@ async def test_compensation_s_object_selector_in_a_section_comes_back_intact(
     raw = await hass.config_entries.flow.async_configure(
         raw["flow_id"], dict(_COMPENSATION_SETUP)
     )
-    expected = await _core_formats(hass, "compensation", raw)
+    expected = await core_formats(hass, "compensation", raw)
     hass.config_entries.flow.async_abort(raw["flow_id"])
-    assert _cores_own(shown["step"]) == expected
+    assert cores_own(shown["step"]) == expected
     section = _by_name(shown["step"]["fields"])["polynomial_config"]
     datapoints = _by_name(section["schema"])["datapoints"]
     assert set(datapoints["selector"]["object"]["fields"]) == {

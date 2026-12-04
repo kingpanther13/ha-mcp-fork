@@ -26,7 +26,6 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
 
-
 @pytest.fixture
 async def tools(
     hass: HomeAssistant, core_client: HomeAssistantClient
