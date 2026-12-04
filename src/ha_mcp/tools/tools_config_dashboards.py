@@ -2058,8 +2058,10 @@ class DashboardConfigTools:
         """
         result = await _dashboards_via_component(self._client, "docs")
         if result is not None and not result["available"]:
-            return [], ["Home Assistant has not set up Lovelace, so no dashboard "
-                        "could be read or searched."]
+            return [], [
+                "Home Assistant has not set up Lovelace, so no dashboard "
+                "could be read or searched."
+            ]
         if result is not None and isinstance(result.get("docs"), list):
             failed = int(result.get("load_failed", 0) or 0)
             return result["docs"], _unread_dashboards_warning(failed)

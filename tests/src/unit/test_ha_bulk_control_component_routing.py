@@ -265,7 +265,10 @@ async def test_a_downgraded_component_is_dropped_and_told_to_update(
 
     with patch.object(device_control, "invalidate_caps", wraps=invalidate_caps) as drop:
         await _never_ran(
-            component_core_client, devices, fallback=fallback, error="COMPONENT_OUTDATED"
+            component_core_client,
+            devices,
+            fallback=fallback,
+            error="COMPONENT_OUTDATED",
         )
 
     drop.assert_called_once_with(component_core_client)

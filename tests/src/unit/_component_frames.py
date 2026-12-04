@@ -37,7 +37,9 @@ BOTH_SETTINGS = pytest.mark.parametrize(
     "fallback",
     [
         pytest.param(False, id="setting_off"),
-        pytest.param(True, id="setting_on", marks=pytest.mark.legacy_component_fallback),
+        pytest.param(
+            True, id="setting_on", marks=pytest.mark.legacy_component_fallback
+        ),
     ],
 )
 
