@@ -229,9 +229,9 @@ class TestConfigEntryFlow:
                         {"entry_id": entry_id, "include_flow": "options"},
                     )
                     shown = _field(
-                        _field(read["flow_preview"]["data_schema"], "polynomial_config")[
-                            "schema"
-                        ],
+                        _field(
+                            read["flow_preview"]["data_schema"], "polynomial_config"
+                        )["schema"],
                         "data_points",
                     )
                     assert shown["description"]["suggested_value"] == points, read

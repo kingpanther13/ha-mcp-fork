@@ -66,9 +66,7 @@ def _assert_is_cores_step(
 
 
 def _depends_on_recorder(helper_type: str) -> bool:
-    manifest = files("homeassistant.components").joinpath(
-        helper_type, "manifest.json"
-    )
+    manifest = files("homeassistant.components").joinpath(helper_type, "manifest.json")
     return "recorder" in json.loads(manifest.read_text()).get("dependencies", [])
 
 
@@ -271,9 +269,7 @@ async def test_every_selector_reaches_the_caller_as_core_shows_it(
     mock_flow_integration(hass, _SWEEP_DOMAIN, tmp_path, monkeypatch)
 
     with mock_config_flow(_SWEEP_DOMAIN, _flow_showing(form)):
-        opened = await IntegrationTools(client).ha_set_integration(
-            domain=_SWEEP_DOMAIN
-        )
+        opened = await IntegrationTools(client).ha_set_integration(domain=_SWEEP_DOMAIN)
         flow_id = opened["flow_id"]
         core = await core_view_of_open_flow(
             hass, hass.config_entries.flow, flow_id, _SWEEP_DOMAIN

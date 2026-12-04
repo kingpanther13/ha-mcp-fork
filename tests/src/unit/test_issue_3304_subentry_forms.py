@@ -123,9 +123,7 @@ class _ModelSubentryFlow(ConfigSubentryFlow):
     ) -> SubentryFlowResult:
         if user_input is not None:
             return self.async_create_entry(title=user_input["model"], data=user_input)
-        return self.async_show_form(
-            step_id="user", data_schema=_FORMS[self.handler[1]]
-        )
+        return self.async_show_form(step_id="user", data_schema=_FORMS[self.handler[1]])
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
