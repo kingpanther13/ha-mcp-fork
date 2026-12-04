@@ -409,17 +409,20 @@ def no_component_paths() -> Iterator[list[str]]:
 
 
 @pytest.fixture(autouse=True)
-def _no_component_path_with_component(
-    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def _no_component_path_with_component(request: pytest.FixtureRequest) -> Iterator[None]:
     """Watch for no-component paths, or, under the ``legacy_component_fallback``
     marker, turn that setting on for the test."""
     if not request.node.get_closest_marker("legacy_component_fallback"):
         request.getfixturevalue("no_component_paths")
+        yield
         return
     from ha_mcp.config import reset_global_settings
 
-    monkeypatch.setenv("LEGACY_COMPONENT_FALLBACK", "true")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("LEGACY_COMPONENT_FALLBACK", "true")
+        reset_global_settings()
+        yield
+    # Settings are cached: read them again without the setting.
     reset_global_settings()
 
 

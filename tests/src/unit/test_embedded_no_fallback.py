@@ -129,8 +129,11 @@ async def test_without_a_component_the_listing_reads_core(
 ) -> None:
     monkeypatch.setenv("LEGACY_COMPONENT_FALLBACK", str(setting).lower())
     config.reset_global_settings()
-
-    result = await _listing(core_client)
+    try:
+        result = await _listing(core_client)
+    finally:
+        monkeypatch.delenv("LEGACY_COMPONENT_FALLBACK")
+        config.reset_global_settings()
 
     assert result["exposed_entities"] == {}
     (warning,) = result["warnings"]
