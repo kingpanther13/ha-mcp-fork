@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -23,12 +23,10 @@ from homeassistant.setup import async_setup_component
 from custom_components.ha_mcp_tools.websocket_api import system
 from ha_mcp.client.rest_client import (
     HomeAssistantClient,
-    HomeAssistantCommandTimeout,
     HomeAssistantConnectionError,
 )
-from ha_mcp.tools import blueprint_sources, tools_blueprints
+from ha_mcp.tools import tools_blueprints
 from ha_mcp.tools.blueprint_sources import COMPONENT_BODY_WARNING
-from ha_mcp.tools.component_api import invalidate_caps
 from ha_mcp.tools.tools_blueprints import BlueprintTools
 
 from ._client_spies import sent_commands
