@@ -12,6 +12,7 @@ import asyncio
 from collections.abc import AsyncIterator, Iterator, Mapping
 from pathlib import Path
 from typing import Any
+from unittest.mock import AsyncMock, patch
 
 import probatio
 import pytest
@@ -29,8 +30,9 @@ from pytest_homeassistant.common import MockConfigEntry, MockUser, mock_config_f
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
-from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools.component_api import COMPONENT_INSTALL_HINT
+from ha_mcp.tools.config_entry_flow_errors import APPLIED_BUT_UNVERIFIED
 from ha_mcp.tools.integration_flow_steps import (
     FlowTarget,
     abort_flow,
@@ -181,25 +183,75 @@ async def test_an_options_edit_keeps_the_values_the_answer_leaves_out(
     assert entry.options["source"] == "sensor.energy"
 
 
+async def test_an_options_edit_reports_the_entry_after_cores_reload(
+    hass: HomeAssistant, component_client: HomeAssistantClient
+) -> None:
+    entry_id = await _derivative(hass, component_client)
+    target = await options_target(component_client, entry_id)
+
+    outcome = await advance_flow(component_client, target, config={"round": 4})
+
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert outcome.entry_state == entry.state.value
+    assert outcome.entry_updated is True
+
+
+async def test_an_outdated_component_is_told_to_update_not_bypassed(
+    hass: HomeAssistant, component_client: HomeAssistantClient
+) -> None:
+    """A component that answers without the flow command does not send the
+    call down the route for installs without the component."""
+    from custom_components.ha_mcp_tools.websocket_api.constants import CAPABILITIES
+
+    served = list(CAPABILITIES)
+    CAPABILITIES[:] = [cap for cap in served if cap != "flow_step"]
+    try:
+        with pytest.raises(ToolError) as refused:
+            await advance_flow(component_client, FlowTarget("config", "derivative"))
+    finally:
+        CAPABILITIES[:] = served
+
+    assert error_body(refused)["command"] == "ha_mcp_tools/flow_step"
+    assert open_flow_ids(hass) == []
+
+
 async def test_a_flow_opened_for_another_target_is_refused_unanswered(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
+    """A flow_id ends or continues only the flow of the call's target."""
     opened = await advance_flow(client, FlowTarget("config", "derivative"))
     assert opened.flow_id is not None
 
     with pytest.raises(ToolError) as refused:
-        await advance_flow(
-            client,
-            FlowTarget("config", "group"),
-            flow_id=opened.flow_id,
-            menu_choice="sensor",
-        )
+        await abort_flow(client, FlowTarget("config", "group"), opened.flow_id)
 
     assert error_body(refused)["flow_id"] == opened.flow_id
-    again = await advance_flow(
-        client, FlowTarget("config", "derivative"), flow_id=opened.flow_id
-    )
-    assert again.step["step_id"] == opened.step["step_id"]
+    assert opened.flow_id in open_flow_ids(hass)
+
+
+async def test_a_start_whose_answer_was_lost_may_have_been_applied(
+    hass: HomeAssistant, client: HomeAssistantClient
+) -> None:
+    target = FlowTarget("config", "derivative")
+    await advance_flow(client, target)  # reads the component's capabilities first
+
+    with (
+        patch.object(
+            client,
+            "send_websocket_message",
+            AsyncMock(side_effect=HomeAssistantConnectionError("reset")),
+        ),
+        patch.object(
+            client,
+            "guarded_request",
+            AsyncMock(side_effect=HomeAssistantConnectionError("reset")),
+        ),
+        pytest.raises(ToolError) as lost,
+    ):
+        await advance_flow(client, target)
+
+    assert error_body(lost)["status"] == APPLIED_BUT_UNVERIFIED
 
 
 async def test_abort_ends_the_targets_flow(
@@ -218,7 +270,9 @@ async def test_abort_ends_the_targets_flow(
 async def test_a_preview_returns_the_first_form_and_leaves_no_flow_open(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
-    outcome = await preview_flow(client, FlowTarget("config", "group"), menu_choice="light")
+    outcome = await preview_flow(
+        client, FlowTarget("config", "group"), menu_choice="light"
+    )
 
     assert outcome.flow_id is None
     assert "entities" in _by_name(_fields(outcome.step))
@@ -285,12 +339,12 @@ def _without_labels(fields: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Fields without the labels the component adds beside Core's keys."""
     out = []
     for field in fields:
-        field = {
+        core = {
             k: v for k, v in field.items() if k not in ("option_labels", "field_labels")
         }
-        if isinstance(field.get("schema"), list):
-            field["schema"] = _without_labels(field["schema"])
-        out.append(field)
+        if isinstance(core.get("schema"), list):
+            core["schema"] = _without_labels(core["schema"])
+        out.append(core)
     return out
 
 
@@ -340,6 +394,18 @@ async def test_without_the_component_core_s_rest_refusal_is_its_text(
     assert body["error"]["message"] == body["core_error"]["response_body"]["message"]
 
 
+async def test_without_the_component_an_ended_entry_flow_says_its_state_is_unread(
+    hass: HomeAssistant, rest_client: HomeAssistantClient
+) -> None:
+    entry_id = await _derivative(hass, rest_client)
+    target = await options_target(rest_client, entry_id)
+
+    outcome = await advance_flow(rest_client, target, config={"round": 4})
+
+    assert outcome.entry_state is None
+    assert len(outcome.warnings) == 2
+
+
 async def test_without_the_component_a_flow_core_lists_in_progress_is_bound(
     hass: HomeAssistant, rest_client: HomeAssistantClient, probe: None
 ) -> None:
@@ -361,6 +427,10 @@ async def test_without_the_component_a_flow_core_lists_in_progress_is_bound(
 
 class _ProbeRun:
     release: asyncio.Event | None = None
+
+
+async def _released(release: asyncio.Event) -> None:
+    await release.wait()
 
 
 def _form(flow: Any, step_id: str, stored: Mapping[str, Any], **kwargs: Any) -> Any:
@@ -390,6 +460,10 @@ async def _answered(
             return flow.async_abort(reason="gone")
         if user_input.get("host") == "scan":
             return await flow.async_step_scan()
+        if user_input.get("host") == "spawn":
+            await flow.hass.config_entries.flow.async_init(
+                _PROBE, context={"source": "zeroconf"}
+            )
     return _form(flow, step_id, stored)
 
 
@@ -409,6 +483,8 @@ class _ProbeFlow(ConfigFlow):
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        if self._async_current_entries():
+            return self.async_abort(reason="single_instance_allowed")
         return await _answered(self, "user", {}, user_input)
 
     async def async_step_zeroconf(self, discovery_info: Any) -> ConfigFlowResult:
@@ -426,7 +502,7 @@ class _ProbeFlow(ConfigFlow):
         release = _ProbeRun.release
         assert release is not None
         if self.task is None:
-            self.task = self.hass.async_create_task(release.wait())
+            self.task = self.hass.async_create_task(_released(release))
         if self.task.done():
             return self.async_show_progress_done(next_step_id="scanned")
         return self.async_show_progress(
@@ -471,7 +547,9 @@ async def test_a_form_returned_with_errors_raises_them_and_stays_open(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
     with pytest.raises(ToolError) as refused:
-        await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "refuse"})
+        await advance_flow(
+            client, FlowTarget("config", _PROBE), config={"host": "refuse"}
+        )
 
     body = error_body(refused)
     assert body["errors"].keys() == {"host"}
@@ -482,7 +560,9 @@ async def test_a_config_flow_that_aborts_raises_with_cores_reason(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
     with pytest.raises(ToolError) as refused:
-        await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "abort"})
+        await advance_flow(
+            client, FlowTarget("config", _PROBE), config={"host": "abort"}
+        )
 
     assert error_body(refused)["reason"] == "gone"
     assert open_flow_ids(hass) == []
@@ -504,7 +584,9 @@ async def test_a_reconfigure_flows_abort_is_its_outcome(
 async def test_a_progress_step_is_returned_without_waiting(
     hass: HomeAssistant, client: HomeAssistantClient, probe: None
 ) -> None:
-    outcome = await advance_flow(client, FlowTarget("config", _PROBE), config={"host": "scan"})
+    outcome = await advance_flow(
+        client, FlowTarget("config", _PROBE), config={"host": "scan"}
+    )
 
     assert outcome.is_open
     assert outcome.step["step_id"] == "scan"
@@ -513,6 +595,27 @@ async def test_a_progress_step_is_returned_without_waiting(
     assert release is not None
     release.set()
     await hass.async_block_till_done()
+
+
+async def test_a_preview_returns_cores_abort_without_raising(
+    hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
+) -> None:
+    outcome = await preview_flow(client, FlowTarget("config", _PROBE))
+
+    assert outcome.step["reason"] == "single_instance_allowed"
+
+
+async def test_a_flow_core_opened_during_the_call_is_reported(
+    hass: HomeAssistant, component_client: HomeAssistantClient, probe: None
+) -> None:
+    outcome = await advance_flow(
+        component_client, FlowTarget("config", _PROBE), config={"host": "spawn"}
+    )
+
+    opened = [flow["flow_id"] for flow in outcome.new_flows]
+    assert outcome.flow_id is not None
+    assert opened == [f for f in open_flow_ids(hass) if f != outcome.flow_id]
+    assert len(opened) == 1
 
 
 async def test_a_subentry_create_reports_the_subentry_it_made(
@@ -536,3 +639,16 @@ async def test_a_forms_stored_password_is_redacted_under_redact_secrets(
 
     assert "sk-LIVE" not in str(outcome.step)
     assert "10.0.0.1" in str(outcome.step)
+
+
+@pytest.mark.usefixtures("redact_on")
+async def test_a_refused_forms_stored_password_is_redacted_in_the_error(
+    hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
+) -> None:
+    target = await reconfigure_target(client, entry.entry_id)
+
+    with pytest.raises(ToolError) as refused:
+        await advance_flow(client, target, config={"host": "refuse"})
+
+    assert "sk-LIVE" not in str(refused.value)
+    assert error_body(refused)["errors"].keys() == {"host"}

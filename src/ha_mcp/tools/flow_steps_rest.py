@@ -38,6 +38,11 @@ NO_COMPONENT_FLOW_WARNING = (
     "labels, help text, menu option labels and translated errors need the "
     f"ha_mcp_tools component. {COMPONENT_INSTALL_HINT}"
 )
+_ENTRY_STATE_UNREAD = (
+    "The flow ended; the entry's state after the reload Home Assistant runs, "
+    "and whether the flow changed it, are read only through the ha_mcp_tools "
+    "component."
+)
 
 # The REST resource of each flow kind's manager.
 _RESOURCES = {
@@ -154,6 +159,8 @@ class RestFlowRoute:
         outcome = _outcome(step)
         if outcome.flow_id is None and flow_id is not None:
             opened_flows.pop(flow_id, None)
+            if self._target.entry_id and _ENTRY_STATE_UNREAD not in self.warnings:
+                self.warnings.append(_ENTRY_STATE_UNREAD)
         return outcome
 
     async def _start(self) -> Any:
@@ -219,9 +226,7 @@ class RestFlowRoute:
         )
 
         async def send() -> Any:
-            return await self._client._request(
-                "POST", self._url(flow_id), json=payload
-            )
+            return await self._client._request("POST", self._url(flow_id), json=payload)
 
         target = self._target
         if target.kind != "subentry" or target.subentry_id is not None:
