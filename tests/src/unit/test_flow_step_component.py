@@ -246,6 +246,7 @@ async def test_a_value_core_rejects_leaves_the_flow_at_its_form(
         flow_id=f"derivative:{flow_id}",
         user_input=answer,
     )
+    assert reply.pop("flow")["handler"] == "derivative"
     assert reply == {"supported": True, "ok": False, "error": core}
     assert inspected["step"] == started["step"]
     await _step(ws, action="abort", kind="config", flow_id=flow_id)
