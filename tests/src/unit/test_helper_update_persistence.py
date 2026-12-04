@@ -348,7 +348,8 @@ async def test_a_blank_name_does_not_name_a_new_flow_helper(
             config={"entity_ids": ["sensor.x"], "type": "mean"},
         )
 
-    assert "name: required key not provided" in str(exc_info.value)
+    # Core names the missing field (on REST, in its 400 body under core_error).
+    assert "required key not provided" in str(exc_info.value)
     assert hass.config_entries.async_entries("min_max") == []
 
 
