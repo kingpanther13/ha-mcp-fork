@@ -96,7 +96,6 @@ def _component_not_set_up(hass: HomeAssistant, *commands: str) -> None:
         del hass.data[websocket_api.DOMAIN][command]
 
 
-@pytest.mark.legacy_component_fallback
 async def test_the_component_info_is_what_routing_may_use(
     component_core_client: HomeAssistantClient,
 ) -> None:
