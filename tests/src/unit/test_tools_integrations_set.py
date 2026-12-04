@@ -103,8 +103,8 @@ async def integration(hass: HomeAssistant) -> AsyncIterator[None]:
         hass,
         MockModule(
             DOMAIN,
-            async_setup_entry=AsyncMock(return_value=True),
-            async_unload_entry=AsyncMock(return_value=True),
+            async_setup_entry=AsyncMock(return_value=None),
+            async_unload_entry=AsyncMock(return_value=None),
         ),
     )
     mock_platform(hass, f"{DOMAIN}.config_flow")
