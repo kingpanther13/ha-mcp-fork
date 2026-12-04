@@ -17,6 +17,7 @@ from homeassistant.components.llm.flow import format_result
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+
 async def translations(
     hass: HomeAssistant, category: str, domains: set[str]
 ) -> dict[str, str]:
