@@ -99,12 +99,12 @@ class PlaneFlow(ConfigSubentryFlow):
         title = data.pop("name", subentry.title)
         if self._form() == "keeps_model":
             data["model"] = subentry.data["model"]
+        if self._form() == "own_reason":
+            return self.async_update_and_abort(
+                self._get_entry(), subentry, data=data, title=title, reason="moved"
+            )
         return self.async_update_and_abort(
-            self._get_entry(),
-            subentry,
-            data=data,
-            title=title,
-            **({"reason": "plane_moved"} if self._form() == "own_reason" else {}),
+            self._get_entry(), subentry, data=data, title=title
         )
 
 
