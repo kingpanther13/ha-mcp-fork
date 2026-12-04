@@ -8,7 +8,7 @@ from ..client.rest_client import HomeAssistantConnectionError
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     component_unusable_warning,
     get_component_caps,
     invalidate_caps,
@@ -76,7 +76,7 @@ async def _component_context(
         result = await client.send_websocket_message(message)
     except HomeAssistantConnectionError as err:
         logger.warning("%s got no answer: %s", TRACE_CONTEXT_COMMAND, err)
-        component_unanswered(TRACE_CONTEXT_COMMAND, f"no answer: {err}")
+        component_failed(TRACE_CONTEXT_COMMAND, f"no answer: {err}", err)
         return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
@@ -84,14 +84,14 @@ async def _component_context(
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %s", TRACE_CONTEXT_COMMAND, result.get("error"))
-        component_unanswered(TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}")
+        component_failed(TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}", result)
         return None
     payload = result.get("result")
     parsed = _component_payload(payload)
     if parsed is None and not (
         isinstance(payload, dict) and payload.get("available") is False
     ):
-        component_unanswered(TRACE_CONTEXT_COMMAND, "malformed reply")
+        component_failed(TRACE_CONTEXT_COMMAND, "malformed reply")
     return parsed
 
 

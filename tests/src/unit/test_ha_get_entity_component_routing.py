@@ -112,7 +112,7 @@ async def test_a_bulk_get_enriches_every_entity_from_one_frame(
     assert [set(frame["entity_ids"]) for frame in frames] == [{lamp.entity_id, plain}]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_downgraded_component_leaves_the_record_and_is_probed_again(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

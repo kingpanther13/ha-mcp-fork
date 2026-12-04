@@ -31,7 +31,7 @@ from .coercion import JSON_STRING_COERCION
 from .component_api import (
     ComponentDiscoveryError,
     component_supports,
-    component_unanswered,
+    component_failed,
     component_unasked_warning,
     component_unusable_warning,
     get_component_caps,
@@ -145,7 +145,7 @@ async def fetch_entity_enrichment_via_component(
             result = raw.get("result")
             entities = result.get("entities") if isinstance(result, dict) else None
             if not isinstance(entities, dict):
-                component_unanswered(WS_ENTITY_ENRICH, "malformed result")
+                component_failed(WS_ENTITY_ENRICH, "malformed result")
                 return None
             merged.update(entities)
     except (HomeAssistantCommandError, *_NO_ANSWER_ERRORS) as exc:
@@ -153,7 +153,7 @@ async def fetch_entity_enrichment_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; skipped enrichment: %r", WS_ENTITY_ENRICH, exc)
-        component_unanswered(WS_ENTITY_ENRICH, f"not answered: {exc!r}")
+        component_failed(WS_ENTITY_ENRICH, f"not answered: {exc!r}", exc)
         return None
     return merged
 

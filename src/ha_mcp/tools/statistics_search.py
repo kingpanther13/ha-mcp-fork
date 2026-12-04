@@ -13,7 +13,7 @@ from typing import Any
 from ..client.rest_client import HomeAssistantConnectionError
 from .component_api import (
     ask_component,
-    component_unanswered,
+    component_failed,
     component_unusable_warning,
     get_component_caps,
 )
@@ -38,7 +38,7 @@ async def matching_statistics(
         )
     except HomeAssistantConnectionError as exc:
         # A failed component read counts as no component.
-        component_unanswered("ha_mcp_tools/entity_aliases", repr(exc))
+        component_failed("ha_mcp_tools/entity_aliases", repr(exc), exc)
         reply = None
     aliases = (reply or {}).get("aliases")
     warnings: list[str] = []
@@ -50,7 +50,8 @@ async def matching_statistics(
             for names in aliases.values()
         )
     ):
-        component_unanswered("ha_mcp_tools/entity_aliases", "malformed aliases")
+        if reply is not None:
+            component_failed("ha_mcp_tools/entity_aliases", "malformed aliases")
         aliases = {}
         warnings.append(
             component_unusable_warning(

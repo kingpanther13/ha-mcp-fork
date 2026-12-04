@@ -127,7 +127,7 @@ async def test_with_the_component_a_create_by_a_new_id_is_not_unchecked(
     assert not any("cannot check whether a scene" in w for w in warnings)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_lookup_the_component_does_not_answer_leaves_the_id_unchecked(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:

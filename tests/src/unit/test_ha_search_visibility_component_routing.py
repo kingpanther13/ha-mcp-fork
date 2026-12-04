@@ -195,7 +195,7 @@ async def test_enforce_mode_rides_the_component_request_with_its_flag(
         pytest.param("then run script.unlock", False, id="hidden-script-service"),
     ],
 )
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_enforce_mode_omits_the_same_automation_with_and_without_the_component(
     hass: HomeAssistant,
     tmp_path: Path,
@@ -306,7 +306,7 @@ async def test_an_inactive_filter_sends_no_visibility_param(
     assert "visibility" not in frame
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_failing_component_search_falls_back_and_keeps_the_filter(
     hass: HomeAssistant,
     tmp_path: Path,
@@ -327,7 +327,7 @@ async def test_a_failing_component_search_falls_back_and_keeps_the_filter(
     assert _entity_ids(searched.response) == {"sensor.kitchen_temp"}
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_component_without_the_search_falls_back_silently_and_invalidates(
     hass: HomeAssistant,
     tmp_path: Path,
@@ -348,7 +348,7 @@ async def test_a_component_without_the_search_falls_back_silently_and_invalidate
     invalidate.assert_called_once_with(client)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_an_unreachable_component_socket_falls_back_with_a_warning(
     tmp_path: Path, client: HomeAssistantClient
 ) -> None:

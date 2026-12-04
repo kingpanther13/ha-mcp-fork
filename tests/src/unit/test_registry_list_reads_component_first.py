@@ -173,7 +173,7 @@ async def without_overview(
         assert await async_setup_component(hass, domain, {})
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_the_overview_of_a_component_without_its_overview_command_reads_areas_from_it(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -198,7 +198,7 @@ def without_search(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.delitem(hass.data["websocket_api"], "ha_mcp_tools/search")
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_search_for_names_reads_the_registries_from_the_component(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -262,7 +262,7 @@ async def test_a_fuzzy_search_reports_a_device_held_twice(
     assert found["warnings"] == [resolver.DEVICE_REGISTRY_CONFLICT_WARNING]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_the_overview_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,
@@ -276,7 +276,7 @@ async def test_the_overview_reports_a_device_held_twice(
     assert overview["warnings"] == [resolver.DEVICE_REGISTRY_CONFLICT_WARNING]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_an_exact_search_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,
@@ -290,7 +290,7 @@ async def test_an_exact_search_reports_a_device_held_twice(
     assert resolver.DEVICE_REGISTRY_CONFLICT_WARNING in found["warnings"]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_domain_listing_reports_a_device_held_twice(
     client: HomeAssistantClient,
     by_area: None,

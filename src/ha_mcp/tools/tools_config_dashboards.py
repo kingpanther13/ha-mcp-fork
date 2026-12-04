@@ -57,7 +57,7 @@ from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION, parse_json_param
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -895,7 +895,7 @@ async def _dashboards_via_component(
     and reports ``available: true`` (Lovelace is set up). ``None`` on a
     capability miss, ``unknown_command`` (caps invalidated), a command,
     timeout or connection error, a malformed envelope or ``available: false``;
-    the embedded server raises instead (``component_unanswered``). A
+    the embedded server raises instead (``component_failed``). A
     connection error falls back: the legacy path rides the REST client's
     bridge, which raises in turn on a dead transport (#1947).
     """
@@ -919,13 +919,13 @@ async def _dashboards_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_DASHBOARDS, exc)
-        component_unanswered(WS_DASHBOARDS, f"refused: {exc!r}")
+        component_failed(WS_DASHBOARDS, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_DASHBOARDS, exc
         )
-        component_unanswered(WS_DASHBOARDS, f"not answered: {exc!r}")
+        component_failed(WS_DASHBOARDS, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or not result.get("available"):
@@ -934,7 +934,7 @@ async def _dashboards_via_component(
             WS_DASHBOARDS,
             mode,
         )
-        component_unanswered(WS_DASHBOARDS, f"{mode}: unavailable or malformed")
+        component_failed(WS_DASHBOARDS, f"{mode}: unavailable or malformed")
         return None
     return result
 
@@ -958,7 +958,7 @@ async def _component_dashboard_rows(client: Any) -> list[dict[str, Any]] | None:
         return None
     rows = result.get("dashboards")
     if not isinstance(rows, list):
-        component_unanswered(WS_DASHBOARDS, "list: no dashboards list")
+        component_failed(WS_DASHBOARDS, "list: no dashboards list")
         return None
     return [row for row in rows if isinstance(row, dict)]
 

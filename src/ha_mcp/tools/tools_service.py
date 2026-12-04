@@ -46,7 +46,7 @@ from .bulk_selector import (
 from .coercion import JSON_STRING_COERCION, parse_json_param, parse_string_list_param
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -1323,7 +1323,7 @@ class ServiceTools(EventCallMixin):
                 WS_CALL_SERVICE,
                 exc,
             )
-            component_unanswered(WS_CALL_SERVICE, f"not sent: {exc!r}")
+            component_failed(WS_CALL_SERVICE, f"not sent: {exc!r}", exc)
             return None
         # ``send_command`` transmits the frame INSIDE itself, AFTER its readiness guard
         # and the actual socket write — so exception TYPE marks the send boundary:
@@ -1362,7 +1362,7 @@ class ServiceTools(EventCallMixin):
                 WS_CALL_SERVICE,
                 exc,
             )
-            component_unanswered(WS_CALL_SERVICE, f"not sent: {exc!r}")
+            component_failed(WS_CALL_SERVICE, f"not sent: {exc!r}", exc)
             return None
         except HomeAssistantCommandError as exc:
             if not is_unknown_command(exc):
@@ -1374,7 +1374,7 @@ class ServiceTools(EventCallMixin):
                 )
             # The command vanished: the next call re-probes.
             invalidate_caps(self._client)
-            component_unanswered(WS_CALL_SERVICE, f"refused: {exc!r}")
+            component_failed(WS_CALL_SERVICE, f"refused: {exc!r}", exc)
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantCommandTimeout (response-wait expired — the frame WAS sent)

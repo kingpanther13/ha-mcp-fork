@@ -36,7 +36,7 @@ from .client.rest_client import HomeAssistantCommandError
 from .errors import ErrorCode
 from .tools.component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -115,7 +115,7 @@ async def _component_send(client: Any, capability: str, message: dict[str, Any])
             "%s unknown to the component; using Core's commands", message["type"]
         )
         invalidate_caps(client)
-        component_unanswered(message["type"], f"refused: {err!r}")
+        component_failed(message["type"], f"refused: {err!r}", err)
         return _NOT_SERVED
 
 

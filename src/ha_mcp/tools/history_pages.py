@@ -8,7 +8,7 @@ from ..history_summary import summarize_states
 from .coercion import parse_string_list_param
 from .component_api import (
     ask_component,
-    component_unanswered,
+    component_failed,
     component_unusable_warning,
     get_component_caps,
 )
@@ -138,11 +138,12 @@ async def history_pages(
             **options,
         )
     except HomeAssistantConnectionError as exc:
-        component_unanswered("ha_mcp_tools/history_page", repr(exc))
+        component_failed("ha_mcp_tools/history_page", repr(exc), exc)
         answer = None
     if answer is not None and isinstance(answer.get("entities"), dict):
         return answer["entities"], []
-    component_unanswered("ha_mcp_tools/history_page", "reply without entities")
+    if answer is not None:
+        component_failed("ha_mcp_tools/history_page", "reply without entities")
     return await _core_history_pages(client, query, limit, offset, order, start, until)
 
 

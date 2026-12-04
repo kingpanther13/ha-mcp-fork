@@ -15,7 +15,7 @@ from ...client.websocket_client import get_websocket_client
 from ...core_floor import core_floor_warning
 from ..component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -482,9 +482,9 @@ class OverviewMixin(SearchToolsBase):
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                component_unanswered("ha_mcp_tools/overview", repr(exc))
+                component_failed("ha_mcp_tools/overview", repr(exc), exc)
                 return None
-            component_unanswered("ha_mcp_tools/overview", f"refused: {exc!r}")
+            component_failed("ha_mcp_tools/overview", f"refused: {exc!r}", exc)
             legacy = await self._legacy_overview(inputs)
             legacy.setdefault("warnings", []).append(
                 f"component overview path failed ({exc}); served via legacy path"
@@ -492,7 +492,7 @@ class OverviewMixin(SearchToolsBase):
             logger.warning("ha_mcp_tools/overview failed; fell back to legacy: %r", exc)
             return legacy
         except Exception as exc:  # noqa: BLE001
-            component_unanswered("ha_mcp_tools/overview", f"not answered: {exc!r}")
+            component_failed("ha_mcp_tools/overview", f"not answered: {exc!r}", exc)
             legacy = await self._legacy_overview(inputs)
             legacy.setdefault("warnings", []).append(
                 f"component overview connection error ({exc}); served via legacy path"
@@ -503,7 +503,7 @@ class OverviewMixin(SearchToolsBase):
             return legacy
         slices = _build_overview_slices(raw.get("result") or {})
         if slices is None:
-            component_unanswered("ha_mcp_tools/overview", "malformed slices")
+            component_failed("ha_mcp_tools/overview", "malformed slices")
             legacy = await self._legacy_overview(inputs)
             legacy.setdefault("warnings", []).append(
                 "component overview returned malformed slices; served via legacy path"

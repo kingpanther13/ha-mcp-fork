@@ -26,7 +26,7 @@ from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -314,14 +314,14 @@ class UtilityTools:
         except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                component_unanswered(WS_TEMPLATE_DIAGNOSE, repr(exc))
+                component_failed(WS_TEMPLATE_DIAGNOSE, repr(exc), exc)
                 return None, None
             logger.warning("ha_mcp_tools/template_diagnose failed: %r", exc)
-            component_unanswered(WS_TEMPLATE_DIAGNOSE, f"refused: {exc!r}")
+            component_failed(WS_TEMPLATE_DIAGNOSE, f"refused: {exc!r}", exc)
             return None, f"line lookup failed: {exc}"
         except Exception as exc:
             logger.warning("ha_mcp_tools/template_diagnose unavailable", exc_info=True)
-            component_unanswered(WS_TEMPLATE_DIAGNOSE, f"not answered: {exc!r}")
+            component_failed(WS_TEMPLATE_DIAGNOSE, f"not answered: {exc!r}", exc)
             return None, f"line lookup failed: {exc}"
         diagnosis = raw.get("result")
         if not isinstance(diagnosis, dict):

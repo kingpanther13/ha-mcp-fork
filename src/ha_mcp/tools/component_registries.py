@@ -34,7 +34,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -133,7 +133,7 @@ async def fetch_registries_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_REGISTRIES, exc)
-        component_unanswered(WS_REGISTRIES, f"refused: {exc!r}")
+        component_failed(WS_REGISTRIES, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError: a pooled-WS drop or a failed
@@ -143,7 +143,7 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_REGISTRIES, exc
         )
-        component_unanswered(WS_REGISTRIES, f"not answered: {exc!r}")
+        component_failed(WS_REGISTRIES, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or not _has_valid_shape(
@@ -152,7 +152,7 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s returned an unexpected shape; fell back to legacy", WS_REGISTRIES
         )
-        component_unanswered(WS_REGISTRIES, "malformed result")
+        component_failed(WS_REGISTRIES, "malformed result")
         return None
     return result
 

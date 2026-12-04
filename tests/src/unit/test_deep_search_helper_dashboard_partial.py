@@ -451,7 +451,7 @@ async def test_fuzzy_or_body_search_stays_on_the_legacy_walk(
     assert seen[LOVELACE_CONFIG]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_failed_component_search_falls_back_to_the_legacy_walk(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

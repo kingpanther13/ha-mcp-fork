@@ -1,9 +1,9 @@
-"""The embedded server never runs code meant for installs without the component.
+"""The route for installs without the component runs only when no component
+answers, on an app or standalone server.
 
-It runs inside the ``ha_mcp_tools`` component, so a component command that gave
-no answer there is the tool's error. An app or standalone server still reads
-Core's own commands instead, but only when no component answers: an outdated
-one is refused on every server.
+An installed component that is outdated or fails a command is the tool's
+error, unless ``legacy_component_fallback`` is on; the embedded server runs
+inside the component and ignores that setting.
 """
 
 from __future__ import annotations
@@ -14,24 +14,25 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 
 from ha_mcp import config
 from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.tools.component_api import COMPONENT_VIA_MARKETPLACE
 from ha_mcp.tools.component_registries import core_registry_list_reply
-from ha_mcp.tools.tools_labels import LabelTools
+from ha_mcp.tools.entity_exposure import WS_EXPOSURE
+from ha_mcp.tools.tools_entities import EntityTools
 
-from ._command_faults import before_handling
+from ._command_faults import before_handling, dropped_on, pooled_socket
 from ._component_frames import older_component
 from ._tool_errors import rejected_call_body
 
 
-@pytest.fixture
-async def label(hass: HomeAssistant) -> str:
-    """A label in Core's registry, behind Core's ``config`` commands."""
-    assert await async_setup_component(hass, "config", {})
-    return lr.async_get(hass).async_create("Porch").label_id
+@pytest.fixture(autouse=True)
+async def _core(hass: HomeAssistant) -> None:
+    """Core's own exposure list and registry commands."""
+    for domain in ("config", "homeassistant"):
+        assert await async_setup_component(hass, domain, {})
 
 
 @pytest.fixture
@@ -45,72 +46,123 @@ def embedded(core_client: HomeAssistantClient) -> Iterator[None]:
 
 
 def _refused(msg: dict[str, Any]) -> None:
-    raise HomeAssistantError("registries unavailable")
+    raise HomeAssistantError("exposure unavailable")
 
 
-async def _label_ids(client: HomeAssistantClient) -> list[str]:
-    result = await LabelTools(client).ha_config_get_label()
-    return [row["label_id"] for row in result["labels"]]
+async def _listing(client: HomeAssistantClient) -> dict[str, Any]:
+    result: dict[str, Any] = await EntityTools(client).ha_get_entity()
+    return result
+
+
+async def test_a_refused_command_is_the_components_error(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    with before_handling(hass, WS_EXPOSURE, _refused):
+        body = await rejected_call_body(_listing(component_core_client))
+
+    assert "exposure unavailable" in body["error"]["message"]
+    assert body["component_path"] == WS_EXPOSURE
+
+
+async def test_a_command_left_without_an_answer_is_an_error(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    socket = await pooled_socket(component_core_client)
+
+    with dropped_on(hass, WS_EXPOSURE, socket):
+        body = await rejected_call_body(_listing(component_core_client))
+
+    assert body["component_path"] == WS_EXPOSURE
+
+
+@pytest.mark.parametrize("server", ["standalone", "embedded"])
+async def test_an_outdated_component_is_told_to_update(
+    request: pytest.FixtureRequest,
+    component_core_client: HomeAssistantClient,
+    monkeypatch: pytest.MonkeyPatch,
+    server: str,
+) -> None:
+    if server == "embedded":
+        request.getfixturevalue("embedded")
+    older_component(monkeypatch, "exposure")
+
+    body = await rejected_call_body(_listing(component_core_client))
+
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
+    assert body["capability"] == "exposure"
+
+
+@pytest.mark.legacy_component_fallback
+@pytest.mark.parametrize("component", ["refusing", "outdated"])
+async def test_the_setting_sends_a_failing_or_outdated_component_to_core(
+    hass: HomeAssistant,
+    component_core_client: HomeAssistantClient,
+    monkeypatch: pytest.MonkeyPatch,
+    component: str,
+) -> None:
+    if component == "outdated":
+        older_component(monkeypatch, "exposure")
+
+    with before_handling(hass, WS_EXPOSURE, _refused):
+        result = await _listing(component_core_client)
+
+    assert result["exposed_entities"] == {}
+    assert "entity_info" not in result
+    (warning,) = result["warnings"]
+    assert f"Update it {COMPONENT_VIA_MARKETPLACE}" in warning
+
+
+@pytest.mark.legacy_component_fallback
+@pytest.mark.usefixtures("embedded")
+async def test_the_embedded_server_ignores_the_setting(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    with before_handling(hass, WS_EXPOSURE, _refused):
+        body = await rejected_call_body(_listing(component_core_client))
+
+    assert body["component_path"] == WS_EXPOSURE
+
+
+@pytest.mark.parametrize("setting", [False, True], ids=["off", "on"])
+async def test_without_a_component_the_listing_reads_core(
+    core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch, setting: bool
+) -> None:
+    monkeypatch.setenv("LEGACY_COMPONENT_FALLBACK", str(setting).lower())
+    config.reset_global_settings()
+
+    result = await _listing(core_client)
+
+    assert result["exposed_entities"] == {}
+    (warning,) = result["warnings"]
+    assert f"Install it {COMPONENT_VIA_MARKETPLACE}" in warning
 
 
 @pytest.mark.usefixtures("embedded")
-async def test_embedded_server_without_a_component_answer_fails_instead_of_reading_core(
-    core_client: HomeAssistantClient, label: str
+async def test_the_embedded_server_without_a_component_answer_fails(
+    core_client: HomeAssistantClient,
 ) -> None:
-    body = await rejected_call_body(LabelTools(core_client).ha_config_get_label())
+    body = await rejected_call_body(_listing(core_client))
 
     assert body["error"]["code"] == "COMPONENT_COMMAND_FAILED"
     assert body["component_path"] == "ha_mcp_tools/info"
 
 
-async def test_standalone_server_without_the_component_reads_cores_list(
-    core_client: HomeAssistantClient, label: str
-) -> None:
-    assert await _label_ids(core_client) == [label]
-
-
-@pytest.mark.usefixtures("embedded")
-async def test_embedded_server_fails_when_the_component_refuses_a_command(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient, label: str
-) -> None:
-    with before_handling(hass, "ha_mcp_tools/registries", _refused):
-        body = await rejected_call_body(
-            LabelTools(component_core_client).ha_config_get_label()
-        )
-
-    assert body["error"]["code"] == "COMPONENT_COMMAND_FAILED"
-    assert body["component_path"] == "ha_mcp_tools/registries"
-
-
-@pytest.mark.no_component_path
-async def test_standalone_server_reads_cores_list_when_the_component_refuses(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient, label: str
-) -> None:
-    with before_handling(hass, "ha_mcp_tools/registries", _refused):
-        assert await _label_ids(component_core_client) == [label]
-
-
 async def test_guard_reports_a_no_component_path_taken_with_the_component(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    label: str,
-    no_component_paths: list[str],
+    component_core_client: HomeAssistantClient, no_component_paths: list[str]
 ) -> None:
-    """A test without ``no_component_path`` whose call reaches a path for
-    installs without the component, while Core serves the component, fails."""
-    with before_handling(hass, "ha_mcp_tools/registries", _refused):
-        await _label_ids(component_core_client)
+    """A call into a path for installs without the component, while Core serves
+    the component and the setting is off, fails the test."""
+    await core_registry_list_reply(component_core_client, "label")
 
-    assert (
+    assert no_component_paths == [
         "No-component path ha_mcp.tools.component_registries.core_registry_list_reply"
-        in no_component_paths
-    )
+    ]
     no_component_paths.clear()
 
 
 @pytest.mark.usefixtures("embedded")
 async def test_a_no_component_only_path_raises_in_the_embedded_server(
-    core_client: HomeAssistantClient, label: str
+    core_client: HomeAssistantClient,
 ) -> None:
     body = await rejected_call_body(core_registry_list_reply(core_client, "label"))
 
@@ -118,23 +170,3 @@ async def test_a_no_component_only_path_raises_in_the_embedded_server(
     assert body["component_path"] == (
         "ha_mcp.tools.component_registries.core_registry_list_reply"
     )
-
-
-@pytest.mark.parametrize("server", ["standalone", "embedded"])
-async def test_an_outdated_component_is_refused_instead_of_reading_core(
-    request: pytest.FixtureRequest,
-    component_core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-    label: str,
-    server: str,
-) -> None:
-    if server == "embedded":
-        request.getfixturevalue("embedded")
-    older_component(monkeypatch, "registries")
-
-    body = await rejected_call_body(
-        LabelTools(component_core_client).ha_config_get_label()
-    )
-
-    assert body["error"]["code"] == "COMPONENT_OUTDATED"
-    assert body["capability"] == "registries"

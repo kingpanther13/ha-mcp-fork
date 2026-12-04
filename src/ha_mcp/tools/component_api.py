@@ -44,9 +44,13 @@ from ..client.rest_client import (
     HomeAssistantConnectionError,
 )
 from ..client.websocket_client import get_websocket_client, websocket_manager
-from ..config import is_embedded_mode
+from ..config import get_global_settings, is_embedded_mode
 from ..errors import ErrorCode, create_error_response
-from .helpers import raise_core_refusal, raise_tool_error
+from .helpers import (
+    exception_to_structured_error,
+    raise_core_refusal,
+    raise_tool_error,
+)
 from .no_component import refuse_in_embedded, taking_no_component_path
 
 logger = logging.getLogger(__name__)
@@ -388,16 +392,66 @@ def _after_failed_probe(
 
 
 def component_unanswered(what: str, reason: str) -> None:
-    """The caller's cue to take its no-component path, for a component command
-    or capability that gave no answer: entering that path, as
-    ``taking_no_component_path`` marks it.
-
-    The embedded server runs inside the component and has no such path: there
-    this raises an error naming ``what`` and ``reason``.
-    """
+    """The caller's cue to take its no-component path when no component
+    answers at all: entering that path, as ``taking_no_component_path`` marks
+    it. The embedded server runs inside the component and raises instead."""
     if is_embedded_mode():
         refuse_in_embedded(what, reason)
     taking_no_component_path(True, what)
+
+
+def _fallback_allowed() -> bool:
+    """``legacy_component_fallback``: an outdated or failing component takes
+    the no-component route. Never in the embedded server."""
+    return not is_embedded_mode() and get_global_settings().legacy_component_fallback
+
+
+def component_outdated(capability: str) -> None:
+    """The component answers without ``capability``: an error telling the user
+    to update it, or, under ``legacy_component_fallback``, the caller's cue to
+    take its no-component path."""
+    if _fallback_allowed():
+        taking_no_component_path(True, f"capability {capability}")
+        return
+    raise_tool_error(
+        create_error_response(
+            ErrorCode.COMPONENT_OUTDATED,
+            f"The installed ha_mcp_tools component does not offer {capability}. "
+            f"Update it {COMPONENT_VIA_MARKETPLACE}",
+            context={"capability": capability},
+        )
+    )
+
+
+def component_failed(
+    what: str, reason: str, error: BaseException | dict[str, Any] | None = None
+) -> None:
+    """The installed component failed ``what``: the component's own error
+    (``error``, a raised exception or an error reply), or, under
+    ``legacy_component_fallback``, the caller's cue to take its no-component
+    path. A command Core does not know is an outdated component."""
+    code = (
+        error.get("error_code")
+        if isinstance(error, dict)
+        else getattr(error, "code", None)
+    )
+    if code == UNKNOWN_COMMAND_CODE:
+        component_outdated(what)
+        return
+    if _fallback_allowed():
+        taking_no_component_path(True, what)
+        return
+    if isinstance(error, dict):
+        raise_core_refusal(what, error, {"component_path": what})
+    if isinstance(error, Exception):
+        exception_to_structured_error(error, context={"component_path": what})
+    raise_tool_error(
+        create_error_response(
+            ErrorCode.COMPONENT_COMMAND_FAILED,
+            f"{what} failed: {reason}",
+            context={"component_path": what},
+        )
+    )
 
 
 async def get_component_caps(
@@ -539,19 +593,13 @@ async def _probe_component_caps(
 def component_supports(caps: ComponentCaps | None, capability: str) -> bool:
     """True when the component advertises ``capability``; False when no
     component answered (raised in the embedded server). A component that
-    answers without it is outdated, which no install supports: that raises."""
+    answers without it is outdated: see :func:`component_outdated`."""
     if caps is None:
         component_unanswered(f"capability {capability}", "no component answered")
         return False
     if capability not in caps.capabilities:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.COMPONENT_OUTDATED,
-                f"The installed ha_mcp_tools component does not offer {capability}. "
-                f"Update it {COMPONENT_VIA_MARKETPLACE}",
-                context={"capability": capability},
-            )
-        )
+        component_outdated(capability)
+        return False
     return True
 
 
@@ -660,7 +708,8 @@ def component_unusable_warning(caps: ComponentCaps | None, without: str) -> str:
     """Why a read came without the component's part, and how to get it.
 
     ``caps`` is None when no component answered (install it); otherwise the
-    component's read failed (an outdated component is refused before this).
+    component is outdated or failed its command, and ``legacy_component_fallback``
+    sent the read on without it (update it).
     """
     if caps is None:
         return (
@@ -668,8 +717,8 @@ def component_unusable_warning(caps: ComponentCaps | None, without: str) -> str:
             f"Install it {COMPONENT_VIA_MARKETPLACE}"
         )
     return (
-        f"The ha_mcp_tools component's read failed, so {without}; "
-        "Home Assistant's log may say why."
+        f"The ha_mcp_tools component is outdated or failed its command, so "
+        f"{without}. Update it {COMPONENT_VIA_MARKETPLACE}"
     )
 
 
@@ -687,28 +736,24 @@ async def ask_component(
     client: Any, command: str, **params: Any
 ) -> dict[str, Any] | None:
     """The component's reply to ``ha_mcp_tools/<command>``, a command whose
-    capability has its name. ``None`` when the component does not advertise
-    it, the command was not sent, or it was refused: the caller then works
-    from Core's own commands (the embedded server raises instead, see
-    :func:`component_unanswered`)."""
+    capability has its name. ``None`` when no component answers: the caller
+    then works from Core's own commands. A command not sent, refused or
+    answered without a result is :func:`component_failed`."""
     if not await component_serves(client, command):
         return None
     name = f"ha_mcp_tools/{command}"
     try:
         reply = await client.send_websocket_message({"type": name, **params})
     except HomeAssistantCommandNotSent as exc:
-        component_unanswered(name, f"not sent: {exc}")
+        component_failed(name, f"not sent: {exc}", exc)
         return None
     if not reply.get("success"):
         if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
             invalidate_caps(client)
-        elif is_embedded_mode():
-            # The component's refusal is Core's answer: keep its code.
-            raise_core_refusal(name, reply)
-        component_unanswered(name, f"refused: {reply.get('error')}")
+        component_failed(name, f"refused: {reply.get('error')}", reply)
         return None
     result = reply.get("result")
     if isinstance(result, dict):
         return result
-    component_unanswered(name, "answered without a result")
+    component_failed(name, "answered without a result")
     return None

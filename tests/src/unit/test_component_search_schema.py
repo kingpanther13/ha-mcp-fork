@@ -123,7 +123,7 @@ async def test_component_without_search_keeps_original_catalog(
     await _assert_original_catalog(component_core_client, search_tool)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_unanswered_probe_keeps_original_catalog(
     component_core_client: HomeAssistantClient, search_tool: Tool
 ) -> None:

@@ -268,7 +268,7 @@ async def test_the_components_failure_reason_picks_the_advice(
     assert seen[SAVE] == []
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_component_without_the_command_is_dropped_and_core_saves_once(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
@@ -453,7 +453,7 @@ async def test_a_user_no_longer_admin_is_refused_without_a_fallback_save(
         ("connection", False, "config"),
     ],
 )
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_failed_discovery_refuses_the_edit_instead_of_saving_without_it(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

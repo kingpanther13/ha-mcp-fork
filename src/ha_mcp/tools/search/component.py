@@ -21,7 +21,7 @@ from ...visibility.resolver import (
     visibility_state_and_wire,
 )
 from ..component_api import (
-    component_unanswered,
+    component_failed,
     invalidate_caps,
     is_unknown_command,
 )
@@ -750,13 +750,13 @@ class ComponentSearchMixin(LegacySearchMixin):
         if isinstance(exc, (HomeAssistantCommandError, HomeAssistantCommandTimeout)):
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-                component_unanswered("ha_mcp_tools/search", repr(exc))
+                component_failed("ha_mcp_tools/search", repr(exc), exc)
                 return None
-            component_unanswered("ha_mcp_tools/search", f"refused: {exc!r}")
+            component_failed("ha_mcp_tools/search", f"refused: {exc!r}", exc)
             warning = f"component search path failed ({exc}); served via legacy path"
             log_message = "ha_mcp_tools/search failed; fell back to legacy: %r"
         else:
-            component_unanswered("ha_mcp_tools/search", f"not answered: {exc!r}")
+            component_failed("ha_mcp_tools/search", f"not answered: {exc!r}", exc)
             warning = (
                 f"component search connection error ({exc}); served via legacy path"
             )

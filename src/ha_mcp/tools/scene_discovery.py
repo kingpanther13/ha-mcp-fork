@@ -17,7 +17,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -60,10 +60,10 @@ async def _component_inventory(client: Any) -> list[dict[str, Any]] | None:
         if is_unknown_command(exc):
             invalidate_caps(client)
         logger.debug("Scene inventory component read fell back to REST: %r", exc)
-        component_unanswered("ha_mcp_tools/search", f"not answered: {exc!r}")
+        component_failed("ha_mcp_tools/search", f"not answered: {exc!r}", exc)
         return None
     if pages is None:
-        component_unanswered("ha_mcp_tools/search", "incomplete scene inventory")
+        component_failed("ha_mcp_tools/search", "incomplete scene inventory")
     return pages
 
 

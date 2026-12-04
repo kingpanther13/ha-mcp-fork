@@ -29,7 +29,7 @@ from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -927,7 +927,7 @@ class SystemTools:
         connection error falls back too: the sections' legacy fetches use a
         dedicated health WS client, REST and the bridge, which fails loud on a
         dead transport (#1947). The embedded server raises instead of every
-        fallback (``component_unanswered``).
+        fallback (``component_failed``).
 
         Only the ``include_*`` flags the caller actually needs are requested
         (``dead_entities`` alone needs entities and states), so a call
@@ -957,7 +957,7 @@ class SystemTools:
                 logger.warning(
                     "%s failed; fell back to legacy: %r", WS_SYSTEM_SNAPSHOT, exc
                 )
-            component_unanswered(WS_SYSTEM_SNAPSHOT, f"refused: {exc!r}")
+            component_failed(WS_SYSTEM_SNAPSHOT, f"refused: {exc!r}", exc)
             return None
         except Exception as exc:  # noqa: BLE001
             logger.warning(
@@ -965,11 +965,11 @@ class SystemTools:
                 WS_SYSTEM_SNAPSHOT,
                 exc,
             )
-            component_unanswered(WS_SYSTEM_SNAPSHOT, f"not answered: {exc!r}")
+            component_failed(WS_SYSTEM_SNAPSHOT, f"not answered: {exc!r}", exc)
             return None
         slices = _build_system_snapshot_slices(raw.get("result") or {})
         if slices is None:
-            component_unanswered(WS_SYSTEM_SNAPSHOT, "malformed slices")
+            component_failed(WS_SYSTEM_SNAPSHOT, "malformed slices")
         return slices
 
     async def _fetch_repairs(

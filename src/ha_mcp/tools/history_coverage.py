@@ -13,7 +13,7 @@ from typing import Any
 from ..client.rest_client import HomeAssistantConnectionError
 from .component_api import (
     ask_component,
-    component_unanswered,
+    component_failed,
     component_unusable_warning,
     get_component_caps,
 )
@@ -95,7 +95,7 @@ async def _recorder_status(
             client, "recorder_status", entity_ids=entity_ids, **params
         )
     except HomeAssistantConnectionError as exc:
-        component_unanswered("ha_mcp_tools/recorder_status", repr(exc))
+        component_failed("ha_mcp_tools/recorder_status", repr(exc), exc)
         status = None
     if (
         status is not None
@@ -106,7 +106,8 @@ async def _recorder_status(
         )
     ):
         return status, []
-    component_unanswered("ha_mcp_tools/recorder_status", "reply without its fields")
+    if status is not None:
+        component_failed("ha_mcp_tools/recorder_status", "reply without its fields")
     return None, [
         component_unusable_warning(
             await get_component_caps(client),

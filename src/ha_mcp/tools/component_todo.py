@@ -26,7 +26,8 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
+    component_outdated,
     get_component_caps,
     invalidate_caps,
 )
@@ -64,19 +65,19 @@ async def todo_item(
         if isinstance(exc.__cause__, HomeAssistantAuthError):
             # Core's WebSocket commands would resend the rejected token.
             raise
-        component_unanswered(WS_TODO_ITEM, f"not sent: {exc}")
+        component_failed(WS_TODO_ITEM, f"not sent: {exc}", exc)
         return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
-            component_unanswered(WS_TODO_ITEM, "unknown_command")
+            component_outdated(WS_TODO_ITEM)
             return None
         raise HomeAssistantError(f"{WS_TODO_ITEM} failed: {result.get('error')}")
     reply = result.get("result")
     if not isinstance(reply, dict):
         raise HomeAssistantError(f"{WS_TODO_ITEM} answered without a reply: {result}")
     if (reply.get("error") or {}).get("code") == "unsupported":
-        component_unanswered(WS_TODO_ITEM, f"unsupported: {reply['error']}")
+        component_failed(WS_TODO_ITEM, f"unsupported: {reply['error']}")
         return None
     return reply
 

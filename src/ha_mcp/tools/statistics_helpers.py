@@ -110,7 +110,7 @@ async def converter_records(
     from ..client.websocket_client import get_websocket_client
     from .component_api import (
         component_supports,
-        component_unanswered,
+        component_failed,
         component_unusable_warning,
         get_component_caps,
         invalidate_caps,
@@ -138,7 +138,7 @@ async def converter_records(
         if is_unknown_command(exc):
             invalidate_caps(client)
         logger.warning("Statistics converter resolution failed", exc_info=True)
-        component_unanswered("ha_mcp_tools/statistics_units", repr(exc))
+        component_failed("ha_mcp_tools/statistics_units", repr(exc), exc)
         warnings.append(warning)
         return None
 

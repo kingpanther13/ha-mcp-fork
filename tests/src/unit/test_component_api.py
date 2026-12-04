@@ -96,7 +96,7 @@ def _component_not_set_up(hass: HomeAssistant, *commands: str) -> None:
         del hass.data[websocket_api.DOMAIN][command]
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_the_component_info_is_what_routing_may_use(
     component_core_client: HomeAssistantClient,
 ) -> None:
@@ -202,7 +202,7 @@ async def test_a_component_of_another_schema_version_is_refused_and_logged_once(
 
 
 @TICKING
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_probe_that_lost_its_connection_is_retried_after_30_seconds(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
@@ -496,7 +496,7 @@ async def _failing_info(
     "failure", ["connection", "command", "unexpected", "malformed", "malformed_caps"]
 )
 @TICKING
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_failed_discovery_refuses_strict_callers_for_30_seconds(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
@@ -546,7 +546,7 @@ async def test_a_component_without_a_command_is_outdated_not_a_failed_probe(
 
 
 @TICKING
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_refused_probe_is_a_permission_refusal_until_one_succeeds(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

@@ -19,7 +19,7 @@ from ...errors import create_validation_error
 from ..component_api import (
     REST_LAST_REPORTED_WARNING,
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -76,7 +76,7 @@ async def fetch_states_via_component(
             invalidate_caps(client)
         else:
             logger.warning("ha_mcp_tools/states failed; fell back to legacy: %r", exc)
-        component_unanswered("ha_mcp_tools/states", f"refused: {exc!r}")
+        component_failed("ha_mcp_tools/states", f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # Mostly HomeAssistantConnectionError (a pooled-WS drop or a failed
@@ -86,14 +86,14 @@ async def fetch_states_via_component(
         logger.warning(
             "ha_mcp_tools/states connection error; fell back to legacy: %r", exc
         )
-        component_unanswered("ha_mcp_tools/states", f"not answered: {exc!r}")
+        component_failed("ha_mcp_tools/states", f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("states"), dict):
         logger.warning(
             "ha_mcp_tools/states returned a malformed payload; fell back to legacy"
         )
-        component_unanswered("ha_mcp_tools/states", "malformed payload")
+        component_failed("ha_mcp_tools/states", "malformed payload")
         return None
     return result
 

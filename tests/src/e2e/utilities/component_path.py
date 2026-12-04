@@ -13,10 +13,8 @@ from ha_mcp.tools.component_api import COMPONENT_VIA_MARKETPLACE
 
 from .topology import component_surface_available
 
-# component_api.component_unasked_warning has no shared ending to match on,
-# and neither has component_unusable_warning for a read that failed.
+# component_api.component_unasked_warning has no shared ending to match on.
 _UNASKED = "ha_mcp_tools component could not be asked"
-_READ_FAILED = "ha_mcp_tools component's read failed"
 
 
 def component_fallback_warnings(result: dict[str, Any]) -> list[str]:
@@ -24,9 +22,7 @@ def component_fallback_warnings(result: dict[str, Any]) -> list[str]:
     return [
         warning
         for warning in result.get("warnings", [])
-        if COMPONENT_VIA_MARKETPLACE in warning
-        or _UNASKED in warning
-        or _READ_FAILED in warning
+        if COMPONENT_VIA_MARKETPLACE in warning or _UNASKED in warning
     ]
 
 

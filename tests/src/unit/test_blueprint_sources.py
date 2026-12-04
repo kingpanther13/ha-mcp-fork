@@ -362,7 +362,7 @@ class TestComponentTier:
         assert body["error"]["code"] == "COMPONENT_OUTDATED"
         assert calls.component_reads() == 0
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_unknown_command_invalidates_the_cached_caps(
         self,
         hass: HomeAssistant,
@@ -381,7 +381,7 @@ class TestComponentTier:
         assert found.text is None
         invalidated.assert_called_once_with(component_core_client)
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_a_late_answer_keeps_the_cached_caps(
         self,
         hass: HomeAssistant,
@@ -404,7 +404,7 @@ class TestComponentTier:
         assert found.text is None
         invalidated.assert_not_called()
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_a_transport_failure_serves_metadata_only(
         self,
         hass: HomeAssistant,
@@ -591,7 +591,7 @@ class TestTierOrder:
         assert calls.tools_reads() == []
         assert calls.imports() == []
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_tools_entry_beats_source_url(
         self,
         hass: HomeAssistant,

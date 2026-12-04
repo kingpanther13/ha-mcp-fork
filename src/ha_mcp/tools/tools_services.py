@@ -27,7 +27,7 @@ from ..errors import ErrorCode, create_error_response, create_validation_error
 from .coercion import JSON_STRING_COERCION, parse_string_list_param
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -320,7 +320,7 @@ async def _fetch_services_list_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_SERVICES_LIST, exc)
-        component_unanswered(WS_SERVICES_LIST, f"refused: {exc!r}")
+        component_failed(WS_SERVICES_LIST, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # DEVIATION (see docstring): the legacy path is REST + a per-request WS
@@ -332,7 +332,7 @@ async def _fetch_services_list_via_component(
             WS_SERVICES_LIST,
             exc,
         )
-        component_unanswered(WS_SERVICES_LIST, f"not answered: {exc!r}")
+        component_failed(WS_SERVICES_LIST, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if (
@@ -345,7 +345,7 @@ async def _fetch_services_list_via_component(
             "falling back to legacy",
             WS_SERVICES_LIST,
         )
-        component_unanswered(WS_SERVICES_LIST, "malformed result")
+        component_failed(WS_SERVICES_LIST, "malformed result")
         return None
     return result
 

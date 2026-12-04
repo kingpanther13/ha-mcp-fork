@@ -12,7 +12,7 @@ from ..client.rest_client import HomeAssistantCommandError, HomeAssistantCommand
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -171,7 +171,7 @@ async def edit_dashboard_via_component(
         # Pre-dispatch cancellation still propagates; after dispatch it cannot
         # establish whether Core saved unless an explicit rejection says so.
         _handle_command_failure(exc, client, url_path, action)
-        component_unanswered(WS_DASHBOARD_EDIT, f"refused: {exc!r}")
+        component_failed(WS_DASHBOARD_EDIT, f"refused: {exc!r}", exc)
         return None
     return _validate_edit_result(
         raw, url_path, action, hash_supplied=expected_hash is not None

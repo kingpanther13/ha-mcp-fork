@@ -152,7 +152,7 @@ def _orphans(resp: dict[str, Any]) -> set[str]:
 # --- the snapshot and Core's own reads agree ----------------------------------
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_the_snapshot_and_cores_own_reads_give_the_same_sections(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -227,7 +227,7 @@ async def test_a_zwave_only_call_asks_the_snapshot_for_config_entries_only(
     assert resp["zwave_network"]["error"].startswith(ZWAVE_STATUS_RAN)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_downgraded_component_sends_the_section_to_core(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -248,7 +248,7 @@ async def test_a_downgraded_component_sends_the_section_to_core(
     drop.assert_called_once_with(client)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_an_unanswered_snapshot_sends_the_section_to_core_and_keeps_the_component(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -269,7 +269,7 @@ async def test_an_unanswered_snapshot_sends_the_section_to_core_and_keeps_the_co
     drop.assert_not_called()
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_snapshot_whose_socket_drops_sends_the_section_to_core(
     hass: HomeAssistant, client: HomeAssistantClient, stale: str
 ) -> None:
@@ -290,7 +290,7 @@ async def test_a_snapshot_whose_socket_drops_sends_the_section_to_core(
     drop.assert_not_called()
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_snapshot_with_no_socket_sends_the_section_to_core(
     hass: HomeAssistant, client: HomeAssistantClient, stale: str
 ) -> None:

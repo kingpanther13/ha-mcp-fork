@@ -21,7 +21,7 @@ from ..client.websocket_client import get_websocket_client
 from .component_api import (
     ComponentDiscoveryError,
     component_supports,
-    component_unanswered,
+    component_failed,
     component_unasked_warning,
     component_unusable_warning,
     get_component_caps,
@@ -75,7 +75,7 @@ async def _fetch_exposure_via_component(client: Any) -> dict[str, Any] | None:
             invalidate_caps(client)
         else:
             logger.warning("%s failed; read Core's list: %r", WS_EXPOSURE, exc)
-        component_unanswered(WS_EXPOSURE, f"not answered: {exc!r}")
+        component_failed(WS_EXPOSURE, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not (
@@ -83,7 +83,7 @@ async def _fetch_exposure_via_component(client: Any) -> dict[str, Any] | None:
         and isinstance(result.get("exposed_entities"), dict)
         and isinstance(result.get("entity_info"), dict)
     ):
-        component_unanswered(WS_EXPOSURE, "malformed result")
+        component_failed(WS_EXPOSURE, "malformed result")
         return None
     return result
 

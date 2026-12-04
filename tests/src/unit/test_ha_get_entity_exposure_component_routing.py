@@ -103,7 +103,7 @@ async def test_entity_info_covers_only_the_entities_the_filter_keeps(
     assert set(resp["entity_info"]) == {home.fan}
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_downgraded_component_lists_cores_map_and_is_probed_again(
     hass: HomeAssistant,
     client: HomeAssistantClient,

@@ -170,7 +170,7 @@ async def test_yaml_dashboard_on_the_same_url_path_is_not_a_collision(
     assert written["lovelace"]["dashboards"]["energy-dash"]["title"] == "Energy"
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_dashboard_lookup_that_gets_no_answer_does_not_block_the_write(
     hass: HomeAssistant,
     tool: YamlConfigTools,

@@ -164,7 +164,7 @@ async def test_a_component_without_blueprint_yaml_is_refused(
     assert body["error"]["code"] == "COMPONENT_OUTDATED"
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_failed_blueprint_yaml_call_serves_the_file_and_says_so(
     component_core_client: HomeAssistantClient, blueprint: Path
 ) -> None:

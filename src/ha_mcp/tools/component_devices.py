@@ -45,7 +45,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -107,7 +107,7 @@ async def fetch_device_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_DEVICE_GET, exc)
-        component_unanswered(WS_DEVICE_GET, f"refused: {exc!r}")
+        component_failed(WS_DEVICE_GET, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError: a pooled-WS drop or a failed
@@ -117,7 +117,7 @@ async def fetch_device_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_DEVICE_GET, exc
         )
-        component_unanswered(WS_DEVICE_GET, f"not answered: {exc!r}")
+        component_failed(WS_DEVICE_GET, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or "device" not in result:
@@ -125,7 +125,7 @@ async def fetch_device_via_component(
             "%s returned a malformed result (missing 'device' key); falling back to legacy",
             WS_DEVICE_GET,
         )
-        component_unanswered(WS_DEVICE_GET, "malformed result")
+        component_failed(WS_DEVICE_GET, "malformed result")
         return None
     return result
 
@@ -157,7 +157,7 @@ async def fetch_device_entities_via_component(
             "falling back to legacy entity_registry/list",
             WS_DEVICE_GET,
         )
-        component_unanswered(WS_DEVICE_GET, "no entities list")
+        component_failed(WS_DEVICE_GET, "no entities list")
         return None
     return entities
 
@@ -190,7 +190,7 @@ async def fetch_device_list_via_component(client: Any) -> dict[str, Any] | None:
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_DEVICE_LIST, exc)
-        component_unanswered(WS_DEVICE_LIST, f"refused: {exc!r}")
+        component_failed(WS_DEVICE_LIST, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError or any other error → legacy (the
@@ -198,7 +198,7 @@ async def fetch_device_list_via_component(client: Any) -> dict[str, Any] | None:
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_DEVICE_LIST, exc
         )
-        component_unanswered(WS_DEVICE_LIST, f"not answered: {exc!r}")
+        component_failed(WS_DEVICE_LIST, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("devices"), list):
@@ -206,7 +206,7 @@ async def fetch_device_list_via_component(client: Any) -> dict[str, Any] | None:
             "%s returned a malformed result (no 'devices' list); falling back to legacy",
             WS_DEVICE_LIST,
         )
-        component_unanswered(WS_DEVICE_LIST, "malformed result")
+        component_failed(WS_DEVICE_LIST, "malformed result")
         return None
     return result
 

@@ -31,7 +31,8 @@ from .component_api import (
     UNKNOWN_COMMAND_CODE,
     component_probe_auth_kind,
     component_supports,
-    component_unanswered,
+    component_failed,
+    component_outdated,
     get_component_caps,
     invalidate_caps,
 )
@@ -359,7 +360,7 @@ class EventCallMixin:
             )
         except HomeAssistantCommandNotSent as exc:
             _stop_on_auth(exc, event_type)
-            component_unanswered(WS_CALL_EVENT, f"not sent: {exc}")
+            component_failed(WS_CALL_EVENT, f"not sent: {exc}", exc)
             return None
         except HomeAssistantConnectionError:
             return _partial_result(event_type, {})
@@ -377,7 +378,7 @@ class EventCallMixin:
         )
         if payload is _UNKNOWN_COMMAND:
             invalidate_caps(self._client)
-            component_unanswered(WS_CALL_EVENT, "unknown_command")
+            component_outdated(WS_CALL_EVENT)
             return None
         fields = event_listener_fields(
             _component_listener_counts(payload, event_type), event_type

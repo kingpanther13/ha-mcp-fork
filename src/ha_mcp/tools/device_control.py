@@ -36,7 +36,7 @@ from ..utils.operation_manager import (
 )
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -1233,7 +1233,7 @@ class DeviceControlTools:
                 WS_BULK_CALL_SERVICE,
                 exc,
             )
-            component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
+            component_failed(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}", exc)
             return None
         # Exception TYPE marks the send boundary: ``HomeAssistantCommandNotSent`` (the
         # readiness guard) is pre-send → legacy, or the embedded server's error. A
@@ -1263,14 +1263,14 @@ class DeviceControlTools:
                 WS_BULK_CALL_SERVICE,
                 exc,
             )
-            component_unanswered(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}")
+            component_failed(WS_BULK_CALL_SERVICE, f"not sent: {exc!r}", exc)
             return None
         except HomeAssistantCommandError as exc:
             if not is_unknown_command(exc):
                 exception_to_structured_error(exc, context={"operations": len(rows)})
             # The command vanished: the next call re-probes.
             invalidate_caps(self.client)
-            component_unanswered(WS_BULK_CALL_SERVICE, f"refused: {exc!r}")
+            component_failed(WS_BULK_CALL_SERVICE, f"refused: {exc!r}", exc)
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantCommandTimeout (the response-wait expired — the batch frame

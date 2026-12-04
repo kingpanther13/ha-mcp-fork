@@ -11,7 +11,7 @@ or got no answer, Core answered ``unknown_command``, the component failed, or
 it reported ``unavailable`` (a Core import or part it needs is missing, or Core
 raised unexpectedly). None of the three writes anything, so a lost answer
 falls back rather than raising, except in the embedded server, which has no
-fallback (``component_unanswered``).
+fallback (``component_failed``).
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from typing import Any, Literal
 from ..client.rest_client import HomeAssistantConnectionError
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
 )
@@ -45,7 +45,7 @@ async def _automation_config(
         )
     except HomeAssistantConnectionError as exc:
         logger.warning("%s %s got no answer: %s", WS_AUTOMATION_CONFIG, action, exc)
-        component_unanswered(WS_AUTOMATION_CONFIG, f"no answer: {exc}")
+        component_failed(WS_AUTOMATION_CONFIG, f"no answer: {exc}", exc)
         return None
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
@@ -55,21 +55,19 @@ async def _automation_config(
             logger.warning(
                 "%s %s failed: %s", WS_AUTOMATION_CONFIG, action, result.get("error")
             )
-        component_unanswered(
-            WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}"
-        )
+        component_failed(
+            WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}", result)
         return None
     reply = result.get("result")
     if not isinstance(reply, dict):
-        component_unanswered(WS_AUTOMATION_CONFIG, f"{action}: no result")
+        component_failed(WS_AUTOMATION_CONFIG, f"{action}: no result")
         return None
     if reply.get("status") == "unavailable":
         logger.warning(
             "%s %s unavailable: %s", WS_AUTOMATION_CONFIG, action, reply.get("error")
         )
-        component_unanswered(
-            WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}"
-        )
+        component_failed(
+            WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}", reply)
         return None
     return reply
 
@@ -79,9 +77,9 @@ async def automation_validate(
 ) -> dict[str, Any] | None:
     """Core's verdict on ``config`` as ``{status, error}``."""
     reply = await _automation_config(client, "validate", config=config)
-    if reply is not None and reply.get("status"):
+    if reply is None or reply.get("status"):
         return reply
-    component_unanswered(WS_AUTOMATION_CONFIG, "validate: no status")
+    component_failed(WS_AUTOMATION_CONFIG, "validate: no status")
     return None
 
 
@@ -90,10 +88,12 @@ async def automation_describe(
 ) -> dict[str, Any] | None:
     """Core's description of every registered trigger or condition, by key."""
     reply = await _automation_config(client, "describe", kind=kind)
-    descriptions = reply.get("descriptions") if reply is not None else None
+    if reply is None:
+        return None
+    descriptions = reply.get("descriptions")
     if isinstance(descriptions, dict):
         return descriptions
-    component_unanswered(WS_AUTOMATION_CONFIG, "describe: no descriptions")
+    component_failed(WS_AUTOMATION_CONFIG, "describe: no descriptions")
     return None
 
 
@@ -114,7 +114,7 @@ async def automation_lookup(
     if domain == "script":
         fields["domain"] = domain
     reply = await _automation_config(client, "lookup", **fields)
-    if reply is None or not isinstance(reply.get("found"), bool):
-        component_unanswered(WS_AUTOMATION_CONFIG, "lookup: no found flag")
+    if reply is not None and not isinstance(reply.get("found"), bool):
+        component_failed(WS_AUTOMATION_CONFIG, "lookup: no found flag")
         return None
     return reply

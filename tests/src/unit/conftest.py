@@ -385,10 +385,9 @@ class _NoComponentPathsTaken(logging.Handler):
 @pytest.fixture
 def no_component_paths() -> Iterator[list[str]]:
     """The ``no_component_only`` paths a test took while Home Assistant served
-    the component; any left in the list fail the test.
-
-    A test that breaks or removes a bridge on purpose carries the
-    ``no_component_path`` marker instead.
+    the component; any left in the list fail the test. Only the
+    ``legacy_component_fallback`` marker (the setting on) lets an outdated or
+    failing component take those paths.
     """
     # By name: importing the module here would import the tools for every test.
     log = logging.getLogger("ha_mcp.tools.no_component")
@@ -404,15 +403,24 @@ def no_component_paths() -> Iterator[list[str]]:
     if handler.taken:
         pytest.fail(
             "Code for installs without the ha_mcp_tools component ran while "
-            f"Home Assistant served it: {handler.taken}. Fix the component path, "
-            "or mark a test that breaks the bridge on purpose with no_component_path."
+            f"Home Assistant served it: {handler.taken}. Fix the component path; "
+            "only a test of the legacy_component_fallback setting may take them."
         )
 
 
 @pytest.fixture(autouse=True)
-def _no_component_path_with_component(request: pytest.FixtureRequest) -> None:
-    if not request.node.get_closest_marker("no_component_path"):
+def _no_component_path_with_component(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Watch for no-component paths, or, under the ``legacy_component_fallback``
+    marker, turn that setting on for the test."""
+    if not request.node.get_closest_marker("legacy_component_fallback"):
         request.getfixturevalue("no_component_paths")
+        return
+    from ha_mcp.config import reset_global_settings
+
+    monkeypatch.setenv("LEGACY_COMPONENT_FALLBACK", "true")
+    reset_global_settings()
 
 
 @pytest.fixture

@@ -26,7 +26,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -73,7 +73,7 @@ async def fetch_config_entries(
     payload. The connection failure is caught on purpose: the callers' legacy
     paths are REST or the REST client's WS bridge, not this pooled socket, so
     a pooled-WS outage must not kill a tool that can still serve the read.
-    The embedded server raises instead (``component_unanswered``).
+    The embedded server raises instead (``component_failed``).
     """
     caps = await get_component_caps(client)
     if not component_supports(caps, "config_entries"):
@@ -100,11 +100,11 @@ async def fetch_config_entries(
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %r", WS_CONFIG_ENTRIES, exc)
-        component_unanswered(WS_CONFIG_ENTRIES, f"refused: {exc!r}")
+        component_failed(WS_CONFIG_ENTRIES, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         logger.warning("%s connection error: %r", WS_CONFIG_ENTRIES, exc)
-        component_unanswered(WS_CONFIG_ENTRIES, f"not answered: {exc!r}")
+        component_failed(WS_CONFIG_ENTRIES, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result") if isinstance(raw, dict) else None
     if not isinstance(result, dict):
@@ -114,7 +114,7 @@ async def fetch_config_entries(
         not isinstance(row, dict) for row in entries
     ):
         logger.debug("%s returned a malformed result", WS_CONFIG_ENTRIES)
-        component_unanswered(WS_CONFIG_ENTRIES, "malformed result")
+        component_failed(WS_CONFIG_ENTRIES, "malformed result")
         return None
     return ComponentEntries(
         rows=list(entries),

@@ -158,7 +158,7 @@ async def test_without_the_component_uses_legacy_two_call_gather(
     assert resp["area_count"] == 1
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_unknown_command_falls_back_and_invalidates_caps(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -180,7 +180,7 @@ async def test_unknown_command_falls_back_and_invalidates_caps(
     invalidated.assert_called_once_with(client)
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_a_refused_read_falls_back_without_invalidating_caps(
     client: HomeAssistantClient, component: HomeAssistantClient, invalidated: MagicMock
 ) -> None:
@@ -195,7 +195,7 @@ async def test_a_refused_read_falls_back_without_invalidating_caps(
     invalidated.assert_not_called()
 
 
-@pytest.mark.no_component_path
+@pytest.mark.legacy_component_fallback
 async def test_connection_drop_falls_back_to_legacy(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -329,7 +329,7 @@ class TestBackupCaptureLegacyFallback:
         "timeout", [True, False], ids=["command-timeout", "connection-error"]
     )
     @pytest.mark.parametrize("make", _CAPTURES)
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_a_failed_component_read_falls_back_to_legacy(
         self,
         hass: HomeAssistant,

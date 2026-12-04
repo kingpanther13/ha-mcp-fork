@@ -10,7 +10,7 @@ from ..client.exceptions import (
     HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
-from .component_api import ask_component, component_unanswered
+from .component_api import ask_component, component_failed
 from .component_devices import fetch_device_via_component
 from .helpers import exception_to_structured_error, raise_tool_error
 from .no_component import no_component_only
@@ -86,7 +86,7 @@ async def _device_members(
         editor = await ask_component(client, "scene_ignored_domains")
     except HomeAssistantConnectionError as exc:
         # A lost reply is no answer, as for the device read below.
-        component_unanswered("ha_mcp_tools/scene_ignored_domains", repr(exc))
+        component_failed("ha_mcp_tools/scene_ignored_domains", repr(exc), exc)
         editor = None
     if editor is None:
         _refuse_without_component(

@@ -117,7 +117,7 @@ async def _registry_fields(
     without an answer), refuses or answers in another shape."""
     from .tools.component_api import (  # import cycle, as _rows
         ask_component,
-        component_unanswered,
+        component_failed,
     )
 
     params = {"registry": registry}
@@ -133,7 +133,7 @@ async def _registry_fields(
             params,
             exc,
         )
-        component_unanswered("ha_mcp_tools/registry_fields", repr(exc))
+        component_failed("ha_mcp_tools/registry_fields", repr(exc), exc)
         return None
     if answer is not None and not _well_formed(answer):
         logger.warning(
@@ -142,7 +142,7 @@ async def _registry_fields(
             params,
             sorted(answer),
         )
-        component_unanswered("ha_mcp_tools/registry_fields", "malformed")
+        component_failed("ha_mcp_tools/registry_fields", "malformed")
         return None
     return answer
 

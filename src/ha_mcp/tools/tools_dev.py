@@ -34,7 +34,7 @@ from ..renamed_tools import current_tool_name
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
     component_supports,
-    component_unanswered,
+    component_failed,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -2033,7 +2033,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 exc,
             )
-            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not sent: {exc!r}")
+            component_failed(WS_SERVER_ENTRY_UPDATE, f"not sent: {exc!r}", exc)
             return None
         deltas: dict[str, Any] = {}
         if pip_spec is not None:
@@ -2053,7 +2053,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 exc,
             )
-            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}")
+            component_failed(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}", exc)
             return None
         except Exception as exc:  # noqa: BLE001
             # HomeAssistantConnectionError (pooled-WS drop) or a plain post-send
@@ -2064,7 +2064,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 exc,
             )
-            component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}")
+            component_failed(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}", exc)
             return None
         result = raw.get("result")
         if not isinstance(result, dict) or not (
@@ -2075,7 +2075,7 @@ class DevTools:
                 WS_SERVER_ENTRY_UPDATE,
                 result,
             )
-            component_unanswered(WS_SERVER_ENTRY_UPDATE, "unusable result")
+            component_failed(WS_SERVER_ENTRY_UPDATE, "unusable result")
             return None
         return {"success": True, "data": self._component_update_data(result)}
 

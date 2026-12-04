@@ -205,7 +205,7 @@ class TestComponentPath:
 
 @pytest.mark.usefixtures("component")
 class TestFallbacks:
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_unknown_command_falls_back_silently(
         self,
         hass: HomeAssistant,
@@ -224,7 +224,7 @@ class TestFallbacks:
         assert bridge_types(spies.bridge).count("config/entity_registry/list") == 1
         assert not fell_back(resp)
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_command_timeout_falls_back_with_warning(
         self,
         hass: HomeAssistant,
@@ -242,7 +242,7 @@ class TestFallbacks:
         spies.states.assert_awaited_once()
         assert fell_back(resp)
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_connection_drop_falls_back_with_warning(
         self,
         hass: HomeAssistant,

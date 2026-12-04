@@ -113,7 +113,7 @@ async def _until_the_leg_is_being_cancelled() -> None:
 class TestDashboardSplitComponentLegFailure:
     """The component leg's failure taxonomy is unchanged by the split."""
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_command_error_falls_back_once(
         self,
         hass: HomeAssistant,
@@ -143,7 +143,7 @@ class TestDashboardSplitComponentLegFailure:
         # split leg's copy was dropped rather than merged on top.
         assert [d["url_path"] for d in resp["dashboards"]] == [_DASHBOARD_PATH]
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_component_error_cancels_slow_dashboard_leg(
         self,
         hass: HomeAssistant,
@@ -172,7 +172,7 @@ class TestDashboardSplitComponentLegFailure:
         assert any("served via legacy path" in w for w in resp["warnings"])
         assert [d["url_path"] for d in resp["dashboards"]] == [_DASHBOARD_PATH]
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_parent_cancellation_settles_the_dashboard_leg(
         self,
         hass: HomeAssistant,
@@ -201,7 +201,7 @@ class TestDashboardSplitComponentLegFailure:
                 await call
             assert not _dashboard_leg_pending()
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_parent_cancellation_during_fallback_settle_propagates(
         self,
         hass: HomeAssistant,
@@ -232,7 +232,7 @@ class TestDashboardSplitComponentLegFailure:
                 with pytest.raises(asyncio.CancelledError):
                     await call
 
-    @pytest.mark.no_component_path
+    @pytest.mark.legacy_component_fallback
     async def test_unknown_command_falls_back_silently(
         self,
         hass: HomeAssistant,

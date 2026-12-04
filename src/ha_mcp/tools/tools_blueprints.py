@@ -32,7 +32,7 @@ from .coercion import JSON_STRING_COERCION
 from .component_api import (
     COMPONENT_INSTALL_HINT,
     ask_component,
-    component_unanswered,
+    component_failed,
 )
 from .helpers import (
     exception_to_structured_error,
@@ -120,7 +120,7 @@ async def _ask_component_safely(
         return await ask_component(client, command, **params)
     except HomeAssistantConnectionError as exc:
         # A failing read counts as a missing component (custom-component.md).
-        component_unanswered(f"ha_mcp_tools/{command}", repr(exc))
+        component_failed(f"ha_mcp_tools/{command}", repr(exc), exc)
         return None
 
 
