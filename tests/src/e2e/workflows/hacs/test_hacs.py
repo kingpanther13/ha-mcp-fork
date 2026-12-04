@@ -136,6 +136,22 @@ async def accept_warning(mcp_client) -> None:
         )
 
 
+def _profile_field(read: dict) -> dict:
+    """The download-source field of the form ``download_source`` returns:
+    Core's formatted ``fields`` with the component, its REST ``data_schema``
+    without."""
+    step = read["data"]["flow_preview"]
+    fields = step["fields"] if "fields" in step else step["data_schema"]
+    return next(f for f in fields if f["name"] == "profile")
+
+
+def _shown(field: dict):
+    """The value the form shows in ``field``, in either shape."""
+    if "suggested_value" in field:
+        return field["suggested_value"]
+    return field["description"]["suggested_value"]
+
+
 def critical_rows(data: dict) -> dict[str, dict]:
     return {row["repository"]: row for row in data["data"]["results"]}
 
@@ -239,10 +255,10 @@ class TestReads:
                 "ha_get_hacs_info", {"action": "download_source"}
             )
 
-        fields = data["data"]["options_schema"]["fields"]
-        profile = next(f for f in fields if f["name"] == "profile")
-        assert "default" in profile["options"], profile
-        assert profile["current"] in profile["options"], profile
+        profile = _profile_field(data)
+        options = profile["selector"]["select"]["options"]
+        assert "default" in options, profile
+        assert _shown(profile) in options, profile
 
 
 @pytest.mark.hacs
@@ -481,15 +497,11 @@ class TestWrites:
         """Only the source the read shows as current is saved: another one
         would switch where the session's later installs come from."""
 
-        def profile(read: dict) -> dict:
-            fields = read["data"]["options_schema"]["fields"]
-            return next(f for f in fields if f["name"] == "profile")
-
         async with MCPAssertions(mcp_client) as mcp:
             before = await mcp.call_tool_success(
                 "ha_get_hacs_info", {"action": "download_source"}
             )
-            current = profile(before)["current"]
+            current = _shown(_profile_field(before))
             await mcp.call_tool_success(
                 "ha_manage_hacs",
                 {"action": "set_download_source", "config": {"profile": current}},
@@ -498,7 +510,7 @@ class TestWrites:
                 "ha_get_hacs_info", {"action": "download_source"}
             )
 
-        assert profile(after)["current"] == current, after
+        assert _shown(_profile_field(after)) == current, after
 
     async def test_clear_new_clears_the_flag(self, mcp_client):
         found = await search(mcp_client, status=["new"], max_results=1)
