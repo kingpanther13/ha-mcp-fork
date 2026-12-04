@@ -214,8 +214,14 @@ async def test_an_answer_of_the_wrong_kind_is_refused_with_core_s_error(
         flow_id=f"derivative:{flow_id}",
         next_step_id="user",
     )
+    assert reply.pop("flow")["handler"] == "derivative"
     assert reply == {"supported": True, "ok": False, "error": core}
     await _step(ws, action="abort", kind="config", flow_id=flow_id)
+
+    gone = await _step(ws, action="abort", kind="config", flow_id=flow_id)
+
+    assert gone["ok"] is False
+    assert "flow" not in gone
 
 
 async def test_a_value_core_rejects_leaves_the_flow_at_its_form(

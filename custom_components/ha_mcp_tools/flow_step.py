@@ -356,7 +356,11 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     modified_before = entry.modified_at if entry else None
     ok, answer = await _call_core(hass, msg["ha_mcp_context"], tool, args)
     if not ok:
-        return {"supported": True, "ok": False, "error": answer}
+        refusal: dict[str, Any] = {"supported": True, "ok": False, "error": answer}
+        # Core's record of the flow, when the refusal left it open.
+        if (still := _open_flow(hass, flow_id, managers)) is not None:
+            refusal["flow"] = {"manager": still[0], **still[1]}
+        return refusal
     if msg["action"] != "start":
         answer["flow_id"] = msg.get("flow_id")
     elif msg["kind"] == "repair":
