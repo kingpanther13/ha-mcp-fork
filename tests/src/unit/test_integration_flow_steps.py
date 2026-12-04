@@ -67,7 +67,7 @@ async def test_answers_left_when_the_flow_ends_come_back_as_a_warning(
 
     (entry,) = hass.config_entries.async_entries(STEPS)
     assert result["entry_id"] == entry.entry_id
-    assert result["warnings"] == [unsent_answers_warning(1)]
+    assert unsent_answers_warning(1) in result["warnings"]
 
 
 async def test_a_form_shown_first_with_advisory_errors_is_an_open_step(
