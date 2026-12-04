@@ -74,7 +74,7 @@ from .addon_ws_messages import (
     body_bytes,
     build_ws_result,
     run_ws_session,
-    ws_call,
+    websocket_call,
 )
 from .coercion import JSON_STRING_COERCION
 from .helpers import (
@@ -1286,8 +1286,8 @@ async def _call_addon_ws(
         ],
     )
 
-    # 3. Running as the app, only the component reaches the app's ingress.
     headers = httpx.Headers(call.headers)
+    # 3. Running as the app, only the component reaches the app's ingress.
     if port is None and is_running_in_addon():
         ws_url = f"{addon.get('ingress_entry', '')}/{normalized}"
         reply = await ask_app_ingress_ws(client, addon, normalized, call)
@@ -1844,15 +1844,15 @@ async def _call_addon_api(
         slug: App slug (e.g., "<prefix>_nodered")
         path: API path relative to app root (e.g., "/flows")
         method: HTTP method (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)
-        body: Request body for POST/PUT/PATCH (dict, list, or pre-encoded text)
+        body: Request body (dict, list, pre-encoded text, or raw bytes)
         timeout: Request timeout in seconds (default 30)
         port: Override port to connect to (e.g., direct access port instead of ingress port)
         offset: Skip this many items in array responses (default 0)
         limit: Return at most this many items from array responses
         python_transform: Optional sandboxed Python expression applied to the
             parsed response body. The variable ``response`` is bound to
-            ``dict | list | str`` depending on content-type. Transform runs
-            after offset/limit slicing.
+            ``dict | list | str`` depending on content-type (base64 text for
+            a body that is not text). Transform runs after offset/limit slicing.
         raw: Internal flag — when True, skip the size-based truncation that
             otherwise replaces large array/object responses with an error
             placeholder. Used by array_patch mode in ha_manage_app, which
@@ -1863,7 +1863,8 @@ async def _call_addon_api(
             cookie goes beside the session cookie; direct-port routes add no
             internal headers. When a body is supplied, its derived
             `Content-Type` overrides a caller value for structured JSON, while
-            a pre-encoded string keeps its explicit media type. Use this for app API
+            a pre-encoded string or raw bytes keep their explicit media type
+            (bytes default to application/octet-stream). Use this for app API
             requirements like Node-RED's `Node-RED-Deployment-Type` header.
     """
     # 1. Sanitize path to prevent traversal attacks (including URL-encoded)
@@ -1890,7 +1891,7 @@ async def _call_addon_api(
 
     # 3. Body framing. HTTP header names are case-insensitive. A structured body
     # is JSON; a pre-encoded string keeps the caller's media type, else JSON;
-    # bytes keep it, else are untyped.
+    # bytes keep it, else are application/octet-stream.
     request_headers = httpx.Headers(extra_headers)
     if isinstance(body, dict | list):
         request_headers["Content-Type"] = "application/json"
@@ -2186,6 +2187,7 @@ class AddOnTools:
             "summarize",
             "subprotocols",
             "send_messages",
+            "wait_for_close",
         }
     )
 
@@ -2287,13 +2289,15 @@ class AddOnTools:
         self, result: dict[str, Any], slug: str, key: str
     ) -> None:
         """Supervisor accepts the start of an app that then exits, so the
-        result carries the state the app is left in."""
+        result carries the state Supervisor reports right after."""
         try:
             info = await _supervisor_api_call(self._client, f"/addons/{slug}/info")
-        except ToolError:
+        except ToolError as exc:
+            payload = _tool_error_payload(exc)
+            cause = payload["error"].get("message") if payload else str(exc)
             result["warnings"] = [
-                f"Supervisor accepted the {key}, but the app's state could not be "
-                f"read back; check ha_get_app(slug={slug!r})."
+                f"Supervisor accepted the {key}, but reading the app's state "
+                f"failed ({cause}); check ha_get_app(slug={slug!r})."
             ]
             return
         result["state"] = state = info["result"].get("state")
@@ -2306,22 +2310,15 @@ class AddOnTools:
     async def _write_stdin(
         self, slug: str, options: dict[str, Any] | None
     ) -> dict[str, Any]:
-        """Write to the app's standard input through Core's ``hassio.app_stdin``."""
-        if not options or set(options) != {"input"}:
-            raise_tool_error(
-                create_validation_error(
-                    "action='stdin' takes action_options={'input': <object or "
-                    "string>} and nothing else.",
-                    parameter="action_options",
-                )
-            )
+        """Write to the app's standard input through Core's ``hassio.app_stdin``,
+        which judges the payload."""
         try:
             reply = await self._client.send_websocket_message(
                 {
                     "type": "call_service",
                     "domain": "hassio",
                     "service": "app_stdin",
-                    "service_data": {"app": slug, "input": options["input"]},
+                    "service_data": {"app": slug, **(options or {})},
                 }
             )
             if not reply.get("success"):
@@ -2336,39 +2333,38 @@ class AddOnTools:
         self, action: str, registry: str | None, login: dict[str, Any] | None
     ) -> dict[str, Any]:
         """Save or remove a container registry login, as the Apps page's
-        Registries tab does. Supervisor judges the login."""
+        Registries tab does. Supervisor judges the hostname and the login."""
         key = action.lower().strip()
         hostname = (registry or "").strip()
-        # The hostname becomes one segment of Supervisor's endpoint.
-        if hostname in (".", "..") or not re.fullmatch(r"[^\s/?#%]+", hostname):
+        if not hostname:
             raise_tool_error(
                 create_validation_error(
                     f"action='{key}' requires 'registry', the registry's hostname.",
                     parameter="registry",
                 )
             )
-        if key == "remove_registry":
-            await _supervisor_api_call(
-                self._client, f"/docker/registries/{hostname}", method="DELETE"
-            )
-        else:
-            if not login:
-                raise_tool_error(
-                    create_validation_error(
-                        "action='add_registry' takes the login in action_options: "
-                        "{'username': ..., 'password': ...}.",
-                        parameter="action_options",
-                    )
-                )
-            password = login.get("password")
+        if key == "add_registry":
+            password = (login or {}).get("password")
             if redaction_enabled() and isinstance(password, str) and password:
                 register_known_secret_values({password})
             await _supervisor_api_call(
                 self._client,
                 "/docker/registries",
                 method="POST",
-                data={hostname: login},
+                data={hostname: login or {}},
             )
+            return {"success": True, "action": key, "registry": hostname}
+        # Here the hostname becomes one segment of Supervisor's endpoint.
+        if hostname in (".", "..") or not re.fullmatch(r"[^\s/?#%]+", hostname):
+            raise_tool_error(
+                create_validation_error(
+                    "'registry' is the registry's bare hostname, without a path.",
+                    parameter="registry",
+                )
+            )
+        await _supervisor_api_call(
+            self._client, f"/docker/registries/{hostname}", method="DELETE"
+        )
         return {"success": True, "action": key, "registry": hostname}
 
     async def _store_latest_versions(self) -> dict[str, dict[str, Any]]:
@@ -2846,7 +2842,7 @@ class AddOnTools:
         if body is not None:
             raise_tool_error(
                 create_validation_error(
-                    "array_patch builds the POST body itself; remove the explicit 'body' parameter",
+                    "array_patch builds the POST body itself; remove 'body' / 'body_base64'",
                     parameter="array_patch",
                 )
             )
@@ -2992,7 +2988,7 @@ class AddOnTools:
         timeout: int | None,
         body_base64: str | None,
     ) -> list[tuple[str, str]]:
-        """Collect (param_name, display) pairs for WS/transform params that are non-default and invalid when config mode is active."""
+        """Collect (param_name, display) pairs for the remaining proxy-mode params that are set: refused in config and action modes, and the WebSocket-only ones outside WebSocket mode."""
         given = [
             ("wait_for_close", not wait_for_close, "wait_for_close=False"),
             (
@@ -3147,27 +3143,18 @@ class AddOnTools:
         repository: str | None,
         registry: str | None,
         action_options: dict[str, Any] | None,
-        **others: Any,
+        *,
+        slug: str,
+        path: str | None,
+        config_data: dict[str, Any],
+        proxy_overrides: list[tuple[str, str]],
     ) -> dict[str, Any] | None:
         """Run a store-wide, store-repository or registry action; None for any
-        other call. ``repository`` and ``registry`` belong to those actions only."""
+        other call. ``repository`` and ``registry`` each belong to their own
+        two actions only."""
         key = (action or "").lower().strip()
-        if key in self._REGISTRY_ACTIONS:
-            self._reject_store_action_conflicts(
-                key,
-                repository=repository,
-                scope="(registry mode) changes Supervisor's container registry logins",
-                takes="'action', 'registry' and, to add one, 'action_options'",
-                **others,
-            )
-            return await self._execute_registry_action(key, registry, action_options)
-        if key in self._STORE_ACTIONS:
-            self._reject_store_action_conflicts(key, repository=repository, **others)
-            return await self._execute_check_updates()
-        if key in self._REPOSITORY_ACTIONS:
-            return await self._dispatch_repository_action(key, repository, **others)
         for name, value in (("registry", registry), ("repository", repository)):
-            if value is not None:
+            if value is not None and key not in (f"add_{name}", f"remove_{name}"):
                 raise_tool_error(
                     create_validation_error(
                         f"'{name}' is valid only with action='add_{name}' or "
@@ -3175,6 +3162,37 @@ class AddOnTools:
                         parameter=name,
                     )
                 )
+        if key in self._REGISTRY_ACTIONS:
+            self._reject_store_action_conflicts(
+                key,
+                slug=slug,
+                repository=repository,
+                path=path,
+                config_data=config_data,
+                proxy_overrides=proxy_overrides,
+                scope="(registry mode) changes Supervisor's container registry logins",
+                takes="'action', 'registry' and, to add one, 'action_options'",
+            )
+            return await self._execute_registry_action(key, registry, action_options)
+        if key in self._STORE_ACTIONS:
+            self._reject_store_action_conflicts(
+                key,
+                slug=slug,
+                repository=repository,
+                path=path,
+                config_data=config_data,
+                proxy_overrides=proxy_overrides,
+            )
+            return await self._execute_check_updates()
+        if key in self._REPOSITORY_ACTIONS:
+            return await self._dispatch_repository_action(
+                key,
+                repository,
+                slug=slug,
+                path=path,
+                config_data=config_data,
+                proxy_overrides=proxy_overrides,
+            )
         return None
 
     async def _execute_http_proxy(
@@ -3340,7 +3358,7 @@ class AddOnTools:
                 slug,
                 path,
                 port,
-                ws_call(
+                websocket_call(
                     body=sent,
                     send_messages=send_messages,
                     subprotocols=subprotocols,
@@ -3438,7 +3456,8 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
 
         Do not use this tool to change app state or configuration; use
         ``ha_manage_app``. Use ``slug`` for details, ``source="installed"`` for an
-        inventory, or ``source="available"`` for store discovery.
+        inventory, ``source="available"`` for store discovery, or
+        ``source="registries"`` for the container registry logins.
 
         Requires Home Assistant OS or Supervised.
         """
@@ -3464,8 +3483,9 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                 description="App (add-on) slug (e.g., '<prefix>_nodered', '<prefix>_frigate'). Slug"
                 " prefixes vary by app repository — call ha_get_app() to discover the "
                 "actual installed slug. Required except for action='add_repository' / "
-                "'remove_repository' (which take 'repository' instead) and "
-                "action='check_updates' (which takes neither).",
+                "'remove_repository' (which take 'repository' instead), "
+                "action='add_registry' / 'remove_registry' (which take 'registry') and "
+                "action='check_updates' (which takes none of them).",
                 default="",
             ),
         ] = "",
@@ -3557,7 +3577,8 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                 "responses; command names and body schemas are app/version-specific. "
                 "Text frames come back as parsed JSON or text; a binary frame as "
                 "{'binary': <UTF-8 text>}, or {'binary_base64': <base64>} when it is "
-                "not UTF-8. Terminal escape sequences are stripped from text.",
+                "not UTF-8. Terminal escape sequences are stripped from text frames "
+                "and from a binary frame's text.",
                 default=False,
             ),
         ] = False,
@@ -3578,6 +3599,7 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                 "bounded by an internal safety ceiling. None = collect up to the "
                 "ceiling.",
                 default=None,
+                ge=0,
             ),
         ] = None,
         message_offset: Annotated[
@@ -3586,6 +3608,7 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                 description="Proxy mode only. WebSocket: drop this many messages from the start of "
                 "the collected list before returning.",
                 default=0,
+                ge=0,
             ),
         ] = 0,
         summarize: Annotated[
@@ -3735,15 +3758,16 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
             JSON_STRING_COERCION,
             Field(
                 description=(
-                    "Payload for a lifecycle action, sent to Supervisor's action "
-                    "endpoint as given; Supervisor refuses keys the action does not "
-                    "take. update: backup=true backs the app up first. uninstall: "
+                    "Payload of an action. A lifecycle action's goes to Supervisor's "
+                    "action endpoint as given; Supervisor refuses keys the action does "
+                    "not take. update: backup=true backs the app up first. uninstall: "
                     "remove_config=true also deletes the app's own config folder "
                     "(/addon_configs/<slug>) when it uses one; the app's data is "
                     "always removed. rebuild: force=true. Actions wait for "
-                    "completion, so background=true is refused. stdin: {'input': "
-                    "<object or string>}, which Core JSON-encodes before Supervisor "
-                    "writes it. add_registry: the login, {'username': ..., "
+                    "completion, so background=true is refused. stdin: the data of "
+                    "Core's hassio.app_stdin action, {'input': <object or string>}, "
+                    "which Core JSON-encodes before Supervisor writes it. "
+                    "add_registry: the login Supervisor stores, {'username': ..., "
                     "'password': ...}."
                 )
             ),
@@ -3754,7 +3778,8 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
                 description="Lifecycle mode: run a Supervisor app (add-on) action. One of "
                 "'install', 'uninstall', 'start', 'stop', 'restart', 'rebuild', "
                 "'update', 'stdin' (write action_options' input to the app's standard "
-                "input). 'start' and 'restart' return the 'state' the app is left in. "
+                "input). 'start' and 'restart' return the 'state' Supervisor reports "
+                "right after. "
                 "'install'/'update' require the app's repository to be "
                 "registered (it appears in ha_get_app(source='available')); 'rebuild' "
                 "is for a local app whose source changed but whose version did not. "
@@ -3817,7 +3842,8 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
         before retrying. That cannot prove whether ``restart`` or ``rebuild``
         ran; inspect Supervisor jobs and logs and do not automatically replay
         them. For a proxy or array-patch write, query the target app's own read
-        API before retrying.
+        API before retrying. An HTTP answer that is not text comes back as base64
+        with ``response_encoding="base64"``.
         """
         return await tools.manage_addon(
             slug=slug,

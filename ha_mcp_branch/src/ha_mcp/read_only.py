@@ -308,7 +308,7 @@ READ_ONLY_EXEMPT_TOOLS: dict[str, ReadOnlyExemption] = {
     ),
     "ha_manage_app": ReadOnlyExemption(
         _addon_write,
-        "HTTP GET, HEAD and OPTIONS proxy reads of add-on APIs (slug + path, "
+        "HTTP GET, HEAD and OPTIONS proxy reads of app (add-on) APIs (slug + path, "
         "method='GET', 'HEAD' or 'OPTIONS')",
     ),
     "ha_manage_energy_prefs": ReadOnlyExemption(

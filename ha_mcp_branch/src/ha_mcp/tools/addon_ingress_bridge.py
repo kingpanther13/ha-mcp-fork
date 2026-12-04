@@ -167,7 +167,7 @@ async def ask_app_ingress_ws(
         send=send,
     )
     if "sent" in reply:
-        reply["sent"] -= len(first)
+        reply["sent"] = max(0, reply["sent"] - len(first))
     return reply
 
 
