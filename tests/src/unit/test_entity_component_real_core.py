@@ -13,7 +13,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_mcp_tools import websocket_api
@@ -29,10 +28,7 @@ _WITHOUT_ENRICHMENT = "the entries come without area, floor, label_names and ful
 _WITHOUT_ENTITY_INFO = "the listing comes without entity_info (names and areas)"
 
 
-@pytest.fixture(autouse=True)
-async def _core(hass: HomeAssistant) -> None:
-    for domain in ("config", "homeassistant"):
-        assert await async_setup_component(hass, domain, {})
+pytestmark = pytest.mark.usefixtures("core_registries")
 
 
 @pytest.fixture

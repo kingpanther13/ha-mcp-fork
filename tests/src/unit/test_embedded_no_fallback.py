@@ -14,7 +14,6 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.setup import async_setup_component
 
 from ha_mcp import config
 from ha_mcp.client.rest_client import HomeAssistantClient
@@ -28,11 +27,7 @@ from ._component_frames import older_component
 from ._tool_errors import rejected_call_body
 
 
-@pytest.fixture(autouse=True)
-async def _core(hass: HomeAssistant) -> None:
-    """Core's own exposure list and registry commands."""
-    for domain in ("config", "homeassistant"):
-        assert await async_setup_component(hass, domain, {})
+pytestmark = pytest.mark.usefixtures("core_registries")
 
 
 @pytest.fixture

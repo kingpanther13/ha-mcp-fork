@@ -117,6 +117,16 @@ async def component_core_client(
 
 
 @pytest.fixture
+async def core_registries(hass: HomeAssistant) -> None:
+    """Core's registry commands (``config``) and entity exposure
+    (``homeassistant``)."""
+    from homeassistant.setup import async_setup_component
+
+    for domain in ("config", "homeassistant"):
+        assert await async_setup_component(hass, domain, {})
+
+
+@pytest.fixture
 async def flow_step_client(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> HomeAssistantClient:
