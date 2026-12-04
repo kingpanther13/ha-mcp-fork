@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from .const import DOMAIN
 from .flow_format import _flow_domain, _flow_strings, translations
-from .flow_record import flow_manager, flow_record
+from .flow_record import MANAGERS, flow_manager, flow_record
 
 if TYPE_CHECKING:
     from homeassistant.core import Context, HomeAssistant
@@ -165,6 +165,30 @@ def _subentry_ids(hass: HomeAssistant, entry_id: str | None) -> set[str]:
     return set(entry.subentries) if entry else set()
 
 
+def _open_flow_ids(hass: HomeAssistant) -> dict[str, set[str]]:
+    """The ids of the flows open in each of Core's flow managers."""
+    held = {name: flow_manager(hass, name) for name in MANAGERS}
+    return {
+        name: {flow["flow_id"] for flow in manager.async_progress()}
+        for name, manager in held.items()
+        if manager is not None
+    }
+
+
+def _new_flows(
+    hass: HomeAssistant, before: dict[str, set[str]], own: Any
+) -> list[dict[str, Any]]:
+    """Core's records of the flows opened since ``before``, other than the
+    call's own. Core's formatter drops a result's ``next_flow``."""
+    found: list[dict[str, Any]] = []
+    for name, ids in _open_flow_ids(hass).items():
+        for flow_id in sorted(ids - before.get(name, set()) - {own}):
+            record = flow_record(hass, {"manager": name, "flow_id": flow_id})
+            if record.pop("found"):
+                found.append({"manager": name, "flow_id": flow_id, **record})
+    return found
+
+
 def _placeholders(
     hass: HomeAssistant, manager: str, flow_id: str, issue: Any
 ) -> dict[str, Any]:
@@ -295,10 +319,12 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
         tool, args = _continue_call(hass, msg, held)
     parent = _subentry_parent(msg, held)
     before = _subentry_ids(hass, parent)
+    open_before = _open_flow_ids(hass)
     ok, answer = await _call_core(hass, msg["ha_mcp_context"], tool, args)
     if not ok:
         return {"supported": True, "ok": False, "error": answer}
     reply = await _step_reply(hass, msg, answer, managers)
+    reply["new_flows"] = _new_flows(hass, open_before, answer.get("flow_id"))
     if answer.get("type") == "create_entry" and parent is not None:
         # Core's answer does not name the subentry it added.
         added = _subentry_ids(hass, parent) - before

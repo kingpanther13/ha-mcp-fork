@@ -22,6 +22,7 @@ from homeassistant.config_entries import (
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    FlowType,
     SubentryFlowResult,
 )
 from homeassistant.core import Context, HomeAssistant, callback
@@ -325,6 +326,8 @@ _PROBE_STRINGS = {
     },
 }
 _NAME = vol.Schema({vol.Required("name"): str})
+# The name that makes the probe flow end by handing over to a second flow.
+_CHAINED = "then another"
 
 
 class _ItemFlow(ConfigSubentryFlow):
@@ -367,6 +370,15 @@ class _ProbeFlow(ConfigFlow):
     async def async_step_named(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        if user_input is not None and user_input["name"] == _CHAINED:
+            follow_up = await self.hass.config_entries.flow.async_init(
+                _PROBE, context={"source": "user"}
+            )
+            return self.async_create_entry(
+                title=_CHAINED,
+                data={},
+                next_flow=(FlowType.CONFIG_FLOW, follow_up["flow_id"]),
+            )
         if user_input is not None:
             return self.async_create_entry(title=user_input["name"], data={})
         return self.async_show_form(
@@ -535,3 +547,39 @@ async def test_a_fix_flow_is_started_and_finished_through_core_s_repair_tools(
     )
     assert fixed["step"]["type"] == "create_entry"
     assert not issue_exists(hass, MENU)
+
+
+@pytest.mark.usefixtures("probe")
+async def test_a_flow_core_opens_as_a_follow_up_is_reported(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core's formatter drops a finished flow's next_flow, so a flow that
+    hands over to another would leave the caller without the second flow."""
+    started = await _step(ws, action="start", kind="config", domain=_PROBE)
+    flow_id = started["step"]["flow_id"]
+    assert started["new_flows"] == []
+    await _step(
+        ws, action="continue", kind="config", flow_id=flow_id, next_step_id="named"
+    )
+
+    finished = await _step(
+        ws,
+        action="continue",
+        kind="config",
+        flow_id=flow_id,
+        user_input={"name": _CHAINED},
+    )
+
+    assert finished["step"]["type"] == "create_entry"
+    (follow_up,) = hass.config_entries.flow.async_progress_by_handler(_PROBE)
+    assert finished["new_flows"] == [
+        {
+            "manager": "config",
+            "flow_id": follow_up["flow_id"],
+            "handler": _PROBE,
+            "source": "user",
+            "entry_id": None,
+            "subentry_id": None,
+            "issue_id": None,
+        }
+    ]
