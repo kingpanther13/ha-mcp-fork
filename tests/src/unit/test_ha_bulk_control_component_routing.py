@@ -72,10 +72,7 @@ async def _never_ran(
             await _bulk(client, TWO_OPS)
         else:
             body = await rejected_call_body(_bulk(client, TWO_OPS))
-            assert (body.get("component_path"), body["error"]["code"]) == (
-                BULK,
-                error,
-            ) or body["error"]["code"] == error
+            assert body["error"]["code"] == error
 
     assert post.await_count == (2 if fallback else 0)
     assert len(devices.calls) == (2 if fallback else 0)

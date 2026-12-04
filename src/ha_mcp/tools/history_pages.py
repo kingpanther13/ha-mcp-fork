@@ -142,9 +142,23 @@ async def history_pages(
         answer = None
     if answer is not None and isinstance(answer.get("entities"), dict):
         return answer["entities"], []
+    if answer == {}:
+        # The component's answer to a query Core's schema refuses: Core's own
+        # command gives the refusal and its code.
+        await _core_refusal(client, query)
     if answer is not None:
         component_failed("ha_mcp_tools/history_page", "reply without entities")
     return await _core_history_pages(client, query, limit, offset, order, start, until)
+
+
+async def _core_refusal(client: Any, query: dict[str, Any]) -> dict[str, Any]:
+    """Core's own reply to ``query``; raises its refusal."""
+    reply: dict[str, Any] = await client.send_websocket_message(
+        {"type": "history/history_during_period", **query}
+    )
+    if not reply.get("success"):
+        raise_recorder_refusal("history", reply, query["entity_ids"])
+    return reply
 
 
 @no_component_only
@@ -157,11 +171,7 @@ async def _core_history_pages(
     start: float,
     until: float | None,
 ) -> tuple[dict[str, Any], list[str]]:
-    reply = await client.send_websocket_message(
-        {"type": "history/history_during_period", **query}
-    )
-    if not reply.get("success"):
-        raise_recorder_refusal("history", reply, query["entity_ids"])
+    reply = await _core_refusal(client, query)
     pages: dict[str, Any] = {}
     for entity_id, all_rows in reply["result"].items():
         rows = all_rows
