@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from .const import DOMAIN
 from .flow_format import _flow_domain, _flow_strings, translations
-from .flow_record import MANAGERS, flow_manager, flow_record
+from .flow_record import flow_manager, flow_record
 
 if TYPE_CHECKING:
     from homeassistant.core import Context, HomeAssistant
@@ -89,7 +89,8 @@ def _continue_call(
     else:
         tool = "config__configure_flow"
         found = _flow_domain(hass, held[0], held[1]["handler"]) if held else None
-        if flow_id is not None:
+        # An id Core handed out (``<domain>:<suffix>``) goes back unchanged.
+        if flow_id is not None and ":" not in flow_id:
             flow_id = _qualified(found[0] if found else None, flow_id)
     if flow_id is not None:
         args["flow_id"] = flow_id
@@ -124,14 +125,13 @@ async def _call_core(
     return True, cast(dict[str, Any], result.data["result"])
 
 
-def _started_flow_id(hass: HomeAssistant, step: dict[str, Any]) -> str | None:
-    """The full id of the config flow Core's start tool names by short id,
-    while the flow is open."""
+def _resolved_flow_id(hass: HomeAssistant, short_id: str) -> str | None:
+    """The full id of the open config flow Core names by ``short_id``."""
     from homeassistant.components.config.llm import _resolve_short_flow_id
     from homeassistant.exceptions import HomeAssistantError
 
     try:
-        _manager, flow = _resolve_short_flow_id(hass, step["flow_id"])
+        _manager, flow = _resolve_short_flow_id(hass, short_id)
     except HomeAssistantError:
         return None
     return str(flow["flow_id"])
@@ -163,30 +163,6 @@ def _subentry_parent(
 def _subentry_ids(hass: HomeAssistant, entry_id: str | None) -> set[str]:
     entry = hass.config_entries.async_get_entry(entry_id) if entry_id else None
     return set(entry.subentries) if entry else set()
-
-
-def _open_flow_ids(hass: HomeAssistant) -> dict[str, set[str]]:
-    """The ids of the flows open in each of Core's flow managers."""
-    held = {name: flow_manager(hass, name) for name in MANAGERS}
-    return {
-        name: {flow["flow_id"] for flow in manager.async_progress()}
-        for name, manager in held.items()
-        if manager is not None
-    }
-
-
-def _new_flows(
-    hass: HomeAssistant, before: dict[str, set[str]], own: Any
-) -> list[dict[str, Any]]:
-    """Core's records of the flows opened since ``before``, other than the
-    call's own. Core's formatter drops a result's ``next_flow``."""
-    found: list[dict[str, Any]] = []
-    for name, ids in _open_flow_ids(hass).items():
-        for flow_id in sorted(ids - before.get(name, set()) - {own}):
-            record = flow_record(hass, {"manager": name, "flow_id": flow_id})
-            if record.pop("found"):
-                found.append({"manager": name, "flow_id": flow_id, **record})
-    return found
 
 
 def _placeholders(
@@ -277,26 +253,46 @@ async def _add_texts(
         _put_selector_labels(step["fields"], selectors, domain)
 
 
-def _full_flow_id(
-    hass: HomeAssistant, msg: dict[str, Any], step: dict[str, Any]
-) -> str | None:
-    if msg["action"] != "start":
-        return msg.get("flow_id")
-    if msg["kind"] == "repair":
-        return str(step["flow_id"])
-    return _started_flow_id(hass, step)
+def _caller_flow_id(hass: HomeAssistant, msg: dict[str, Any]) -> str | None:
+    """The full id of the flow a continue or abort names."""
+    flow_id = msg.get("flow_id")
+    if flow_id is None or ":" not in flow_id or msg["kind"] == "repair":
+        return flow_id
+    return _resolved_flow_id(hass, flow_id)
+
+
+def _open_flow_ids(hass: HomeAssistant) -> dict[str, list[str]]:
+    """The open flows of every flow manager Core serves, by manager."""
+    found: dict[str, list[str]] = {}
+    for name in (*_CONFIG_MANAGERS, _REPAIRS):
+        if (manager := flow_manager(hass, name)) is not None:
+            found[name] = [flow["flow_id"] for flow in manager.async_progress()]
+    return found
+
+
+def _new_flows(
+    hass: HomeAssistant, before: dict[str, list[str]], own: str | None
+) -> list[dict[str, Any]]:
+    """Core's records of the flows the call opened beside its own, such as
+    the one a result's ``next_flow`` names (Core's formatter drops it)."""
+    flows = []
+    for name, ids in _open_flow_ids(hass).items():
+        for flow_id in ids:
+            if flow_id == own or flow_id in before.get(name, ()):
+                continue
+            record = flow_record(hass, {"manager": name, "flow_id": flow_id})
+            if record.pop("found"):
+                flows.append({"manager": name, "flow_id": flow_id, **record})
+    return flows
 
 
 async def _step_reply(
     hass: HomeAssistant,
-    msg: dict[str, Any],
     step: dict[str, Any],
+    flow_id: str | None,
     managers: tuple[str, ...],
 ) -> dict[str, Any]:
     reply: dict[str, Any] = {"supported": True, "ok": True, "step": step}
-    flow_id = _full_flow_id(hass, msg, step)
-    if flow_id is not None:
-        step["flow_id"] = flow_id
     held = _open_flow(hass, flow_id, managers)
     if held is not None:
         manager, record = held
@@ -311,11 +307,12 @@ async def _step_reply(
 async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     """Start, inspect, answer or abort a flow through Core's own flow tool."""
     managers = (_REPAIRS,) if msg["kind"] == "repair" else _CONFIG_MANAGERS
-    held = None
+    held, flow_id = None, None
     if msg["action"] == "start":
         tool, args = _start_call(hass, msg)
     else:
-        held = _open_flow(hass, msg.get("flow_id"), managers)
+        flow_id = _caller_flow_id(hass, msg)
+        held = _open_flow(hass, flow_id, managers)
         tool, args = _continue_call(hass, msg, held)
     parent = _subentry_parent(msg, held)
     before = _subentry_ids(hass, parent)
@@ -323,8 +320,15 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     ok, answer = await _call_core(hass, msg["ha_mcp_context"], tool, args)
     if not ok:
         return {"supported": True, "ok": False, "error": answer}
-    reply = await _step_reply(hass, msg, answer, managers)
-    reply["new_flows"] = _new_flows(hass, open_before, answer.get("flow_id"))
+    if msg["action"] != "start":
+        answer["flow_id"] = msg.get("flow_id")
+    elif msg["kind"] == "repair":
+        flow_id = answer["flow_id"]
+    # A flow that already ended keeps the id Core gave it.
+    elif (flow_id := _resolved_flow_id(hass, answer["flow_id"])) is not None:
+        answer["flow_id"] = flow_id
+    reply = await _step_reply(hass, answer, flow_id, managers)
+    reply["new_flows"] = _new_flows(hass, open_before, flow_id)
     if answer.get("type") == "create_entry" and parent is not None:
         # Core's answer does not name the subentry it added.
         added = _subentry_ids(hass, parent) - before
