@@ -52,7 +52,7 @@ def _do_registries(hass: HomeAssistant, params: dict[str, Any]) -> dict[str, Any
 
     view = _resolve_registries(hass)
     result: dict[str, Any] = {}
-    # A requested registry whose accessor drifted (raised / renamed → ``None`` via
+    # A requested registry whose accessor drifted (raised → ``None`` via
     # ``_safe``) RAISES → server command-error fallback to the legacy WS list,
     # rather than serving a well-formed empty list the capture pipeline would read
     # as "this entity does not exist" and silently skip. A present-but-empty
@@ -202,8 +202,8 @@ def _area_row(area: Any) -> dict[str, Any]:
 def _category_rows(hass: HomeAssistant, scopes: list[str]) -> dict[str, Any]:
     """``{scope: [category rows]}`` for each requested scope (categories are scoped).
 
-    A drifted category registry (``None`` — ``cr.async_get`` raised or was
-    renamed) RAISES rather than serving ``{scope: []}`` for every scope, so the
+    A drifted category registry (``None`` — ``cr.async_get`` raised) RAISES
+    rather than serving ``{scope: []}`` for every scope, so the
     server falls back to the legacy ``config/category_registry/list`` instead of
     trusting an empty map.
     """
