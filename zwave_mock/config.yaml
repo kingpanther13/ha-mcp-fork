@@ -1,0 +1,12 @@
+name: "Z-Wave mock (dev env)"
+version: "0.0.2"
+slug: "zwave_mock"
+description: "tests/zwave_mock: a Z-Wave JS server on the mock controller of zwave-js, one switch node"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: manual
+ports:
+  3000/tcp: 3000

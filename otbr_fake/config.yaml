@@ -1,0 +1,16 @@
+name: "OTBR fake (dev env)"
+version: "0.0.1"
+slug: "otbr_fake"
+description: "Fake OpenThread Border Router REST API for the otbr integration, no Thread radio"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: manual
+ports:
+  8081/tcp: 8081
+options:
+  dataset: false
+schema:
+  dataset: bool

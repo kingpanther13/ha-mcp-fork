@@ -1,0 +1,13 @@
+name: "Dev env files"
+version: "0.0.1"
+slug: "devenv_files"
+description: "Copies dev-env-only custom integrations into the Home Assistant config directory, then exits"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: once
+boot: manual
+map:
+  - type: homeassistant_config
+    read_only: false
