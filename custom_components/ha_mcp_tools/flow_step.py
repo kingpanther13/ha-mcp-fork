@@ -223,11 +223,14 @@ def _put_selector_labels(
                 if found:
                     field["option_labels"] = found
             elif kind == "object":
-                found = {
-                    name: strings[f"{prefix}.fields.{name}.name"]
+                # A field's label is its ``name`` string, or, in the older
+                # form Core's translations still accept, the string itself.
+                labels = {
+                    name: strings.get(f"{prefix}.fields.{name}.name")
+                    or strings.get(f"{prefix}.fields.{name}")
                     for name in cfg.get("fields") or {}
-                    if f"{prefix}.fields.{name}.name" in strings
                 }
+                found = {name: label for name, label in labels.items() if label}
                 if found:
                     field["field_labels"] = found
 
