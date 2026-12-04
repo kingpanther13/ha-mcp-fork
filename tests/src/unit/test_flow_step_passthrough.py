@@ -10,9 +10,10 @@ registry), so a helper or selector Core adds is covered without a test change.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable
 from importlib.resources import files
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import probatio
 import pytest
@@ -134,7 +135,7 @@ async def _menu_choices(hass: HomeAssistant, helper_type: str) -> list[str | Non
     )
     manager.async_abort(first["flow_id"])
     if first["type"] is FlowResultType.MENU:
-        return [None, *first["menu_options"]]
+        return [None, *cast(Iterable[str], first["menu_options"])]
     return [None]
 
 

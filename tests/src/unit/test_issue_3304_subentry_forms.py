@@ -101,7 +101,7 @@ _FORMS = {
         }
     ),
 }
-_STORED = {
+_STORED: dict[str, dict[str, Any]] = {
     "conversation": {
         "model": "llama-3",
         "request": {
