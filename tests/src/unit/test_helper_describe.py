@@ -23,7 +23,7 @@ from ha_mcp.read_only import read_only_request
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
 from ._component_core import ws_result
-from ._flow_step_core import core_formats, cores_own
+from ._flow_step_core import assert_is_cores_step, core_formatted_step
 from ._helper_tool_core import create_item, set_up
 from ._template_helper_core import create_template_sensor, state_template
 
@@ -208,9 +208,9 @@ async def test_a_flow_helper_is_described_by_cores_step_unchanged(
     raw = await hass.config_entries.flow.async_init(
         "derivative", context={"source": "user"}
     )
-    expected = await core_formats(hass, "derivative", raw)
+    expected = await core_formatted_step(hass, raw, "derivative")
     hass.config_entries.flow.async_abort(raw["flow_id"])
-    assert cores_own(result["step"]) == expected
+    assert_is_cores_step(result["step"], expected, same_flow=False)
     assert result["source"] == "config_flow"
     assert hass.config_entries.flow.async_progress() == []
 
