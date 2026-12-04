@@ -18,10 +18,13 @@ import voluptuous as vol
 from homeassistant.components.llm.flow import format_result
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import (
+    SOURCE_USER,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    FlowType,
+    SubentryFlowContext,
     SubentryFlowResult,
 )
 from homeassistant.core import Context, HomeAssistant, callback
@@ -30,16 +33,18 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockConfigEntry,
+    MockModule,
     MockUser,
     mock_config_flow,
+    mock_integration,
     mock_platform,
 )
 
 from ._component_core import ws_result
 from ._mock_flow_integration import mock_flow_integration
 from ._repair_flows_core import DOMAIN as REPAIR_DOMAIN
-from ._repair_flows_core import MENU, STRINGS as REPAIR_STRINGS
-from ._repair_flows_core import _create_fix_flow, issue_exists, raise_issue
+from ._repair_flows_core import MENU, _create_fix_flow, issue_exists, raise_issue
+from ._repair_flows_core import STRINGS as REPAIR_STRINGS
 
 _ADDED_STEP_KEYS = ("submit", "menu_option_descriptions")
 _ADDED_FIELD_KEYS = ("option_labels", "field_labels")
@@ -80,10 +85,10 @@ def _without_added(step: dict[str, Any]) -> dict[str, Any]:
     def fields(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
         out = []
         for item in items:
-            item = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
-            if isinstance(item.get("schema"), list):
-                item["schema"] = fields(item["schema"])
-            out.append(item)
+            core = {k: v for k, v in item.items() if k not in _ADDED_FIELD_KEYS}
+            if isinstance(core.get("schema"), list):
+                core["schema"] = fields(core["schema"])
+            out.append(core)
         return out
 
     core = {k: v for k, v in step.items() if k not in _ADDED_STEP_KEYS}
@@ -290,9 +295,7 @@ async def test_an_options_form_shows_the_entry_s_current_values(
     await _step(ws, action="abort", kind="options", flow_id=reply["step"]["flow_id"])
 
 
-async def test_an_aborted_flow_is_gone_from_core(
-    hass: HomeAssistant, ws: Any
-) -> None:
+async def test_an_aborted_flow_is_gone_from_core(hass: HomeAssistant, ws: Any) -> None:
     started = await _step(ws, action="start", kind="config", domain="derivative")
     flow_id = started["step"]["flow_id"]
 
@@ -301,6 +304,23 @@ async def test_an_aborted_flow_is_gone_from_core(
     assert reply["step"] == {"flow_id": flow_id, "type": "abort", "reason": "aborted"}
     assert flow_id not in _open_config_flows(hass)
     assert "flow" not in reply
+
+
+async def test_a_flow_id_core_handed_out_continues_its_flow(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """An id in Core's own ``<domain>:<suffix>`` form is passed to Core as
+    given, and the reply keeps it."""
+    started = await _step(ws, action="start", kind="config", domain="derivative")
+    flow_id = started["step"]["flow_id"]
+    short = f"derivative:{flow_id[-6:]}"
+
+    reply = await _step(ws, action="continue", kind="config", flow_id=short)
+
+    assert reply["step"] == {**started["step"], "flow_id": short}
+    assert reply["flow"] == started["flow"]
+    await _step(ws, action="abort", kind="config", flow_id=flow_id)
+    assert flow_id not in _open_config_flows(hass)
 
 
 # --- an integration with a menu, progress and subentries ------------------------
@@ -313,7 +333,7 @@ _PROBE_STRINGS = {
                 "menu_options": {"named": "Name it", "wait": "Wait for it"},
                 "menu_option_descriptions": {"named": "Give the entry a name"},
             },
-            "named": {"data": {"name": "Name"}, "submit": "Create"},
+            "named": {"data": {"name": "Name"}, "submit": "Create {device}"},
         },
         "progress": {"waiting": "Waiting for the device"},
     },
@@ -371,7 +391,11 @@ class _ProbeFlow(ConfigFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title=user_input["name"], data={})
-        return self.async_show_form(step_id="named", data_schema=_NAME)
+        return self.async_show_form(
+            step_id="named",
+            data_schema=_NAME,
+            description_placeholders={"device": "the kettle"},
+        )
 
     async def async_step_wait(
         self, user_input: dict[str, Any] | None = None
@@ -382,6 +406,15 @@ class _ProbeFlow(ConfigFlow):
             progress_action="waiting",
             progress_task=self.hass.async_create_task(self.never_done.wait()),
         )
+
+    async def async_on_create_entry(self, result: ConfigFlowResult) -> ConfigFlowResult:
+        """Open the new entry's first item, as Core's ``scrape`` does."""
+        item = await self.hass.config_entries.subentries.async_init(
+            (result["result"].entry_id, "item"),
+            context=SubentryFlowContext(source=SOURCE_USER),
+        )
+        result["next_flow"] = (FlowType.CONFIG_SUBENTRIES_FLOW, item["flow_id"])
+        return result
 
 
 @pytest.fixture
@@ -410,8 +443,46 @@ async def test_a_menu_carries_core_s_option_labels_and_their_descriptions(
         flow_id=step["flow_id"],
         next_step_id="named",
     )
-    assert named["step"]["submit"] == "Create"
+    # The step's own placeholders fill the label, as Core fills its texts.
+    assert named["step"]["submit"] == "Create the kettle"
     await _step(ws, action="abort", kind="config", flow_id=step["flow_id"])
+
+
+@pytest.mark.usefixtures("probe")
+async def test_a_flow_core_opens_after_a_create_is_named_in_new_flows(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core's formatter drops a result's ``next_flow``; the flow it names
+    (here the new entry's first subentry) is listed with Core's record."""
+    started = await _step(ws, action="start", kind="config", domain=_PROBE)
+    flow_id = started["step"]["flow_id"]
+    await _step(
+        ws, action="continue", kind="config", flow_id=flow_id, next_step_id="named"
+    )
+
+    created = await _step(
+        ws,
+        action="continue",
+        kind="config",
+        flow_id=flow_id,
+        user_input={"name": "Kitchen"},
+    )
+
+    (item,) = hass.config_entries.subentries.async_progress()
+    assert created["step"]["type"] == "create_entry"
+    assert started["new_flows"] == []
+    assert created["new_flows"] == [
+        {
+            "manager": "subentries",
+            "flow_id": item["flow_id"],
+            "handler": [created["entry_id"], "item"],
+            "source": "user",
+            "entry_id": None,
+            "subentry_id": None,
+            "issue_id": None,
+        }
+    ]
+    await _step(ws, action="abort", kind="subentry", flow_id=item["flow_id"])
 
 
 @pytest.mark.usefixtures("probe")
@@ -445,7 +516,11 @@ async def test_a_subentry_is_added_and_reconfigured_by_its_full_id(
     entry = MockConfigEntry(domain=_PROBE)
     entry.add_to_hass(hass)
     started = await _step(
-        ws, action="start", kind="subentry", entry_id=entry.entry_id, subentry_type="item"
+        ws,
+        action="start",
+        kind="subentry",
+        entry_id=entry.entry_id,
+        subentry_type="item",
     )
     assert started["flow"]["manager"] == "subentries"
     assert started["flow"]["handler"] == [entry.entry_id, "item"]
@@ -528,3 +603,61 @@ async def test_a_fix_flow_is_started_and_finished_through_core_s_repair_tools(
     )
     assert fixed["step"]["type"] == "create_entry"
     assert not issue_exists(hass, MENU)
+
+
+_RELOADED = "ha_mcp_reload_probe"
+
+
+class _ReloadFlow(ConfigFlow):
+    VERSION = 1
+
+    async def async_step_reconfigure(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_update_reload_and_abort(
+                self._get_reconfigure_entry(), data_updates=user_input
+            )
+        return self.async_show_form(step_id="reconfigure", data_schema=_NAME)
+
+
+async def test_a_finished_reconfigure_reports_the_entry_after_core_s_reload(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core answers a reconfigure before the reload it queued has run; a
+    reply read then would report the entry mid-reload."""
+
+    async def set_up(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        await asyncio.sleep(0.2)
+
+    async def unload(hass: HomeAssistant, entry: ConfigEntry) -> None:
+        return None
+
+    mock_integration(
+        hass, MockModule(_RELOADED, async_setup_entry=set_up, async_unload_entry=unload)
+    )
+    mock_platform(hass, f"{_RELOADED}.config_flow")
+    entry = MockConfigEntry(domain=_RELOADED, data={"name": "old"})
+    entry.add_to_hass(hass)
+    with mock_config_flow(_RELOADED, _ReloadFlow):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        started = await _step(
+            ws, action="start", kind="reconfigure", entry_id=entry.entry_id
+        )
+        assert "entry" not in started
+
+        finished = await _step(
+            ws,
+            action="continue",
+            kind="reconfigure",
+            flow_id=started["step"]["flow_id"],
+            user_input={"name": "new"},
+        )
+
+    assert finished["step"]["type"] == "abort"
+    assert finished["entry"] == {
+        "entry_id": entry.entry_id,
+        "state": "loaded",
+        "updated": True,
+    }
+    assert entry.data == {"name": "new"}
