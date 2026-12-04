@@ -27,10 +27,13 @@ from .integration_flow_steps import (
 
 Answers = dict[str, Any] | list[dict[str, Any]] | None
 
-# How a caller continues a flow Core opened during the call (new_flows).
+# How a caller continues a flow that appeared during the call (new_flows).
 _CONTINUE_NEW_FLOWS = (
-    " Home Assistant opened another flow during this call, listed in new_flows "
-    "with its manager, handler and flow_id. Continue it with that flow_id, by "
+    " Another flow appeared in Home Assistant while this call ran, listed in "
+    "new_flows with its manager, handler and flow_id. Home Assistant does not "
+    "say which flow this one handed over to: same_target marks a flow of this "
+    "integration or entry, and one without it may be a discovery or another "
+    "caller's flow. Continue one with its flow_id, by "
     "manager: config with ha_set_integration and the integration's domain (a "
     "new entry), or that entry's entry_id (its reauth flow; reconfigure=True "
     "for its reconfigure flow); options with ha_set_integration and that "

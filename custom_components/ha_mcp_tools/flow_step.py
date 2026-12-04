@@ -388,18 +388,15 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     elif (flow_id := _resolved_flow_id(hass, answer["flow_id"])) is not None:
         answer["flow_id"] = flow_id
     reply = await _step_reply(hass, answer, flow_id, managers)
-    # Only a flow that ended hands over to another one.
-    reply["new_flows"] = []
-    if "flow" not in reply:
-        ours = _anchors(
-            hass,
-            msg.get("domain"),
-            msg.get("issue_domain"),
-            msg.get("entry_id"),
-            held[1].get("handler") if held else None,
-            reply.get("entry_id"),
-        )
-        reply["new_flows"] = _new_flows(hass, open_before, flow_id, ours)
+    ours = _anchors(
+        hass,
+        msg.get("domain"),
+        msg.get("issue_domain"),
+        msg.get("entry_id"),
+        held[1].get("handler") if held else None,
+        reply.get("entry_id"),
+    )
+    reply["new_flows"] = _new_flows(hass, open_before, flow_id, ours)
     if entry is not None and "flow" not in reply:
         reply["entry"] = await _entry_after(entry, modified_before)
     if answer.get("type") == "create_entry" and parent is not None:

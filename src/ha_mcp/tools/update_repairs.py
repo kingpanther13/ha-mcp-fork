@@ -118,8 +118,9 @@ def _refuse_component_issue(domain: str, issue_id: str) -> None:
 # How a caller goes on with the flow Core hands a fix over to.
 _CONTINUE_NEXT_FLOW = (
     "Home Assistant handed the fix over to another flow: next_flow ([flow "
-    "type, flow_id]), or new_flows (Home Assistant's record of each flow it "
-    "opened). Continue a config flow with ha_set_integration (the "
+    "type, flow_id]), or new_flows (Home Assistant's record of each flow that "
+    "appeared during the call; same_target marks one of this integration or "
+    "entry, any other may be unrelated). Continue a config flow with ha_set_integration (the "
     "integration's domain, or the entry's entry_id for its reauth flow), an "
     "options flow with ha_set_integration and that entry_id, a subentry flow "
     "with ha_config_set_helper(helper_type='config_subentry'), or continue it "
