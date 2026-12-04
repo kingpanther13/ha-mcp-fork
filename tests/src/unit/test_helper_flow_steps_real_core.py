@@ -195,6 +195,26 @@ async def test_a_name_given_on_a_later_call_is_checked_for_a_duplicate(
     assert any(first["entry_id"] in w and "second one" in w for w in second["warnings"])
 
 
+async def test_a_form_after_a_taken_name_says_finishing_makes_a_second_helper(
+    hass: HomeAssistant, component_tools: HelperConfigTools
+) -> None:
+    """Nothing is created while the flow is open, so the form says what
+    finishing it will do beside the helper that already has the name."""
+    first = await component_tools.ha_config_set_helper(
+        helper_type="generic_thermostat", config=[dict(_THERMOSTAT), {}]
+    )
+
+    presets = await component_tools.ha_config_set_helper(
+        helper_type="generic_thermostat", config=dict(_THERMOSTAT)
+    )
+
+    assert any(
+        first["entry_id"] in w and "finishing this flow" in w
+        for w in presets["warnings"]
+    )
+    assert len(hass.config_entries.async_entries("generic_thermostat")) == 1
+
+
 async def test_a_later_form_is_answered_in_its_own_call(
     hass: HomeAssistant, tools: HelperConfigTools
 ) -> None:
