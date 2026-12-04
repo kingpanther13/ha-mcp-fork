@@ -51,11 +51,12 @@ async def set_flow_target(
     flow_id: str | None,
 ) -> FlowTarget:
     if domain is not None:
-        domain = validate_identifier_not_empty(
+        validate_identifier_not_empty(
             domain,
             "domain",
             suggestions=["Pass the integration domain, e.g. 'workday'"],
-        ).strip().lower()
+        )
+        domain = domain.strip().lower()
         refuse_component_entry(domain, action="add an entry for")
         return FlowTarget("config", domain)
     entry_id = validate_identifier_not_empty(

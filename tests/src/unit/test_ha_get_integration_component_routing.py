@@ -354,9 +354,7 @@ async def test_without_the_component_an_entry_comes_from_core_and_its_form(
     socket = await pooled_socket(core_client)
 
     with _spies(core_client, hass) as spies, sent_commands(socket) as sent:
-        resp = await _get(
-            core_client, entry_id=entry.entry_id, include_flow="options"
-        )
+        resp = await _get(core_client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["entry_id"] == entry.entry_id
     assert resp["entry"]["options"]["discovery"] is True
@@ -373,7 +371,10 @@ async def test_a_component_without_the_command_is_invalidated_and_core_serves(
     assert await component_api.get_component_caps(client) is not None
     monkeypatch.delitem(hass.data["websocket_api"], WS_CONFIG_ENTRIES)
 
-    with _spies(client, hass) as spies, invalidations(component_config_entries) as invalidate:
+    with (
+        _spies(client, hass) as spies,
+        invalidations(component_config_entries) as invalidate,
+    ):
         resp = await _get(client, entry_id=entry.entry_id)
 
     assert resp["entry"]["entry_id"] == entry.entry_id
@@ -688,9 +689,7 @@ async def test_a_not_loaded_entry_that_is_not_ignored_keeps_its_options_preview(
     assert entry.state.value == "not_loaded"
 
     with _spies(core_client, hass) as spies:
-        resp = await _get(
-            core_client, entry_id=entry.entry_id, include_flow="options"
-        )
+        resp = await _get(core_client, entry_id=entry.entry_id, include_flow="options")
 
     assert spies.start_flow.await_count == 1
     assert resp["entry"]["supports_options"] is True

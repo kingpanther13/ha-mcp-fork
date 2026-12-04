@@ -448,9 +448,10 @@ async def test_the_options_probe_closes_a_flow_core_already_closed_quietly(
             wraps=core_client.abort_options_flow,
         ) as aborted,
     ):
-        assert await fetch_entry_options_with_status(
-            core_client, entry.entry_id
-        ) == ({}, False)
+        assert await fetch_entry_options_with_status(core_client, entry.entry_id) == (
+            {},
+            False,
+        )
 
     aborted.assert_awaited_once()
     assert [

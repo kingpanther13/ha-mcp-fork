@@ -216,9 +216,7 @@ async def test_set_integration_options_form_refuses_an_ignored_entry(
     ignored = MockConfigEntry(domain=_DOMAIN, source="ignore")
     ignored.add_to_hass(hass)
 
-    body = await rejected_call_body(
-        tools.ha_set_integration(entry_id=ignored.entry_id)
-    )
+    body = await rejected_call_body(tools.ha_set_integration(entry_id=ignored.entry_id))
 
     assert "ignored" in body["error"]["message"]
     assert hass.config_entries.options.async_progress() == []

@@ -230,9 +230,7 @@ async def test_an_options_preview_hides_the_secrets_in_the_options_and_the_form(
 ) -> None:
     entry = await _loaded(hass, add_entry(hass))
 
-    resp = await _get(
-        component_client, entry_id=entry.entry_id, include_flow="options"
-    )
+    resp = await _get(component_client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["options"] == REDACTED_STORED
     fields = resp["flow_preview"]["fields"]
@@ -264,9 +262,7 @@ async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
         ),
     )
 
-    resp = await _get(
-        component_client, entry_id=entry.entry_id, include_flow="options"
-    )
+    resp = await _get(component_client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["options"] == {
         "name": REDACTED_SET,
@@ -282,9 +278,7 @@ async def test_an_entry_without_options_needs_no_withheld_warning(
 ) -> None:
     entry = await _loaded(hass, add_entry(hass, EMPTY, {}))
 
-    resp = await _get(
-        component_client, entry_id=entry.entry_id, include_flow="options"
-    )
+    resp = await _get(component_client, entry_id=entry.entry_id, include_flow="options")
 
     assert resp["entry"]["options"] == {}
     assert not [w for w in resp.get("warnings", []) if w.startswith(_UNREADABLE)]
