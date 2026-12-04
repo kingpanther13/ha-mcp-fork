@@ -24,12 +24,11 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from ..redaction import placeholder_option_keys
 from .component_flow import flow_outline, steps_after
-from .config_entry_flow_form import MISSING, shown_value
+from .config_entry_flow_form import MISSING, _rejected_on_submit, shown_value
 from .config_entry_flow_introspect import (
     _FlowType,
     abort_failed_flow_type_only,
 )
-from .config_entry_flow_submit import _rejected_on_submit
 from .helpers import raise_tool_error
 from .ignored_entries import refuse_ignored_entry
 
