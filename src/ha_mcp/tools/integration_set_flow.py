@@ -14,7 +14,7 @@ from typing import Any
 
 from .config_entry_flow import refuse_component_entry
 from .config_entry_reload_watch import watch_entry_update
-from .config_flows_in_progress import progress_record
+from .config_flows_in_progress import read_flows_in_progress
 from .helpers import validate_identifier_not_empty
 from .integration_flow_steps import (
     FlowOutcome,
@@ -33,9 +33,10 @@ Answers = dict[str, Any] | list[dict[str, Any]] | None
 async def _entry_target(client: Any, entry_id: str, flow_id: str | None) -> FlowTarget:
     """The entry's options flow, or its reauth flow when Core lists ``flow_id``
     as one (Core opens reauth flows itself)."""
-    record = await progress_record(client, flow_id) if flow_id else None
-    if record and record.get("source") == "reauth":
-        handler = record.get("handler")
+    flows = await read_flows_in_progress(client) if flow_id else None
+    flow = next((f for f in flows or [] if f.get("flow_id") == flow_id), {})
+    if (flow.get("context") or {}).get("source") == "reauth":
+        handler = flow.get("handler")
         refuse_component_entry(handler, action="re-authenticate", entry_id=entry_id)
         return FlowTarget(
             "reauth", handler if isinstance(handler, str) else None, entry_id
