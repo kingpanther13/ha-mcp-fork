@@ -109,8 +109,8 @@ async def converter_records(
     component; None when its answer was unavailable."""
     from ..client.websocket_client import get_websocket_client
     from .component_api import (
-        component_supports,
         component_failed,
+        component_supports,
         component_unusable_warning,
         get_component_caps,
         invalidate_caps,

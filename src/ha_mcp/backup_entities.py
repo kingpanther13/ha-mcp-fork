@@ -35,8 +35,8 @@ from .backup_entity_ids import _manager, entity_id_locks
 from .client.rest_client import HomeAssistantCommandError
 from .errors import ErrorCode
 from .tools.component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,

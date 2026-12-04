@@ -12,7 +12,7 @@ client with the ``ha_mcp_tools`` component installed.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -100,9 +100,7 @@ async def world(
     reset_global_settings()
     assert await async_setup_component(hass, "config", {})
     manager = bm.get_backup_manager(flow_step_client, get_global_settings())
-    world = World(
-        hass, flow_step_client, manager, IntegrationTools(flow_step_client)
-    )
+    world = World(hass, flow_step_client, manager, IntegrationTools(flow_step_client))
     seen: set[str] = set()
 
     @callback

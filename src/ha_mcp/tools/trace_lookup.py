@@ -7,8 +7,8 @@ from typing import Any, Literal, NoReturn, cast
 from ..client.rest_client import HomeAssistantConnectionError
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     component_unusable_warning,
     get_component_caps,
     invalidate_caps,
@@ -84,7 +84,9 @@ async def _component_context(
             invalidate_caps(client)
         else:
             logger.warning("%s failed: %s", TRACE_CONTEXT_COMMAND, result.get("error"))
-        component_failed(TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}", result)
+        component_failed(
+            TRACE_CONTEXT_COMMAND, f"refused: {result.get('error')}", result
+        )
         return None
     payload = result.get("result")
     parsed = _component_payload(payload)

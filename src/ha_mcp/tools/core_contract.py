@@ -8,8 +8,8 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
-    component_supports,
     component_outdated,
+    component_supports,
     component_unusable_warning,
     get_component_caps,
     invalidate_caps,

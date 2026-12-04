@@ -25,8 +25,8 @@ from ..error_wording import render_timed_out
 from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,

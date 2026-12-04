@@ -29,10 +29,10 @@ from ..errors import ErrorCode, create_error_response, create_validation_error
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
     UNKNOWN_COMMAND_CODE,
-    component_probe_auth_kind,
-    component_supports,
     component_failed,
     component_outdated,
+    component_probe_auth_kind,
+    component_supports,
     get_component_caps,
     invalidate_caps,
 )

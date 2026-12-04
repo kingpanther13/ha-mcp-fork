@@ -21,8 +21,8 @@ from typing import Any, Literal
 
 from ..client.rest_client import HomeAssistantConnectionError
 from .component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
 )
@@ -56,7 +56,8 @@ async def _automation_config(
                 "%s %s failed: %s", WS_AUTOMATION_CONFIG, action, result.get("error")
             )
         component_failed(
-            WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}", result)
+            WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}", result
+        )
         return None
     reply = result.get("result")
     if not isinstance(reply, dict):
@@ -67,7 +68,8 @@ async def _automation_config(
             "%s %s unavailable: %s", WS_AUTOMATION_CONFIG, action, reply.get("error")
         )
         component_failed(
-            WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}", reply)
+            WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}", reply
+        )
         return None
     return reply
 

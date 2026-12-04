@@ -23,8 +23,8 @@ from ..errors import ErrorCode, create_error_response
 from ..redaction import redaction_enabled
 from .component_api import (
     COMPONENT_INSTALL_HINT,
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
 )

@@ -35,8 +35,8 @@ from ..utils.operation_manager import (
     store_pending_operation,
 )
 from .component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,

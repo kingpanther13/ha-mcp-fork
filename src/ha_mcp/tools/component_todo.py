@@ -25,9 +25,9 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
-    component_supports,
     component_failed,
     component_outdated,
+    component_supports,
     get_component_caps,
     invalidate_caps,
 )

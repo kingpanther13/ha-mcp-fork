@@ -14,8 +14,8 @@ from ...client.rest_client import (
 from ...client.websocket_client import get_websocket_client
 from ...core_floor import core_floor_warning
 from ..component_api import (
-    component_supports,
     component_failed,
+    component_supports,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,

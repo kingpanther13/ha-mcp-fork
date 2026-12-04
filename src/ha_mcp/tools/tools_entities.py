@@ -30,8 +30,8 @@ from .auto_backup import back_up_entities, with_auto_backup
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
     ComponentDiscoveryError,
-    component_supports,
     component_failed,
+    component_supports,
     component_unasked_warning,
     component_unusable_warning,
     get_component_caps,

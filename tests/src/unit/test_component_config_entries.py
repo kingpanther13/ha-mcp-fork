@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -24,7 +24,6 @@ from ha_mcp.client.rest_client import (
 from ha_mcp.client.websocket_client import get_websocket_client, websocket_manager
 from ha_mcp.config import get_global_settings
 from ha_mcp.tools.component_config_entries import (
-    WS_CONFIG_ENTRIES,
     fetch_config_entries,
 )
 
