@@ -1212,7 +1212,7 @@ class ServiceTools(EventCallMixin):
             raise_tool_error(
                 create_validation_error(
                     refusal.message,
-                    parameter="ws_command",
+                    parameter=refusal.parameter,
                     suggestions=refusal.suggestions,
                 )
             )
