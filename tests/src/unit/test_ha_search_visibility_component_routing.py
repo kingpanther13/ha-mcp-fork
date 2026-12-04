@@ -235,8 +235,7 @@ async def test_enforce_mode_omits_the_same_automation_with_and_without_the_compo
     monkeypatch.delitem(hass.data["websocket_api"], SEARCH)
     without_component = await _search(client)
 
-    assert len(with_component.frames) == 1
-    assert without_component.frames == []
+    assert (with_component.legacy_reads, without_component.legacy_reads) == (0, 1)
     found = {
         route: [hit["friendly_name"] for hit in searched.response["automations"]]
         for route, searched in (

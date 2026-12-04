@@ -127,6 +127,7 @@ async def test_a_read_core_never_answers_falls_back_and_keeps_the_component(
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_a_dropped_socket_falls_back_and_keeps_the_component(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

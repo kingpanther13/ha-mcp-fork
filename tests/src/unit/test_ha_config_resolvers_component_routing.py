@@ -192,6 +192,7 @@ async def test_an_empty_recheck_falls_back_to_the_storage_key_guess(
     assert NAIVE_ID in removed.polled
 
 
+@pytest.mark.no_component_path
 async def test_an_unanswered_recheck_falls_back_to_the_registry_not_a_guess(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
@@ -243,6 +244,7 @@ async def test_a_component_without_the_capability_is_refused(
     assert hass.states.get(ENTITY_ID) is not None
 
 
+@pytest.mark.no_component_path
 async def test_a_component_without_the_command_is_invalidated_and_core_resolves(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -257,6 +259,7 @@ async def test_a_component_without_the_command_is_invalidated_and_core_resolves(
     invalidate.assert_called_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_a_timed_out_lookup_falls_back_and_keeps_the_capability(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
@@ -269,6 +272,7 @@ async def test_a_timed_out_lookup_falls_back_and_keeps_the_capability(
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_an_unreachable_component_socket_falls_back_to_the_registry(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:

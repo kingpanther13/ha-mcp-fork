@@ -180,6 +180,7 @@ async def test_unknown_command_falls_back_and_invalidates_caps(
     invalidated.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_a_refused_read_falls_back_without_invalidating_caps(
     client: HomeAssistantClient, component: HomeAssistantClient, invalidated: MagicMock
 ) -> None:

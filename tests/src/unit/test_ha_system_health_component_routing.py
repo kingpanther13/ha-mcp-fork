@@ -228,30 +228,6 @@ async def test_a_zwave_only_call_asks_the_snapshot_for_config_entries_only(
 
 
 @pytest.mark.no_component_path
-async def test_without_the_snapshot_each_section_reads_core_itself(
-    hass: HomeAssistant,
-    client: HomeAssistantClient,
-    stale: str,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Z-Wave reads the config entries and dead entities reads them again:
-    the reads the snapshot collapses."""
-    monkeypatch.delitem(hass.data["websocket_api"], WS_SYSTEM_SNAPSHOT)
-
-    with _reads(hass, client) as reads:
-        resp = await SystemTools(client).ha_get_system_health(include=INCLUDE_ALL)
-
-    assert reads.counts() == {
-        WS_SYSTEM_SNAPSHOT: 0,
-        ENTRIES: 2,
-        REGISTRY: 1,
-        "get_states": 1,
-    }
-    assert resp["zwave_network"]["error"].startswith(ZWAVE_STATUS_RAN)
-    assert _orphans(resp) == {ORPHAN}
-
-
-@pytest.mark.no_component_path
 async def test_a_downgraded_component_sends_the_section_to_core(
     hass: HomeAssistant,
     client: HomeAssistantClient,

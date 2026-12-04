@@ -309,6 +309,7 @@ async def test_a_component_without_device_get_is_invalidated_and_falls_back(
     invalidate.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_a_timed_out_device_get_falls_back_and_keeps_the_capability(
     hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
 ) -> None:
@@ -330,6 +331,7 @@ async def test_a_timed_out_device_get_falls_back_and_keeps_the_capability(
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_an_unreachable_component_socket_falls_back_and_keeps_the_capability(
     hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
 ) -> None:
@@ -356,6 +358,7 @@ async def test_an_unreachable_component_socket_falls_back_and_keeps_the_capabili
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_a_component_without_device_list_is_invalidated_and_falls_back(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -376,6 +379,7 @@ async def test_a_component_without_device_list_is_invalidated_and_falls_back(
     invalidate.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_a_timed_out_device_list_falls_back_and_keeps_the_capability(
     hass: HomeAssistant, client: HomeAssistantClient, entry: MockConfigEntry
 ) -> None:
