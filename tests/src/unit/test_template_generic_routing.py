@@ -100,9 +100,7 @@ async def world(
     reset_global_settings()
     assert await async_setup_component(hass, "config", {})
     manager = bm.get_backup_manager(flow_step_client, get_global_settings())
-    world = World(
-        hass, flow_step_client, manager, IntegrationTools(flow_step_client)
-    )
+    world = World(hass, flow_step_client, manager, IntegrationTools(flow_step_client))
     seen: set[str] = set()
 
     @callback
