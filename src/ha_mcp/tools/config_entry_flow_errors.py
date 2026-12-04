@@ -74,6 +74,11 @@ _NO_FLOW_OPEN = (
     "is open, so there is nothing to abort."
 )
 
+_FLOW_ENDED = (
+    "Home Assistant ended the flow itself, for the reason in the message. No "
+    "flow is open, so there is nothing to abort."
+)
+
 # Core's flow tools name their own arguments in their refusals.
 _CORE_ARGUMENTS = (
     "Home Assistant's next_step_id is this tool's menu_choice, and its "
@@ -136,6 +141,7 @@ def raise_flow_abort(step: dict[str, Any]) -> NoReturn:
         create_error_response(
             ErrorCode.SERVICE_CALL_FAILED,
             f"Home Assistant ended the flow: {description or reason}",
+            suggestions=[_FLOW_ENDED],
             context={"reason": reason, "description": description, "step": step},
         )
     )
