@@ -8,6 +8,7 @@ Home Assistant ended it.
 from typing import Any, NoReturn
 
 from ..client.rest_client import HomeAssistantAPIError, HomeAssistantAuthError
+from ..error_wording import names_flow_tool_argument
 from ..errors import ErrorCode, create_error_response
 from ..redaction import redact_flow_schema, redaction_enabled
 from .component_api import COMPONENT_INSTALL_HINT
@@ -87,7 +88,11 @@ def raise_flow_refusal(
         create_error_response(
             code,
             message,
-            suggestions=[_CORE_ARGUMENTS, *([FLOW_STILL_OPEN] if flow_id else [])],
+            suggestions=[
+                *([_CORE_ARGUMENTS] if names_flow_tool_argument(message) else []),
+                *([FLOW_STILL_OPEN] if flow_id else []),
+            ]
+            or None,
             context={"flow_id": flow_id, "core_error": error},
         )
     )

@@ -89,7 +89,7 @@ async def _write_lock_held(manager: bm.BackupManager, entry_id: str) -> bool:
 @pytest.fixture
 async def world(
     hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
+    flow_step_client: HomeAssistantClient,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> AsyncIterator[World]:
@@ -99,9 +99,9 @@ async def world(
     monkeypatch.setenv("HAMCP_BACKUP_DIR", str(tmp_path / "backups"))
     reset_global_settings()
     assert await async_setup_component(hass, "config", {})
-    manager = bm.get_backup_manager(component_core_client, get_global_settings())
+    manager = bm.get_backup_manager(flow_step_client, get_global_settings())
     world = World(
-        hass, component_core_client, manager, IntegrationTools(component_core_client)
+        hass, flow_step_client, manager, IntegrationTools(flow_step_client)
     )
     seen: set[str] = set()
 
