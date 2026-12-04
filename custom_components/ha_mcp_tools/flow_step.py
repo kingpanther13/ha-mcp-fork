@@ -14,6 +14,7 @@ entry and no conversation agent.
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING, Any, cast
 
 from .const import DOMAIN
@@ -21,6 +22,7 @@ from .flow_format import _flow_domain, _flow_strings, translations
 from .flow_record import flow_manager, flow_record
 
 if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import Context, HomeAssistant
 
 WS_FLOW_STEP = "ha_mcp_tools/flow_step"
@@ -30,6 +32,8 @@ _CONFIG_MANAGERS = ("config", "options", "subentries")
 _REPAIRS = "repairs"
 _KINDS = ("config", "options", "reconfigure", "subentry", "repair")
 _OPEN_STEP_TYPES = ("form", "menu")
+# How long a reply waits for the reload Core starts when a flow changes an entry.
+_RELOAD_WAIT_S = 20.0
 
 
 def _qualified(prefix: str | None, full_id: str) -> str:
@@ -304,6 +308,37 @@ async def _step_reply(
     return reply
 
 
+def _flow_entry(
+    hass: HomeAssistant, held: tuple[str, dict[str, Any]] | None
+) -> ConfigEntry | None:
+    """The existing entry an open flow belongs to: an options or subentry
+    flow's handler, a reconfigure or reauth flow's context."""
+    if held is None:
+        return None
+    manager, record = held
+    if manager == "options":
+        entry_id = record["handler"]
+    elif manager == "subentries":
+        entry_id = record["handler"][0]
+    else:
+        entry_id = record["entry_id"]
+    return hass.config_entries.async_get_entry(entry_id) if entry_id else None
+
+
+async def _entry_after(entry: ConfigEntry, modified_before: Any) -> dict[str, Any]:
+    """The entry once the reload Core started for it has finished (Core holds
+    the entry's setup lock while it reloads), and whether the flow changed it."""
+    reply: dict[str, Any] = {"entry_id": entry.entry_id}
+    try:
+        async with asyncio.timeout(_RELOAD_WAIT_S), entry.setup_lock:
+            pass
+    except TimeoutError:
+        reply["reload_pending"] = True
+    reply["state"] = entry.state.value
+    reply["updated"] = entry.modified_at != modified_before
+    return reply
+
+
 async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     """Start, inspect, answer or abort a flow through Core's own flow tool."""
     managers = (_REPAIRS,) if msg["kind"] == "repair" else _CONFIG_MANAGERS
@@ -317,6 +352,8 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     parent = _subentry_parent(msg, held)
     before = _subentry_ids(hass, parent)
     open_before = _open_flow_ids(hass)
+    entry = _flow_entry(hass, held)
+    modified_before = entry.modified_at if entry else None
     ok, answer = await _call_core(hass, msg["ha_mcp_context"], tool, args)
     if not ok:
         return {"supported": True, "ok": False, "error": answer}
@@ -329,6 +366,8 @@ async def async_flow_step(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
         answer["flow_id"] = flow_id
     reply = await _step_reply(hass, answer, flow_id, managers)
     reply["new_flows"] = _new_flows(hass, open_before, flow_id)
+    if entry is not None and "flow" not in reply:
+        reply["entry"] = await _entry_after(entry, modified_before)
     if answer.get("type") == "create_entry" and parent is not None:
         # Core's answer does not name the subentry it added.
         added = _subentry_ids(hass, parent) - before
