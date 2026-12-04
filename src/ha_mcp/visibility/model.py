@@ -12,16 +12,13 @@ class VisibilityWire(TypedDict):
     """Exact visibility payload the server emits to component search.
 
     Keep these fields in lockstep with :meth:`VisibilityConfig.to_wire` and the
-    component's visibility schema. The server gates on the receiver's advertised
-    capabilities before sending (``_resolve_component_search_visibility``); this
-    type only describes what it emits.
+    component's visibility schema (``_resolve_component_search_visibility``
+    builds it); this type only describes what it emits.
 
-    The nine required keys are exactly :meth:`VisibilityConfig.to_wire`.
-    ``allowlist_authorization`` is added by the server only for a component that
-    advertises ``search_visibility_allowlist_authorization`` and opts it into the
-    revised precedence (an allow match authorizes past the category, HA-hidden,
-    and Assist filters). Absent, the component keeps the legacy conjunctive
-    precedence, so a newer component stays correct against an older server.
+    The nine required keys are exactly :meth:`VisibilityConfig.to_wire`. The
+    server always adds ``allowlist_authorization``, which opts the component
+    into the revised precedence (an allow match authorizes past the category,
+    HA-hidden, and Assist filters).
     """
 
     exclude_categories: list[str]
@@ -35,15 +32,6 @@ class VisibilityWire(TypedDict):
     respect_assist_exposure: bool
     allowlist_authorization: NotRequired[bool]
     enforce: NotRequired[bool]
-
-
-def wire_has_allowlist_dimensions(visibility: VisibilityWire) -> bool:
-    """Whether an already-active wire payload carries allowlist dimensions."""
-    return bool(
-        visibility["allow_entity_ids"]
-        or visibility["allow_areas"]
-        or visibility["allow_labels"]
-    )
 
 
 class VisibilityConfig(BaseModel):
@@ -94,8 +82,7 @@ class VisibilityConfig(BaseModel):
 
     @property
     def allowlist_active(self) -> bool:
-        """Whether any allow_* dimension is set (restrict mode); same rule as
-        :func:`wire_has_allowlist_dimensions` over the emitted wire."""
+        """Whether any allow_* dimension is set (restrict mode)."""
         return bool(self.allow_entity_ids or self.allow_areas or self.allow_labels)
 
     def to_wire(self) -> VisibilityWire:

@@ -29,6 +29,7 @@ from .client.rest_client import (
     HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
+from .tools.no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -44,10 +45,13 @@ async def _rows(client: Any, kind: str) -> list[Any]:
     component_result = await fetch_registries_via_component(client, [kind])
     if component_result is not None:
         return list(component_result.get(f"{kind}s") or [])
-    bm = _manager()
-    list_type = f"config/{kind}_registry/list"
-    rows: list[Any] = bm._require_list(
-        await bm._ws_send(client, {"type": list_type}), list_type
+    return await _core_rows(client, {"type": f"config/{kind}_registry/list"})
+
+
+@no_component_only
+async def _core_rows(client: Any, message: dict[str, Any]) -> list[Any]:
+    rows: list[Any] = _manager()._require_list(
+        await _manager()._ws_send(client, message), message["type"]
     )
     return rows
 
@@ -62,14 +66,9 @@ async def _category_rows(client: Any, scope: str) -> list[Any]:
     )
     if component_result is not None:
         return list((component_result.get("categories") or {}).get(scope, []))
-    bm = _manager()
-    rows: list[Any] = bm._require_list(
-        await bm._ws_send(
-            client, {"type": "config/category_registry/list", "scope": scope}
-        ),
-        "config/category_registry/list",
+    return await _core_rows(
+        client, {"type": "config/category_registry/list", "scope": scope}
     )
-    return rows
 
 
 _AREA_OR_FLOOR = ("area", "floor")
@@ -116,7 +115,10 @@ async def _registry_fields(
     ``item_id``, for one of its entries; None when the component cannot be asked
     (no usable component, one without the command, command not sent or left
     without an answer), refuses or answers in another shape."""
-    from .tools.component_api import ask_component  # import cycle, as _rows
+    from .tools.component_api import (  # import cycle, as _rows
+        ask_component,
+        component_failed,
+    )
 
     params = {"registry": registry}
     if item_id is not None:
@@ -131,6 +133,7 @@ async def _registry_fields(
             params,
             exc,
         )
+        component_failed("ha_mcp_tools/registry_fields", repr(exc), exc)
         return None
     if answer is not None and not _well_formed(answer):
         logger.warning(
@@ -139,6 +142,7 @@ async def _registry_fields(
             params,
             sorted(answer),
         )
+        component_failed("ha_mcp_tools/registry_fields", "malformed")
         return None
     return answer
 

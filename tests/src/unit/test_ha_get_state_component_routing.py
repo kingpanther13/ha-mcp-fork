@@ -160,6 +160,7 @@ async def test_without_the_component_each_id_is_read_over_rest(
     _warns_only_of_last_reported(resp)
 
 
+@pytest.mark.legacy_component_fallback
 async def test_a_downgraded_component_falls_back_to_rest_and_is_dropped(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
@@ -184,6 +185,7 @@ async def test_a_downgraded_component_falls_back_to_rest_and_is_dropped(
     assert not any("states failed" in r.getMessage() for r in caplog.records)
 
 
+@pytest.mark.legacy_component_fallback
 async def test_a_frame_core_never_answers_falls_back_and_keeps_the_component(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
@@ -212,6 +214,7 @@ async def test_a_frame_core_never_answers_falls_back_and_keeps_the_component(
     )
 
 
+@pytest.mark.legacy_component_fallback
 async def test_a_dropped_socket_falls_back_to_rest(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,

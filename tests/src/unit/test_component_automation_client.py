@@ -35,6 +35,7 @@ def invalidated(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 class TestFallbacks:
+    @pytest.mark.legacy_component_fallback
     async def test_lost_answer_falls_back(
         self,
         component_core_client: HomeAssistantClient,
@@ -52,6 +53,7 @@ class TestFallbacks:
             is None
         )
 
+    @pytest.mark.legacy_component_fallback
     async def test_failed_command_falls_back_and_keeps_the_capability(
         self, component_core_client: HomeAssistantClient, invalidated: MagicMock
     ) -> None:
@@ -65,6 +67,7 @@ class TestFallbacks:
         )
         invalidated.assert_not_called()
 
+    @pytest.mark.legacy_component_fallback
     async def test_reply_that_is_not_an_object_falls_back(
         self,
         component_core_client: HomeAssistantClient,
@@ -79,6 +82,7 @@ class TestFallbacks:
             is None
         )
 
+    @pytest.mark.legacy_component_fallback
     async def test_lookup_without_a_found_verdict_falls_back(
         self,
         component_core_client: HomeAssistantClient,
@@ -96,6 +100,7 @@ class TestFallbacks:
         )
         assert got is None
 
+    @pytest.mark.legacy_component_fallback
     async def test_unavailable_falls_back_and_logs_why(
         self,
         component_core_client: HomeAssistantClient,

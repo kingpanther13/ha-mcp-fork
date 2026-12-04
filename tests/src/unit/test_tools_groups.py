@@ -165,6 +165,7 @@ class TestListGroups:
 
         assert any("last_reported" in w for w in result["warnings"])
 
+    @pytest.mark.legacy_component_fallback
     async def test_list_falls_back_to_rest_when_the_snapshot_reply_is_lost(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:

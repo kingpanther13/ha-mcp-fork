@@ -68,8 +68,7 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
-    ENTITY_LOOKUP_LOADED,
-    component_serves,
+    component_failed,
     component_supports,
     get_component_caps,
     invalidate_caps,
@@ -126,6 +125,7 @@ async def fetch_entity_lookup_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_ENTITY_LOOKUP, exc)
+        component_failed(WS_ENTITY_LOOKUP, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError (a pooled-WS drop or a failed
@@ -135,6 +135,7 @@ async def fetch_entity_lookup_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_ENTITY_LOOKUP, exc
         )
+        component_failed(WS_ENTITY_LOOKUP, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     matches = result.get("matches") if isinstance(result, dict) else None
@@ -143,22 +144,23 @@ async def fetch_entity_lookup_via_component(
             "%s returned a malformed result (no 'matches' list); falling back to legacy",
             WS_ENTITY_LOOKUP,
         )
+        component_failed(WS_ENTITY_LOOKUP, "malformed result")
         return None
     return matches
 
 
 async def scenes_with_id(client: Any, scene_id: str) -> list[dict[str, Any]] | None:
     """The ``homeassistant`` scenes Core registered under ``scene_id``, each
-    with ``loaded``; None when the component does not answer or lacks
-    ``entity_lookup_loaded``, also when a scene row of the answer lacks
-    ``loaded`` (an older component on a connection opened after the check)."""
-    if not await component_serves(client, ENTITY_LOOKUP_LOADED):
-        return None
+    with ``loaded``; None when no component answers or a scene row lacks
+    ``loaded``."""
     matches = await fetch_entity_lookup_via_component(client, scene_id, domain="scene")
     if matches is None:
         return None
     rows = [m for m in matches if m.get("platform") == "homeassistant"]
-    return None if any("loaded" not in m for m in rows) else rows
+    if any("loaded" not in m for m in rows):
+        component_failed(WS_ENTITY_LOOKUP, "a scene row lacks loaded")
+        return None
+    return rows
 
 
 _INSTALL_HINT = (
@@ -225,12 +227,7 @@ async def fetch_config_references_via_component(
             "ha_mcp_tools component, which is not installed or did not answer; "
             + _INSTALL_HINT
         )
-    outdated = _unavailable(
-        "references were not checked: the installed ha_mcp_tools component "
-        "predates the reference check; update it via the Marketplace"
-    )
-    if not component_supports(caps, CONFIG_REFERENCES):
-        return outdated
+    component_supports(caps, CONFIG_REFERENCES)
     try:
         ws = await get_websocket_client(
             url=client.base_url,
@@ -239,12 +236,13 @@ async def fetch_config_references_via_component(
         )
         raw = await ws.send_command(WS_CONFIG_REFERENCES, kind=kind, config=config)
     except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
+        component_failed(WS_CONFIG_REFERENCES, f"refused: {exc!r}", exc)
         if is_unknown_command(exc):
             invalidate_caps(client)
-            return outdated
         logger.warning("%s failed: %r", WS_CONFIG_REFERENCES, exc)
         return _unavailable(str(exc) or type(exc).__name__)
     except Exception as exc:
+        component_failed(WS_CONFIG_REFERENCES, f"not answered: {exc!r}", exc)
         # A soft check must never abort the write it accompanies.
         logger.warning("%s connection error", WS_CONFIG_REFERENCES, exc_info=True)
         return _unavailable(str(exc) or type(exc).__name__)
@@ -253,5 +251,6 @@ async def fetch_config_references_via_component(
         result, dict
     ):
         logger.warning("%s answered with %s: %r", WS_CONFIG_REFERENCES, shape, result)
+        component_failed(WS_CONFIG_REFERENCES, f"answered with {shape}")
         return _unavailable(f"{WS_CONFIG_REFERENCES} answered with {shape}")
     return result

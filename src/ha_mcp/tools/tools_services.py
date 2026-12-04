@@ -26,6 +26,7 @@ from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response, create_validation_error
 from .coercion import JSON_STRING_COERCION, parse_string_list_param
 from .component_api import (
+    component_failed,
     component_supports,
     get_component_caps,
     invalidate_caps,
@@ -38,6 +39,7 @@ from .helpers import (
     raise_tool_error,
     register_tool_methods,
 )
+from .no_component import no_component_only
 from .response_helpers import (
     build_pagination_metadata,
     project_fields,
@@ -250,6 +252,14 @@ async def _fetch_catalog_and_translations(
     component_payload = await _fetch_services_list_via_component(client, domain=domain)
     if component_payload is not None:
         return component_payload["services"], component_payload["translations"]
+    return await _core_services_and_translations(client, warnings)
+
+
+@no_component_only
+async def _core_services_and_translations(
+    client: Any, warnings: list[str] | None
+) -> tuple[Any, dict[str, Any]]:
+    """Core's REST services and the frontend's translations for them."""
     language, language_warning = await configured_language(
         client, "service descriptions"
     )
@@ -310,6 +320,7 @@ async def _fetch_services_list_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_SERVICES_LIST, exc)
+        component_failed(WS_SERVICES_LIST, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # DEVIATION (see docstring): the legacy path is REST + a per-request WS
@@ -321,6 +332,7 @@ async def _fetch_services_list_via_component(
             WS_SERVICES_LIST,
             exc,
         )
+        component_failed(WS_SERVICES_LIST, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if (
@@ -333,6 +345,7 @@ async def _fetch_services_list_via_component(
             "falling back to legacy",
             WS_SERVICES_LIST,
         )
+        component_failed(WS_SERVICES_LIST, "malformed result")
         return None
     return result
 

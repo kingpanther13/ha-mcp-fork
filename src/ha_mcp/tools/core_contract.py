@@ -8,6 +8,7 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
+    component_outdated,
     component_supports,
     component_unusable_warning,
     get_component_caps,
@@ -113,6 +114,7 @@ async def _contract_bridge(
     except Exception as exc:
         if is_unknown_command(exc):
             invalidate_caps(client)
+            component_outdated(f"ha_mcp_tools/{capability}")
             return unavailable
         logger.warning("%s failed", feature, exc_info=True)
         raise_tool_error(

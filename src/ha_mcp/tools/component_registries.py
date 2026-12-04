@@ -33,11 +33,13 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
+    component_failed,
     component_supports,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
 )
+from .no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +133,7 @@ async def fetch_registries_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_REGISTRIES, exc)
+        component_failed(WS_REGISTRIES, f"refused: {exc!r}", exc)
         return None
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError: a pooled-WS drop or a failed
@@ -140,6 +143,7 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_REGISTRIES, exc
         )
+        component_failed(WS_REGISTRIES, f"not answered: {exc!r}", exc)
         return None
     result = raw.get("result")
     if not isinstance(result, dict) or not _has_valid_shape(
@@ -148,6 +152,7 @@ async def fetch_registries_via_component(
         logger.warning(
             "%s returned an unexpected shape; fell back to legacy", WS_REGISTRIES
         )
+        component_failed(WS_REGISTRIES, "malformed result")
         return None
     return result
 
@@ -163,6 +168,12 @@ async def registry_list_reply(client: Any, kind: str) -> dict[str, Any]:
     via_component = await fetch_registries_via_component(client, [kind])
     if via_component is not None:
         return {"success": True, "result": via_component[_LIST_SLICES[kind]]}
+    return await core_registry_list_reply(client, kind)
+
+
+@no_component_only
+async def core_registry_list_reply(client: Any, kind: str) -> dict[str, Any]:
+    """Core's ``config/<kind>_registry/list`` reply (``device`` included)."""
     reply: dict[str, Any] = await client.send_websocket_message(
         {"type": f"config/{kind}_registry/list"}
     )
@@ -186,6 +197,11 @@ async def category_list_reply(client: Any, scope: str) -> dict[str, Any]:
     )
     if via_component is not None:
         return {"success": True, "result": via_component["categories"][scope]}
+    return await _core_category_list_reply(client, scope)
+
+
+@no_component_only
+async def _core_category_list_reply(client: Any, scope: str) -> dict[str, Any]:
     reply: dict[str, Any] = await client.send_websocket_message(
         {"type": "config/category_registry/list", "scope": scope}
     )
