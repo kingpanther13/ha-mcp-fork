@@ -184,22 +184,15 @@ async def test_an_options_edit_keeps_the_values_the_answer_leaves_out(
 async def test_a_flow_opened_for_another_target_is_refused_unanswered(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
+    """A flow_id ends or continues only the flow of the call's target."""
     opened = await advance_flow(client, FlowTarget("config", "derivative"))
     assert opened.flow_id is not None
 
     with pytest.raises(ToolError) as refused:
-        await advance_flow(
-            client,
-            FlowTarget("config", "group"),
-            flow_id=opened.flow_id,
-            menu_choice="sensor",
-        )
+        await abort_flow(client, FlowTarget("config", "group"), opened.flow_id)
 
     assert error_body(refused)["flow_id"] == opened.flow_id
-    again = await advance_flow(
-        client, FlowTarget("config", "derivative"), flow_id=opened.flow_id
-    )
-    assert again.step["step_id"] == opened.step["step_id"]
+    assert opened.flow_id in open_flow_ids(hass)
 
 
 async def test_abort_ends_the_targets_flow(
