@@ -34,15 +34,6 @@ class VisibilityWire(TypedDict):
     enforce: NotRequired[bool]
 
 
-def wire_has_allowlist_dimensions(visibility: VisibilityWire) -> bool:
-    """Whether an already-active wire payload carries allowlist dimensions."""
-    return bool(
-        visibility["allow_entity_ids"]
-        or visibility["allow_areas"]
-        or visibility["allow_labels"]
-    )
-
-
 class VisibilityConfig(BaseModel):
     """Per-install visibility filter config. Default is disabled (no-op)."""
 
@@ -91,8 +82,7 @@ class VisibilityConfig(BaseModel):
 
     @property
     def allowlist_active(self) -> bool:
-        """Whether any allow_* dimension is set (restrict mode); same rule as
-        :func:`wire_has_allowlist_dimensions` over the emitted wire."""
+        """Whether any allow_* dimension is set (restrict mode)."""
         return bool(self.allow_entity_ids or self.allow_areas or self.allow_labels)
 
     def to_wire(self) -> VisibilityWire:
