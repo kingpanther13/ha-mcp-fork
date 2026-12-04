@@ -591,7 +591,7 @@ async def test_a_fix_flow_is_started_and_finished_through_core_s_repair_tools(
     hass: HomeAssistant, ws: Any
 ) -> None:
     reply = await _step(
-        ws, action="start", kind="repair", issue_domain=REPAIR_DOMAIN, issue_id=MENU
+        ws, action="start", kind="repair", domain=REPAIR_DOMAIN, issue_id=MENU
     )
 
     step = reply["step"]
