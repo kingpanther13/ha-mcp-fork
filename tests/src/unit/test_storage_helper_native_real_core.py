@@ -117,9 +117,7 @@ async def test_a_name_core_numbers_after_an_existing_helper_is_reported(
     created = await tools.ha_config_set_helper(**second)
 
     existing_id = existing.get("entry_id") or existing["data"]["id"]
-    assert any(
-        existing_id in w and "second one" in w for w in created["warnings"]
-    )
+    assert any(existing_id in w and "second one" in w for w in created["warnings"])
     domain = "sensor" if first["helper_type"] == "template" else "input_boolean"
     assert len(hass.states.async_entity_ids(domain)) == 2
 

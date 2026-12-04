@@ -235,9 +235,7 @@ async def _flow_helper_saved(
     }
     if action == "update":
         extras["updated"] = True
-    await _apply_flow_registry_updates(
-        client, entity_ids, *registry, extras, warnings
-    )
+    await _apply_flow_registry_updates(client, entity_ids, *registry, extras, warnings)
     response = _helper_response(
         action,
         helper_type,

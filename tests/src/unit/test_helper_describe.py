@@ -27,6 +27,7 @@ from ._flow_step_core import core_formats, cores_own
 from ._helper_tool_core import create_item, set_up
 from ._template_helper_core import create_template_sensor, state_template
 
+
 def _fields(fields: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return {f["name"]: f for f in fields}
 

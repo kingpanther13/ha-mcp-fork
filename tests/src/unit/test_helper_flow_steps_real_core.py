@@ -177,9 +177,7 @@ async def test_a_name_given_on_a_later_call_is_checked_for_a_duplicate(
     )
 
     assert len(hass.config_entries.async_entries("min_max")) == 2
-    assert any(
-        first["entry_id"] in w and "second one" in w for w in second["warnings"]
-    )
+    assert any(first["entry_id"] in w and "second one" in w for w in second["warnings"])
 
 
 async def test_a_later_form_is_answered_in_its_own_call(
