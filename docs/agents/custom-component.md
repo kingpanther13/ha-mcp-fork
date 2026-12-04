@@ -76,10 +76,16 @@ the server tells the user to update the component (or to install it when none
 answered) and returns what it has without it. Do not rebuild the missing
 behaviour on the server side to keep an older component working.
 
-A component that advertises a read command and then fails it (an error reply,
-a timeout or a malformed result) is treated as a missing component. The tool
-takes the route it takes without the component, and gives the same warning to
-install or update it where that route returns less. Do not add a separate
+The embedded server is the exception to all of this: it is the component, so
+a missing or failing bridge command there is an error the tool reports, never
+a reason to take the route for installations without the component (see the
+[native contracts](native-core-contracts.md#choose-the-authoritative-path)).
+
+On an external server, a component that advertises a read command and then
+fails it (an error reply, a timeout or a malformed result) is treated as a
+missing component. The tool takes the route it takes without the component,
+and gives the same warning to install or update it where that route returns
+less. Do not add a separate
 error, code path or test for a failing read. A fallback that already exists
 stays; do not remove it. The logbook read is the one exception: apart from
 `unknown_command`, its bridge errors and timeouts surface instead of falling
