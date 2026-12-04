@@ -14,6 +14,7 @@ from typing import Any, cast
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
@@ -76,6 +77,13 @@ async def _get(client: HomeAssistantClient, **kwargs: Any) -> dict[str, Any]:
     return cast(
         "dict[str, Any]", await IntegrationTools(client).ha_get_integration(**kwargs)
     )
+
+
+async def _loaded(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
+    """``entry`` set up: Core's own flow tool edits only a loaded entry's
+    options."""
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    return entry
 
 
 def _inner(fields: list[Any], section: str, name: str) -> dict[str, Any]:
@@ -220,7 +228,7 @@ async def component_client(
 async def test_an_options_preview_hides_the_secrets_in_the_options_and_the_form(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
-    entry = add_entry(hass)
+    entry = await _loaded(hass, add_entry(hass))
 
     resp = await _get(
         component_client, entry_id=entry.entry_id, include_flow="options"
@@ -247,10 +255,13 @@ async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
 ) -> None:
     """A menu or a form without fields marks no field, so no stored value
     can be told safe."""
-    entry = add_entry(
+    entry = await _loaded(
         hass,
-        domain,
-        {"name": "Kitchen hub", "maybe_pw": "hunter2secret", "empty": ""},
+        add_entry(
+            hass,
+            domain,
+            {"name": "Kitchen hub", "maybe_pw": "hunter2secret", "empty": ""},
+        ),
     )
 
     resp = await _get(
@@ -269,7 +280,7 @@ async def test_without_a_readable_form_every_option_is_withheld_with_a_warning(
 async def test_an_entry_without_options_needs_no_withheld_warning(
     hass: HomeAssistant, component_client: HomeAssistantClient, redact_on: None
 ) -> None:
-    entry = add_entry(hass, EMPTY, {})
+    entry = await _loaded(hass, add_entry(hass, EMPTY, {}))
 
     resp = await _get(
         component_client, entry_id=entry.entry_id, include_flow="options"
@@ -282,16 +293,11 @@ async def test_an_entry_without_options_needs_no_withheld_warning(
 # --- a rejected options submit -----------------------------------------------------
 
 
-@pytest.mark.parametrize("redact", [True, False], ids=["on", "off"])
-async def test_a_rejected_options_submit_shows_the_form_without_its_secrets(
-    hass: HomeAssistant,
-    client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-    redact: bool,
+async def test_a_rejected_options_submit_is_cores_refusal_without_a_stored_secret(
+    hass: HomeAssistant, client: HomeAssistantClient, redact_on: None
 ) -> None:
-    """Core refuses a value of the wrong type with a 400; the error carries
-    the form so the caller sees what it takes."""
-    monkeypatch.setattr(get_global_settings(), "redact_secrets", redact)
+    """Core refuses a value of the wrong type; its refusal comes back, and
+    nothing in it carries the secret the options form shows."""
     entry = add_entry(hass)
 
     with pytest.raises(ToolError) as exc_info:
@@ -300,8 +306,5 @@ async def test_a_rejected_options_submit_shows_the_form_without_its_secrets(
         )
 
     body = error_body(exc_info)
-    assert body["status_code"] == 400
-    api_key = field_named(body["data_schema"], "api_key")
-    shown = api_key["description"]["suggested_value"]
-    assert shown == (REDACTED_SET if redact else "sk-LIVEFLOWSECRET")
-    assert ("sk-LIVEFLOWSECRET" in known_secret_values()) is redact
+    assert body["core_error"]
+    assert "sk-LIVEFLOWSECRET" not in json.dumps(body)

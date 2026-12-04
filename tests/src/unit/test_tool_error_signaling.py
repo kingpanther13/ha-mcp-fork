@@ -368,7 +368,7 @@ class TestSchemaAndAuthClassification:
                 )
             )
 
-        assert body["error"]["code"] == "AUTH_INVALID_TOKEN"
+        assert body["error"]["code"] == "AUTH_INVALID_TOKEN", body
         assert open_flow_ids(hass) == []
 
 
