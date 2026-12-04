@@ -43,7 +43,7 @@ async def _entry_target(client: Any, entry_id: str, flow_id: str | None) -> Flow
     return await options_target(client, entry_id)
 
 
-async def flow_target(
+async def set_flow_target(
     client: Any,
     *,
     domain: str | None,
@@ -123,12 +123,14 @@ async def run_flow_mode(
             client, target, flow_id=flow_id, config=config, menu_choice=menu_choice
         )
         if outcome.is_open:
+            # step_response carries the outcome's warnings.
             response = await step_response(client, target, outcome)
+            warnings = []
         else:
             response = _finished(target, outcome)
+            warnings = list(outcome.warnings)
             if entry_outcome is not None:
                 response.update(await entry_outcome())
-    warnings = list(outcome.warnings)
     if outcome.unsent:
         warnings.append(unsent_answers_warning(outcome.unsent))
     if warnings:

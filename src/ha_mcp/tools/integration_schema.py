@@ -14,7 +14,6 @@ from typing import Any, Literal
 from ..redaction import (
     harvest_secret_strings,
     is_password_flow_field,
-    redact_flow_schema,
     redact_options_by_flow_schema,
     redaction_enabled,
     sentinel_replacement,
@@ -173,19 +172,15 @@ async def attach_flow_preview(
 ) -> dict[str, Any]:
     """Start the flow, put Home Assistant's step in ``resp["flow_preview"]``
     (``later_forms`` beside it where Core declares them), abort the flow.
-    Returns the unredacted step for the caller's options read."""
+    Returns the step."""
     target = await _preview_target(
         client, entry_id, include_flow, subentry_type, subentry_id
     )
     outcome = await preview_flow(client, target)
-    step = outcome.step
     shown = await step_response(client, target, outcome)
-    preview = shown.get("step", step)
-    if redaction_enabled() and isinstance(preview.get("fields"), list):
-        preview = {**preview, "fields": redact_flow_schema(preview["fields"])}
-    resp["flow_preview"] = preview
+    resp["flow_preview"] = outcome.step
     if later_forms := shown.get("later_forms"):
         resp["later_forms"] = later_forms
-    if warnings := [*outcome.warnings, *(shown.get("warnings") or [])]:
-        resp.setdefault("warnings", []).extend(dict.fromkeys(warnings))
-    return step
+    if warnings := shown.get("warnings"):
+        resp.setdefault("warnings", []).extend(warnings)
+    return outcome.step

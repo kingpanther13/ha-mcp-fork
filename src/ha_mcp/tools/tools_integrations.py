@@ -85,7 +85,7 @@ from .integration_schema import (
     redact_options_by_form,
     withhold_component_options,
 )
-from .integration_set_flow import flow_target, run_flow_mode
+from .integration_set_flow import run_flow_mode, set_flow_target
 from .integration_ws_commands import (
     attach_ws_commands,
     reject_ws_command_conflicts,
@@ -1400,7 +1400,7 @@ class IntegrationTools:
                     validate_identifier_not_empty(entry_id, "entry_id"),
                     enabled,
                 )
-            target = await flow_target(
+            target = await set_flow_target(
                 self._client,
                 domain=domain,
                 entry_id=entry_id,
