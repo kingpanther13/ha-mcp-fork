@@ -348,6 +348,7 @@ async def test_without_the_component_an_entry_comes_from_core_and_its_form(
     assert not sent_frames(sent, WS_CONFIG_ENTRIES)
 
 
+@pytest.mark.no_component_path
 async def test_a_component_without_the_command_is_invalidated_and_core_serves(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -363,6 +364,7 @@ async def test_a_component_without_the_command_is_invalidated_and_core_serves(
     invalidate.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_a_timed_out_component_read_falls_back_and_keeps_the_capability(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
@@ -380,6 +382,7 @@ async def test_a_timed_out_component_read_falls_back_and_keeps_the_capability(
     invalidate.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_an_unreachable_component_socket_falls_back_to_the_rest_read(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:

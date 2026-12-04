@@ -202,6 +202,7 @@ class TestRouting:
 
 @pytest.mark.usefixtures("unfiltered")
 class TestFallbacks:
+    @pytest.mark.no_component_path
     async def test_unknown_command_falls_back_silently(
         self,
         hass: HomeAssistant,
@@ -222,6 +223,7 @@ class TestFallbacks:
         assert sent.count("repairs/list_issues") == 1
         assert not any(_FELL_BACK in w for w in resp.get("warnings", []))
 
+    @pytest.mark.no_component_path
     async def test_command_timeout_falls_back_with_warning(
         self,
         hass: HomeAssistant,
@@ -237,6 +239,7 @@ class TestFallbacks:
         states.assert_awaited_once()
         assert _fell_back(resp, "component overview path failed")
 
+    @pytest.mark.no_component_path
     async def test_connection_drop_falls_back_with_warning(
         self,
         hass: HomeAssistant,
@@ -254,6 +257,7 @@ class TestFallbacks:
         states.assert_awaited_once()
         assert _fell_back(resp, "component overview connection error")
 
+    @pytest.mark.no_component_path
     async def test_a_degraded_slice_falls_back_with_warning(
         self,
         hass: HomeAssistant,

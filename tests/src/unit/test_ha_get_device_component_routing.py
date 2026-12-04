@@ -290,6 +290,7 @@ async def test_a_refused_entity_read_and_registry_list_is_a_service_error(
 # --- component failures --------------------------------------------------------------
 
 
+@pytest.mark.no_component_path
 async def test_a_component_without_device_get_is_invalidated_and_falls_back(
     hass: HomeAssistant,
     client: HomeAssistantClient,

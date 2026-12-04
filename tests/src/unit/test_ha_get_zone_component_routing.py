@@ -242,6 +242,7 @@ async def test_a_registry_read_that_drops_keeps_the_component_listing(
     )
 
 
+@pytest.mark.no_component_path
 async def test_unreadable_states_only_cost_who_is_in_each_zone(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

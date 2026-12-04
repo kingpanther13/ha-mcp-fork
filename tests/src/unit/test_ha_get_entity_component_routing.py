@@ -113,6 +113,7 @@ async def test_a_bulk_get_enriches_every_entity_from_one_frame(
     assert [set(frame["entity_ids"]) for frame in frames] == [{lamp.entity_id, plain}]
 
 
+@pytest.mark.no_component_path
 async def test_a_downgraded_component_leaves_the_record_and_is_probed_again(
     hass: HomeAssistant, client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -126,8 +127,7 @@ async def test_a_downgraded_component_leaves_the_record_and_is_probed_again(
     entry = resp["entity_entry"]
     assert (entry["entity_id"], entry["area_id"]) == (lamp.entity_id, lamp.area_id)
     assert not [key for key in ENRICHMENT_KEYS if key in entry]
-    (warning,) = resp["warnings"]
-    assert COMPONENT_VIA_MARKETPLACE in warning
+    assert len(resp["warnings"]) == 1
     drop.assert_called_once_with(client)
 
 

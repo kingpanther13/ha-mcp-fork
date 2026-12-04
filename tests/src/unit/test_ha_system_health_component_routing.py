@@ -251,6 +251,7 @@ async def test_without_the_snapshot_each_section_reads_core_itself(
     assert _orphans(resp) == {ORPHAN}
 
 
+@pytest.mark.no_component_path
 async def test_a_downgraded_component_sends_the_section_to_core(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -271,6 +272,7 @@ async def test_a_downgraded_component_sends_the_section_to_core(
     drop.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_an_unanswered_snapshot_sends_the_section_to_core_and_keeps_the_component(
     hass: HomeAssistant,
     client: HomeAssistantClient,
@@ -291,6 +293,7 @@ async def test_an_unanswered_snapshot_sends_the_section_to_core_and_keeps_the_co
     drop.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_a_snapshot_whose_socket_drops_sends_the_section_to_core(
     hass: HomeAssistant, client: HomeAssistantClient, stale: str
 ) -> None:
@@ -311,6 +314,7 @@ async def test_a_snapshot_whose_socket_drops_sends_the_section_to_core(
     drop.assert_not_called()
 
 
+@pytest.mark.no_component_path
 async def test_a_snapshot_with_no_socket_sends_the_section_to_core(
     hass: HomeAssistant, client: HomeAssistantClient, stale: str
 ) -> None:

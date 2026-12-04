@@ -179,6 +179,7 @@ async def test_embedded_unknown_command_invalidates_caps_and_falls_back(
     invalidated.assert_called_once_with(client)
 
 
+@pytest.mark.no_component_path
 async def test_embedded_connection_drop_falls_back(
     hass: HomeAssistant,
     client: HomeAssistantClient,
