@@ -103,9 +103,11 @@ the tool fails and names the command; it does not answer from Core's REST or
 WebSocket API instead. A function that exists only for installations without
 the component carries `no_component_only` (`tools/no_component.py`), which
 raises in embedded mode, and the unit suite fails a test in which such a
-function runs while the component serves the capability. A standalone, Docker
-or app server still takes that route when no component answers, with the
-install-or-update warning.
+function runs while the component is served. A standalone, Docker or app
+server takes that route only when no component answers at all, with the
+install warning; an installed component that is outdated or fails a command
+is an error there too (see the
+[component guide](custom-component.md#compatibility)).
 
 Both routes are native, in this order: the component bridge when its
 capability is advertised, Core's REST/WebSocket API otherwise, and either one

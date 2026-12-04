@@ -67,33 +67,28 @@ Marketplace.
 The embedded server always runs the build its component release pins. An
 external server (app, Docker, standalone) updates on its own, and in practice
 before the component, so the skew that matters is a newer server meeting an
-older component. The capability handshake covers it: the server asks the
-component only for what it advertises, and says so in its answer when a
-capability is missing.
+older component. The capability handshake detects it.
 
-Running an outdated component is not supported. When a capability is missing
-the server tells the user to update the component (or to install it when none
-answered) and returns what it has without it. Do not rebuild the missing
-behaviour on the server side to keep an older component working.
+Running an outdated component is not supported, on any install. When a
+component answers but does not advertise a capability a tool needs, the tool
+fails and tells the user to update the component. Do not rebuild the missing
+behaviour on the server side, and do not keep a second capability or code path
+for an older component.
 
-The embedded server is the exception to all of this: it is the component, so
-a missing or failing bridge command there is an error the tool reports, never
-a reason to take the route for installations without the component (see the
+A component that is installed and fails a command (an error reply, a refusal,
+a malformed result or a timeout) is an error the tool reports with the
+component's own code and text, on every install. It is never a reason to take
+the route for installations without the component: a bridge that fails gets
+fixed. Do not add a fallback or a test of a fallback for a failing bridge.
+
+The route for installations without the component runs in one case only: no
+component answers at all (it is not installed, or the user disabled it) on an
+app, Docker or standalone server. The embedded server is the component, so it
+never takes that route (see the
 [native contracts](native-core-contracts.md#choose-the-authoritative-path)).
 
-On an external server, a component that advertises a read command and then
-fails it (an error reply, a timeout or a malformed result) is treated as a
-missing component. The tool takes the route it takes without the component,
-and gives the same warning to install or update it where that route returns
-less. Do not add a separate
-error, code path or test for a failing read. A fallback that already exists
-stays; do not remove it. The logbook read is the one exception: apart from
-`unknown_command`, its bridge errors and timeouts surface instead of falling
-back, and a timed-out read is not run again as a second recorder query.
-
-This covers reads only. What a write does when its bridge command fails is
-that tool's own rule, because a write that may have run cannot simply be
-repeated; the
+What a write does when its bridge command may have run is that tool's own
+rule, because such a write cannot simply be repeated; the
 [native contracts](native-core-contracts.md#choose-the-authoritative-path)
 describe `ha_call_event` and the todo bridge.
 
