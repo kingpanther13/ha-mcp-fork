@@ -313,7 +313,7 @@ _PROBE_STRINGS = {
                 "menu_options": {"named": "Name it", "wait": "Wait for it"},
                 "menu_option_descriptions": {"named": "Give the entry a name"},
             },
-            "named": {"data": {"name": "Name"}, "submit": "Create"},
+            "named": {"data": {"name": "Name"}, "submit": "Create {device}"},
         },
         "progress": {"waiting": "Waiting for the device"},
     },
@@ -371,7 +371,11 @@ class _ProbeFlow(ConfigFlow):
     ) -> ConfigFlowResult:
         if user_input is not None:
             return self.async_create_entry(title=user_input["name"], data={})
-        return self.async_show_form(step_id="named", data_schema=_NAME)
+        return self.async_show_form(
+            step_id="named",
+            data_schema=_NAME,
+            description_placeholders={"device": "the kettle"},
+        )
 
     async def async_step_wait(
         self, user_input: dict[str, Any] | None = None
@@ -410,7 +414,8 @@ async def test_a_menu_carries_core_s_option_labels_and_their_descriptions(
         flow_id=step["flow_id"],
         next_step_id="named",
     )
-    assert named["step"]["submit"] == "Create"
+    # The step's own placeholders fill the label, as Core fills its texts.
+    assert named["step"]["submit"] == "Create the kettle"
     await _step(ws, action="abort", kind="config", flow_id=step["flow_id"])
 
 
