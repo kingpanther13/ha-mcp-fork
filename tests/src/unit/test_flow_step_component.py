@@ -669,3 +669,94 @@ async def test_a_finished_reconfigure_reports_the_entry_after_core_s_reload(
         "updated": True,
     }
     assert entry.data == {"name": "new"}
+
+
+async def test_an_options_flow_is_answered_and_reports_the_entry_after(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """An options flow is continued by its full id, and the finished flow
+    names the entry, its state after the reload and that it changed."""
+    created = await _create_derivative(hass, ws)
+    started = await _step(
+        ws, action="start", kind="options", entry_id=created["entry_id"]
+    )
+    answer = {
+        field["name"]: field.get("suggested_value", field.get("default"))
+        for field in started["step"]["fields"]
+        if "suggested_value" in field or "default" in field
+    }
+
+    reply = await _step(
+        ws,
+        action="continue",
+        kind="options",
+        flow_id=started["step"]["flow_id"],
+        user_input={**answer, "round": 4},
+    )
+
+    entry = hass.config_entries.async_get_known_entry(created["entry_id"])
+    assert reply["step"]["type"] == "create_entry"
+    assert entry.options["round"] == 4
+    assert reply["entry"] == {
+        "entry_id": entry.entry_id,
+        "state": "loaded",
+        "updated": True,
+    }
+
+
+async def test_an_argument_core_s_tool_refuses_comes_back_with_the_open_flow(
+    ws: Any,
+) -> None:
+    """Core's tool raises for an argument its schema refuses; the reply is a
+    refusal with the exception's class and text, not a failed command."""
+    started = await _step(ws, action="start", kind="config", domain="derivative")
+    flow_id = started["step"]["flow_id"]
+
+    reply = await _step(
+        ws, action="continue", kind="config", flow_id=flow_id, next_step_id=""
+    )
+
+    assert reply["ok"] is False
+    assert reply["error"]["error"] == "MultipleInvalid"
+    assert "next_step_id" in reply["error"]["error_text"]
+    assert reply["flow"]["handler"] == "derivative"
+    await _step(ws, action="abort", kind="config", flow_id=flow_id)
+
+
+async def test_a_start_core_aborts_at_once_is_its_abort_step(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    MockConfigEntry(domain="sun").add_to_hass(hass)
+
+    reply = await _step(ws, action="start", kind="config", domain="sun")
+
+    assert reply["ok"] is True
+    assert reply["step"]["type"] == "abort"
+    assert reply["step"]["reason"] == "single_instance_allowed"
+    assert "flow" not in reply
+
+
+@pytest.mark.usefixtures("probe")
+async def test_a_subentry_flow_whose_entry_was_removed_is_still_aborted(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core keeps such a flow open; without an id Core accepts it could not
+    be ended until Home Assistant restarts."""
+    entry = MockConfigEntry(domain=_PROBE)
+    entry.add_to_hass(hass)
+    started = await _step(
+        ws,
+        action="start",
+        kind="subentry",
+        entry_id=entry.entry_id,
+        subentry_type="item",
+    )
+    flow_id = started["step"]["flow_id"]
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.config_entries.subentries.async_progress()
+
+    reply = await _step(ws, action="abort", kind="subentry", flow_id=flow_id)
+
+    assert reply["ok"] is True
+    assert hass.config_entries.subentries.async_progress() == []

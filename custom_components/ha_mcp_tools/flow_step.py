@@ -95,7 +95,11 @@ def _continue_call(
         found = flow_domain(hass, held[0], held[1]["handler"]) if held else None
         # An id Core handed out (``<domain>:<suffix>``) goes back unchanged.
         if flow_id is not None and ":" not in flow_id:
-            flow_id = _qualified(found[0] if found else None, flow_id)
+            prefix = found[0] if found else None
+            if prefix is None and held and held[0] == "subentries":
+                # Its parent entry is gone: Core ends such a flow under any prefix.
+                prefix = str(held[1]["handler"][1])
+            flow_id = _qualified(prefix, flow_id)
     if flow_id is not None:
         args["flow_id"] = flow_id
     return tool, args
