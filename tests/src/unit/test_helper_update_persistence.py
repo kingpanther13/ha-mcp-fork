@@ -364,5 +364,5 @@ async def test_an_empty_string_config_opens_the_flow_form(
         helper_type="min_max", name="Average", config=""
     )
 
-    assert shown["flow_type"] == "form"
+    assert shown["step"]["type"] == "form"
     assert hass.config_entries.async_entries("min_max") == []

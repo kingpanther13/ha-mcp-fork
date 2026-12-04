@@ -104,7 +104,7 @@ class TestConfigEntryFlow:
             )
             flow_id = state_form["flow_id"]
             try:
-                assert state_form["step_id"] == "state", state_form
+                assert state_form["step"]["step_id"] == "state", state_form
                 options_form = await mcp.call_tool_success(
                     "ha_config_set_helper",
                     {
@@ -113,7 +113,7 @@ class TestConfigEntryFlow:
                         "config": {"state": ["22.5"]},
                     },
                 )
-                assert options_form["step_id"] == "options", options_form
+                assert options_form["step"]["step_id"] == "options", options_form
                 data = await mcp.call_tool_success(
                     "ha_config_set_helper",
                     {

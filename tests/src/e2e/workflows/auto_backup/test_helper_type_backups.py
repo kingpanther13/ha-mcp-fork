@@ -91,8 +91,16 @@ async def test_utility_meter_edit_is_backed_up_and_restored(mcp_client: Client) 
                     "helper_id": entry_id,
                 },
             )
-            fields = {f["name"]: f for f in described["fields"]}
-            assert fields["periodically_resetting"]["current"] is True
+            step = described["step"]
+            # Core's flow tool lifts the shown value; its REST step (no
+            # component) keeps it in the field's description.
+            shown = {
+                f["name"]: f["suggested_value"]
+                if "suggested_value" in f
+                else (f.get("description") or {}).get("suggested_value")
+                for f in step.get("fields", step.get("data_schema") or [])
+            }
+            assert shown["periodically_resetting"] is True
         finally:
             await safe_call_tool(
                 mcp_client,

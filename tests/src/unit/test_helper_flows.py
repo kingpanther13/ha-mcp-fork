@@ -346,7 +346,8 @@ async def test_a_custom_helper_flow_describes_its_config_flow_fields(
     result = await HelperConfigTools(core_client).ha_config_list_helpers(
         helper_type=CUSTOM, describe=True
     )
-    assert [field["name"] for field in result["fields"]] == ["name", "source"]
+    # Without the component the step is Core's REST step, its schema as sent.
+    assert [f["name"] for f in result["step"]["data_schema"]] == ["name", "source"]
 
 
 @pytest.mark.usefixtures("custom_helper_flow", "config_up")
