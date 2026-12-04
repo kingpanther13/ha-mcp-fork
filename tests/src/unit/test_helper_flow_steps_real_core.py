@@ -721,6 +721,11 @@ async def test_a_subentry_is_created_and_then_reconfigured_as_a_patch(
     )
 
     assert updated["operation"] == "reconfigured"
+    assert updated["step"]["reason"] == "reconfigure_successful"
+    assert (updated["entry_state"], updated["entry_updated"]) == (
+        parent_entry.state.value,
+        True,
+    )
     assert parent_entry.subentries[subentry_id].data == {"state": 20, "unit": "W"}
 
 

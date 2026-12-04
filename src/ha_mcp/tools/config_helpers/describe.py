@@ -59,11 +59,6 @@ def refuse_menu_choice(menu_choice: str, why: str, **context: Any) -> NoReturn:
     )
 
 
-# What a preview keeps of the driver's step response: the flow is closed, so
-# its flow_id and how-to-answer message do not apply.
-_PREVIEW_KEYS = ("step", "later_forms", "note", "warnings")
-
-
 async def _describe_flow(
     client: Any, helper_type: str, menu_choice: str | None, entry_id: str | None
 ) -> dict[str, Any]:
@@ -76,7 +71,7 @@ async def _describe_flow(
     response = await step_response(client, target, outcome)
     return {
         "source": "options_flow" if entry_id is not None else "config_flow",
-        **{key: response[key] for key in _PREVIEW_KEYS if key in response},
+        **response,
     }
 
 
@@ -93,8 +88,15 @@ async def _stored_item(
     if read is not None:
         item = read.get("item", read)
         return item if isinstance(item, dict) else None
+    return await _stored_item_from_core_list(client, helper_type, helper_id)
+
+
+async def _stored_item_from_core_list(
+    client: Any, helper_type: str, helper_id: str
+) -> dict[str, Any] | None:
+    """Without the component: the item from Core's ``<type>/list``."""
     item_id: Any = helper_id
-    if by_entity:  # the legacy list is keyed by the entity's unique_id
+    if "." in helper_id:  # the list is keyed by the entity's unique_id
         entry = await client.send_websocket_message(
             {"type": "config/entity_registry/get", "entity_id": helper_id}
         )

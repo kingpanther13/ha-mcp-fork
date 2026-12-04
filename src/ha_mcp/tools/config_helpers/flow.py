@@ -171,6 +171,12 @@ def _refuse_abort_without_flow_id(**context: Any) -> NoReturn:
     )
 
 
+def _with_new_flows(response: dict[str, Any], outcome: FlowOutcome) -> None:
+    """The flows Core opened as a follow-up during the call, as Core records them."""
+    if outcome.new_flows:
+        response["new_flows"] = outcome.new_flows
+
+
 def _labels_list(labels: str | list[str] | None, helper_type: str) -> list[str] | None:
     try:
         return parse_string_list_param(labels, "labels")
@@ -235,6 +241,7 @@ async def _flow_helper_saved(
     }
     if action == "update":
         extras["updated"] = True
+    _with_new_flows(extras, outcome)
     await _apply_flow_registry_updates(client, entity_ids, *registry, extras, warnings)
     response = _helper_response(
         action,
@@ -312,6 +319,7 @@ async def _handle_flow_helper(
     if outcome.is_open:
         response = await step_response(client, target, outcome)
         response.update(action=action, helper_type=helper_type)
+        _with_new_flows(response, outcome)
         warnings = name_check.warnings(created=False)
         if given := [
             param
@@ -368,6 +376,29 @@ def _subentry_action(action: str | None, subentry_id: str | None) -> str:
             )
         )
     return action
+
+
+def _subentry_finished(
+    entry_id: str, subentry_type: str, subentry_id: str | None, outcome: FlowOutcome
+) -> dict[str, Any]:
+    """A finished subentry flow: a create names the new subentry; a
+    reconfigure, which Core ends with an abort, reports the entry's state
+    after the reload Core ran."""
+    response: dict[str, Any] = {
+        "success": True,
+        "entry_id": entry_id,
+        "subentry_type": subentry_type,
+        "subentry_id": subentry_id or outcome.subentry_id,
+        "operation": "reconfigured" if subentry_id else "created",
+        "step": outcome.step,
+    }
+    if subentry_id:
+        response.update(
+            entry_state=outcome.entry_state, entry_updated=outcome.entry_updated
+        )
+    response["message"] = f"Config subentry {response['operation']} successfully"
+    _with_new_flows(response, outcome)
+    return response
 
 
 async def _handle_set_config_subentry(
@@ -440,18 +471,10 @@ async def _handle_set_config_subentry(
             entry_id=entry_id,
             subentry_type=subentry_type,
         )
+        _with_new_flows(response, outcome)
         return response
 
-    operation = "reconfigured" if action == "update" else "created"
-    response = {
-        "success": True,
-        "entry_id": entry_id,
-        "subentry_type": subentry_type,
-        "subentry_id": subentry_id or outcome.subentry_id,
-        "operation": operation,
-        "step": outcome.step,
-        "message": f"Config subentry {operation} successfully",
-    }
+    response = _subentry_finished(entry_id, subentry_type, subentry_id, outcome)
     if outcome.warnings:
         response["warnings"] = list(outcome.warnings)
     _append_unsent(response, outcome.unsent)
