@@ -161,14 +161,10 @@ class TestConnectGitHub:
         return {f["flow_id"] for f in hass.config_entries.flow.async_progress()}
 
     @staticmethod
-    async def _code_step(tools: HacsTools) -> tuple[str, dict[str, Any]]:
-        """The flow opened and its confirmation answered: its flow_id and the
-        step that gives the code."""
+    async def _flow_id(tools: HacsTools) -> str:
         opened = await tools.ha_manage_hacs(action="connect_github")
         flow_id: str = opened["data"]["flow_id"]
-        code = await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
-        step: dict[str, Any] = code["data"]["step"]
-        return flow_id, step
+        return flow_id
 
     async def test_the_flow_opens_at_its_first_step_and_can_be_ended(
         self, hass: HomeAssistant, marketplace: MockConfigEntry, tools: HacsTools
@@ -231,11 +227,38 @@ class TestConnectGitHub:
             hass, aioclient_mock, hass_storage, PENDING, CONFIRMED
         )
         try:
-            flow_id, device = await self._code_step(tools)
+            flow_id = await self._flow_id(tools)
+            device = (
+                await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
+            )["data"]["step"]
             assert flow_id in self._open(hass)
             # GitHub's interval passes and the code is checked again.
             async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=6))
             await hass.async_block_till_done()
+            outcome = (
+                await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
+            )["data"]
+        finally:
+            await hass.config_entries.async_unload(entry.entry_id)
+
+        assert (device["type"], device["step_id"]) == ("progress", "device")
+        assert USER_CODE in str(device)
+        assert outcome["github_connected"] is True
+        assert flow_id not in self._open(hass)
+
+    async def test_a_code_confirmed_at_once_ends_the_sign_in_in_that_call(
+        self,
+        hass: HomeAssistant,
+        aioclient_mock: AiohttpClientMocker,
+        hass_storage: dict[str, Any],
+        tools: HacsTools,
+        socket: HomeAssistantWebSocketClient,
+    ) -> None:
+        """Core runs the flow on to its end when GitHub confirms before the
+        progress step is shown; the call returns that end, not a step."""
+        entry = await self._signing_in(hass, aioclient_mock, hass_storage, CONFIRMED)
+        try:
+            flow_id = await self._flow_id(tools)
             outcome = (
                 await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )["data"]
@@ -244,11 +267,9 @@ class TestConnectGitHub:
         finally:
             await hass.config_entries.async_unload(entry.entry_id)
 
-        assert (device["type"], device["step_id"]) == ("progress", "device")
-        assert USER_CODE in str(device)
         assert outcome["github_connected"] is True
+        assert outcome["step"]["type"] == "abort"
         assert info["result"]["github_connected"] is True
-        assert flow_id not in self._open(hass)
 
     async def test_the_outcome_waits_for_the_reload_with_the_new_token(
         self,
@@ -269,8 +290,7 @@ class TestConnectGitHub:
 
         entry = await self._signing_in(hass, aioclient_mock, hass_storage, CONFIRMED)
         try:
-            flow_id, _ = await self._code_step(tools)
-            await hass.async_block_till_done()
+            flow_id = await self._flow_id(tools)
             with patch(
                 "homeassistant.components.marketplace.async_setup_entry",
                 side_effect=held_setup,
@@ -307,8 +327,7 @@ class TestConnectGitHub:
         call says what the reload ended in, not that it did not answer yet."""
         entry = await self._signing_in(hass, aioclient_mock, hass_storage, CONFIRMED)
         try:
-            flow_id, _ = await self._code_step(tools)
-            await hass.async_block_till_done()
+            flow_id = await self._flow_id(tools)
             with patch(
                 "homeassistant.components.marketplace.async_setup_entry",
                 side_effect=ConfigEntryError("GitHub refused the token"),
@@ -339,8 +358,7 @@ class TestConnectGitHub:
         a status read that gets no answer cannot fail the sign-in."""
         entry = await self._signing_in(hass, aioclient_mock, hass_storage, CONFIRMED)
         try:
-            flow_id, _ = await self._code_step(tools)
-            await hass.async_block_till_done()
+            flow_id = await self._flow_id(tools)
             async with AsyncExitStack() as faults:
                 if fault == "unanswered":
                     await faults.enter_async_context(
@@ -372,8 +390,7 @@ class TestConnectGitHub:
             {"error": "expired_token", "error_description": "The code expired"},
         )
         try:
-            flow_id, _ = await self._code_step(tools)
-            await hass.async_block_till_done()
+            flow_id = await self._flow_id(tools)
             body = await rejected_call_body(
                 tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )
