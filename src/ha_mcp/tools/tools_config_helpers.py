@@ -213,7 +213,8 @@ class HelperConfigTools:
         with, unchanged, under `step` (a menu's menu_options, or a form's
         fields with each field's selector, label and help text), plus the
         later_forms Home Assistant declares; for a storage helper, its schema
-        fields. Call it before ha_config_set_helper.
+        fields. The flow it reads the step from is closed again, so the step's
+        flow_id continues nothing. Call it before ha_config_set_helper.
 
         EXAMPLES:
         - List all counters: ha_config_list_helpers("counter")

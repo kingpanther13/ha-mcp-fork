@@ -604,7 +604,7 @@ class NameCheck:
         ``created`` False words it for a flow not finished yet."""
         found: list[str] = []
         if self.existing_id is not None:
-            lead = f"A {self.helper_type} helper with this name already " + (
+            lead = f"Another {self.helper_type} helper with this name already " + (
                 f"existed (id: {self.existing_id!r}): Home Assistant has now "
                 "created a second one beside it."
                 if created
