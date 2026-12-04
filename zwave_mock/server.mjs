@@ -136,7 +136,7 @@ const { driver, continueStartup, mockPort, serial } =
 driver.on("error", (error) => console.error("driver error:", error));
 
 const controller = await MockController.create({
-  homeId: 0x7e570001,
+  homeId: 0x7e570002,
   ownNodeId: 1,
   mockPort,
   serial,

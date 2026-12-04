@@ -1,5 +1,5 @@
 name: "OpenThread Border Router REST API (dev env)"
-version: "1.0.0"
+version: "1.0.1"
 slug: "otbr_fake"
 description: "Emulates the border router's REST API for the otbr integration"
 arch:

@@ -1,5 +1,5 @@
 name: "ZHA emulated radio, installer (dev env)"
-version: "1.0.0"
+version: "1.0.1"
 slug: "zha_emulated"
 description: "Copies the zha_emulated integration into the config directory"
 arch:

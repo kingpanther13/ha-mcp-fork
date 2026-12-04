@@ -14,10 +14,10 @@ topology scan send. A command that changes a light reports the new value back.
 from __future__ import annotations
 
 import asyncio
-from dataclasses import dataclass, field
 import itertools
 import logging
 import time
+from dataclasses import dataclass, field
 from typing import Any
 
 import bellows.zigbee.application as bellows_app
@@ -349,15 +349,7 @@ class EmulatedRadio(ControllerApplication):
         command = hdr.command_id
         status = zdo_t.Status.SUCCESS
         if command in (_ZDO.Bind_req, _ZDO.Unbind_req):
-            src_ep, cluster_id, dst = args[1], args[2], args[3]
-            binding = (int(src_ep), int(cluster_id), repr(dst))
-            if command == _ZDO.Bind_req:
-                self._bindings[device.ieee].add(binding)
-            elif binding in self._bindings[device.ieee]:
-                self._bindings[device.ieee].discard(binding)
-            else:
-                status = zdo_t.Status.NO_ENTRY
-            reply = [status]
+            reply = [self._bind(device, command == _ZDO.Bind_req, args)]
         elif command in (_ZDO.Mgmt_Leave_req, _ZDO.Mgmt_Permit_Joining_req):
             reply = [status]
         elif command == _ZDO.Node_Desc_req:
@@ -402,6 +394,20 @@ class EmulatedRadio(ControllerApplication):
                 data=data,
             )
         ]
+
+    def _bind(
+        self, device: zigpy.device.Device, bind: bool, args: list[Any]
+    ) -> zdo_t.Status:
+        """Keep or drop the binding a Bind or Unbind request names."""
+        binding = (int(args[1]), int(args[2]), repr(args[3]))
+        bindings = self._bindings[device.ieee]
+        if bind:
+            bindings.add(binding)
+        elif binding in bindings:
+            bindings.discard(binding)
+        else:
+            return zdo_t.Status.NO_ENTRY
+        return zdo_t.Status.SUCCESS
 
     def _simple_descriptor(
         self, device: zigpy.device.Device, endpoint_id: int
@@ -460,10 +466,12 @@ class EmulatedRadio(ControllerApplication):
         endpoint_id = int(packet.dst_ep)
         endpoint = device.endpoints.get(endpoint_id)
         if endpoint is None:
-            raise zigpy.exceptions.DeliveryError(f"{device} has no endpoint {endpoint_id}")
-        cluster = endpoint.in_clusters.get(packet.cluster_id) or endpoint.out_clusters.get(
+            raise zigpy.exceptions.DeliveryError(
+                f"{device} has no endpoint {endpoint_id}"
+            )
+        cluster = endpoint.in_clusters.get(
             packet.cluster_id
-        )
+        ) or endpoint.out_clusters.get(packet.cluster_id)
         if cluster is None:
             header = foundation.ZCLHeader.deserialize(packet.data.serialize())[0]
             return [
@@ -501,7 +509,9 @@ class EmulatedRadio(ControllerApplication):
         is_cluster: bool,
         payload: bytes,
     ) -> t.ZigbeePacket:
-        make = foundation.ZCLHeader.cluster if is_cluster else foundation.ZCLHeader.general
+        make = (
+            foundation.ZCLHeader.cluster if is_cluster else foundation.ZCLHeader.general
+        )
         reply_header = make(
             header.tsn, command_id, direction=header.frame_control.direction.flip()
         )
@@ -531,7 +541,8 @@ class EmulatedRadio(ControllerApplication):
         )
         payload = b"".join(
             foundation.Attribute(
-                attrid=t.uint16_t(attrid), value=self._type_value(cluster, attrid, value)
+                attrid=t.uint16_t(attrid),
+                value=self._type_value(cluster, attrid, value),
             ).serialize()
             for attrid, value in changed.items()
         )
@@ -568,7 +579,9 @@ class EmulatedRadio(ControllerApplication):
             return _GENERAL.Read_Attributes_rsp, False, payload.serialize(), {}
         if command in (_GENERAL.Write_Attributes, _GENERAL.Write_Attributes_Undivided):
             failed = self._write(cluster, store, request.attributes)
-            records = failed or [foundation.WriteAttributesStatusRecord(status=_SUCCESS)]
+            records = failed or [
+                foundation.WriteAttributesStatusRecord(status=_SUCCESS)
+            ]
             payload = foundation.WriteAttributesResponseSchema(status_records=records)
             return _GENERAL.Write_Attributes_rsp, False, payload.serialize(), {}
         if command == _GENERAL.Write_Attributes_No_Response:
