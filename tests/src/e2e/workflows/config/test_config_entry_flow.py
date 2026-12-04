@@ -6,7 +6,7 @@ Covers:
 - Creating a multi-form helper one form per call (history_stats — user,
   state, options)
 - Creating a menu-based helper (group — menu then form)
-- Error feedback on a menu answered with config (menu_options inline)
+- A menu answered with config: Core's refusal, the flow kept at its menu
 - Deletion of config-entry-based helpers
 """
 
@@ -557,33 +557,33 @@ class TestConfigEntryFlow:
         )
 
     async def test_create_group_helper_missing_menu_selection(self, mcp_client):
-        """Answering a group helper's menu with config returns a helpful error
-        with the legal sub-types inline as ``menu_options`` (issue #1186).
-        """
+        """Answering a group helper's menu with config is refused by Home
+        Assistant, and the flow stays open at its menu, whose sub-types the
+        flow_id reads back (issue #1186)."""
         config = {"name": "my_group", "entities": []}  # no menu_choice
 
         async with MCPAssertions(mcp_client) as mcp:
             data = await mcp.call_tool_failure(
                 "ha_config_set_helper", {"helper_type": "group", "config": config}
             )
-        try:
-            assert "menu_choice" in str(data), data
-            # The error context carries the legal sub-types inline so the
-            # caller can pick a branch on the next try without a discovery
-            # round-trip.
-            menu_options = data.get("menu_options")
-            assert isinstance(menu_options, list) and menu_options, (
-                f"Error should carry menu_options list: {data}"
-            )
-            assert "light" in menu_options, (
-                f"Group menu_options should include 'light': {menu_options}"
-            )
-        finally:
-            await safe_call_tool(
-                mcp_client,
-                "ha_config_set_helper",
-                {"helper_type": "group", "flow_id": data.get("flow_id"), "abort": True},
-            )
+            try:
+                assert data.get("flow_id"), data
+                shown = await mcp.call_tool_success(
+                    "ha_config_set_helper",
+                    {"helper_type": "group", "flow_id": data["flow_id"]},
+                )
+                assert shown["step"]["type"] == "menu", shown
+                assert "light" in shown["step"]["menu_options"], shown
+            finally:
+                await safe_call_tool(
+                    mcp_client,
+                    "ha_config_set_helper",
+                    {
+                        "helper_type": "group",
+                        "flow_id": data.get("flow_id"),
+                        "abort": True,
+                    },
+                )
 
 
 @pytest.mark.asyncio
