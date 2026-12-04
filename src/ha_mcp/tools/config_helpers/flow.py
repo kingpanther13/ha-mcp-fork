@@ -383,7 +383,7 @@ def _subentry_finished(
 ) -> dict[str, Any]:
     """A finished subentry flow: a create names the new subentry; a
     reconfigure, which Core ends with an abort, reports the entry's state
-    after the reload Core ran."""
+    after the reload Core ran when the component read it."""
     response: dict[str, Any] = {
         "success": True,
         "entry_id": entry_id,
@@ -392,7 +392,8 @@ def _subentry_finished(
         "operation": "reconfigured" if subentry_id else "created",
         "step": outcome.step,
     }
-    if subentry_id:
+    # Only the component reads them; without it the driver warns instead.
+    if subentry_id and outcome.entry_state is not None:
         response.update(
             entry_state=outcome.entry_state, entry_updated=outcome.entry_updated
         )

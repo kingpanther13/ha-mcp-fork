@@ -697,11 +697,14 @@ def parent_entry(hass: HomeAssistant) -> Iterator[MockConfigEntry]:
 
 
 async def test_a_subentry_is_created_and_then_reconfigured_as_a_patch(
-    any_tools: HelperConfigTools, parent_entry: MockConfigEntry
+    any_tools: HelperConfigTools,
+    parent_entry: MockConfigEntry,
+    request: pytest.FixtureRequest,
 ) -> None:
     """The created subentry is named by its id, and reconfiguring it with one
-    field keeps the other the form shows; the result says the entry changed
-    and its state after Core's reload."""
+    field keeps the other the form shows. With the component the result says
+    the entry changed and its state after Core's reload; without it, that
+    this needs the component."""
     tools = any_tools
     created = await tools.ha_config_set_helper(
         helper_type="config_subentry",
@@ -724,10 +727,14 @@ async def test_a_subentry_is_created_and_then_reconfigured_as_a_patch(
 
     assert updated["operation"] == "reconfigured"
     assert updated["step"]["reason"] == "reconfigure_successful"
-    assert (updated["entry_state"], updated["entry_updated"]) == (
-        parent_entry.state.value,
-        True,
-    )
+    if request.node.callspec.params["any_tools"] == "component":
+        assert (updated["entry_state"], updated["entry_updated"]) == (
+            parent_entry.state.value,
+            True,
+        )
+    else:
+        assert "entry_state" not in updated and "entry_updated" not in updated
+        assert any("ha_mcp_tools component" in w for w in updated["warnings"])
     assert parent_entry.subentries[subentry_id].data == {"state": 20, "unit": "W"}
 
 
