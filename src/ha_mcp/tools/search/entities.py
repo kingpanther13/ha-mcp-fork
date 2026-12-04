@@ -7,7 +7,7 @@ entity search, and the enrichment methods of the search tool class.
 import asyncio
 import logging
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any
 
 from ...errors import create_validation_error
 from ...utils.device_registry_semantics import (

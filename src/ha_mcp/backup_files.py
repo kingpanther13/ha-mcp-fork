@@ -10,7 +10,6 @@ from typing import Any
 from .client.rest_client import HomeAssistantError
 
 
-
 def file_read_error_code(result: dict[str, Any]) -> str | None:
     """The ``error_code`` of a failed file service reply."""
     code = result.get("error_code")

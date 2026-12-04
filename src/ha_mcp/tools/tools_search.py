@@ -31,9 +31,7 @@ from .search.component import (
 )
 from .search.entities import (
     _COMPOSED_NAME_FIELD,
-    ComponentNaming,
     _composed_name_notes,
-    _requested_membership,
     _validate_result_field_names,
 )
 from .search.notes import (

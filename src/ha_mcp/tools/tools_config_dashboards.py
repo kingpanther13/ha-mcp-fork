@@ -63,7 +63,6 @@ from .component_api import (
     is_unknown_command,
 )
 from .component_dashboard_edit import edit_dashboard_via_component
-from .no_component import no_component_only
 from .config_replace_guard import (
     ForceReplaceParam,
     reject_force_without_config,
@@ -109,6 +108,7 @@ from .helpers import (
     validate_identifier_not_empty,
     ws_failure_code,
 )
+from .no_component import no_component_only
 from .tool_hints import read_only_hints, write_hints
 
 if TYPE_CHECKING:

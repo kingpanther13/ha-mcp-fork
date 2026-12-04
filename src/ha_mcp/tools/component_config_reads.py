@@ -68,7 +68,6 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
-    component_serves,
     component_supports,
     component_unanswered,
     get_component_caps,

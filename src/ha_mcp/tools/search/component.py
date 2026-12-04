@@ -21,7 +21,6 @@ from ...visibility.resolver import (
     visibility_state_and_wire,
 )
 from ..component_api import (
-    component_supports,
     component_unanswered,
     invalidate_caps,
     is_unknown_command,
@@ -135,8 +134,6 @@ _COMPONENT_BODY_SEARCH_TYPES: frozenset[str] = frozenset(
 # The ``search_types`` value the component's ``search`` command cannot serve;
 # the dashboards leg serves it instead (issue #2289).
 _DASHBOARD_SEARCH_TYPE = "dashboard"
-
-
 
 
 # Config buckets a component ``search`` result can carry. ``dashboards`` is

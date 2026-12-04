@@ -19,7 +19,6 @@ from ..client.rest_client import (
 )
 from ..client.websocket_client import get_websocket_client
 from .component_api import (
-    COMPONENT_VIA_MARKETPLACE,
     ComponentDiscoveryError,
     component_supports,
     component_unanswered,

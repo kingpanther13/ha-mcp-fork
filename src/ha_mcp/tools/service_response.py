@@ -6,7 +6,6 @@ from typing import Any
 
 from .component_api import (
     COMPONENT_INSTALL_HINT,
-    COMPONENT_VIA_MARKETPLACE,
     component_supports,
     get_component_caps,
 )

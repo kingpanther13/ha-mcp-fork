@@ -29,9 +29,7 @@ from ..utils.registry_update_lock import registry_update_locks
 from .auto_backup import back_up_entities, with_auto_backup
 from .coercion import JSON_STRING_COERCION
 from .component_api import (
-    COMPONENT_VIA_MARKETPLACE,
     ComponentDiscoveryError,
-    component_serves,
     component_supports,
     component_unanswered,
     component_unasked_warning,
