@@ -85,6 +85,7 @@ from .integration_schema import (
     redact_options_by_form,
     withhold_component_options,
 )
+from .no_component import no_component_only
 from .integration_set_flow import run_flow_mode, set_flow_target
 from .integration_ws_commands import (
     attach_ws_commands,
@@ -182,6 +183,7 @@ def _reject_set_integration_mode_conflicts(
 HelperTypeLiteral = StorageHelperType | Literal["config_subentry"] | str
 
 
+@no_component_only
 async def fetch_entry_options_with_status(
     client: Any, entry_id: str, *, quiet: bool = False
 ) -> tuple[dict[str, Any], bool]:

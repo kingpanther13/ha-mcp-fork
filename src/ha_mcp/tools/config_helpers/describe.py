@@ -20,6 +20,7 @@ from ...errors import ErrorCode, create_error_response
 from ..component_api import COMPONENT_INSTALL_HINT
 from ..component_helper_collections import fetch_helper_schemas, read_helper_item
 from ..helpers import exception_to_structured_error, raise_tool_error
+from ..no_component import no_component_only
 from ..integration_flow_steps import (
     FlowTarget,
     options_target,
@@ -86,11 +87,14 @@ async def _stored_item(
         item_id=None if by_entity else helper_id,
     )
     if read is not None:
+        if read.get("success") is False:  # The component does not find it.
+            return None
         item = read.get("item", read)
         return item if isinstance(item, dict) else None
     return await _stored_item_from_core_list(client, helper_type, helper_id)
 
 
+@no_component_only
 async def _stored_item_from_core_list(
     client: Any, helper_type: str, helper_id: str
 ) -> dict[str, Any] | None:
