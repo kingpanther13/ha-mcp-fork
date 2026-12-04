@@ -132,7 +132,10 @@ async def _call_core(
     except (HomeAssistantError, probatio.Invalid) as err:
         # The shape Core's chat log gives a tool call that raises.
         text = str(err)
-        return False, {"error": type(err).__name__, **({"error_text": text} if text else {})}
+        return False, {
+            "error": type(err).__name__,
+            **({"error_text": text} if text else {}),
+        }
     if result.error or "error" in result.data:
         return False, dict(result.data)
     return True, cast(dict[str, Any], result.data["result"])
