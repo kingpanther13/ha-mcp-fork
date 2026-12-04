@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -18,8 +17,6 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_mcp_tools.config_flow import HaMcpToolsConfigFlow
 from custom_components.ha_mcp_tools.const import DOMAIN, TOOLS_ENTRY_TITLE
-from custom_components.ha_mcp_tools.websocket_api import system
-from ha_mcp import backup_files
 from ha_mcp.backup_manager import BackupManager, get_backup_manager
 from ha_mcp.client.rest_client import HomeAssistantClient
 
@@ -77,4 +74,3 @@ async def test_a_file_snapshot_restores_crlf_exactly(
 ) -> None:
     """A snapshot that turned CRLF into LF would restore a different file."""
     assert await _snapshot_content(manager, domain, path) == CRLF
-

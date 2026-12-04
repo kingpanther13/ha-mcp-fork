@@ -25,7 +25,6 @@ from ha_mcp.tools import component_config_reads
 from ha_mcp.tools.tools_config_scenes import ConfigSceneTools
 
 from ._command_faults import registry_lookup_failing
-from ._component_frames import older_component
 from ._config_dir_yaml import remove_yaml_only_scenes, setup_scenes, write_config_files
 from ._tool_errors import error_body
 

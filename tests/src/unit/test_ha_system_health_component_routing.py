@@ -39,7 +39,7 @@ from ha_mcp.tools import tools_system
 from ha_mcp.tools.component_api import get_component_caps, invalidate_caps
 from ha_mcp.tools.tools_system import WS_SYSTEM_SNAPSHOT, SystemTools
 
-from ._component_frames import dropped, held, observed, older_component, pooled
+from ._component_frames import dropped, held, observed, pooled
 
 ENTRIES = "config_entries/get"
 REGISTRY = "config/entity_registry/list"

@@ -33,7 +33,7 @@ from ha_mcp.visibility import resolver
 from ha_mcp.visibility.model import VisibilityConfig
 from ha_mcp.visibility.persistence import save_visibility_config
 
-from ._component_frames import drop_connection_on, frames, held, older_component, pooled
+from ._component_frames import drop_connection_on, frames, held, pooled
 from ._core_setup import set_up_domain
 from ._search_routing import SEARCH, bridge_types, fell_back, routes
 from ._search_tool import _build_ha_search, _setup_visibility_disabled

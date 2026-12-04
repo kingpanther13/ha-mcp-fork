@@ -24,7 +24,6 @@ from ha_mcp.tools.automation_registry_details import (
 )
 from ha_mcp.tools.tools_config_scripts import ConfigScriptTools
 
-from ._component_frames import older_component
 from ._config_dir_yaml import setup_from_configuration, write_config_files
 
 _BLUEPRINT_PATH = "ha_mcp_test/flash.yaml"

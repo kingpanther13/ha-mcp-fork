@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from ha_mcp._vendor.fastmcp.server.transforms import Transform
 from ha_mcp._vendor.fastmcp.tools import Tool
 
-from ..tools.component_api import component_supports, get_component_caps
+from ..tools.component_api import get_component_caps
 
 if TYPE_CHECKING:
     from ha_mcp._vendor.fastmcp.server.transforms import GetToolNext

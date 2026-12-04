@@ -48,7 +48,6 @@ from ha_mcp.visibility import resolver
 from ha_mcp.visibility.model import VisibilityConfig
 
 from ._command_faults import received
-from ._component_frames import older_component
 from ._search_tool import _visibility
 
 _AREAS = "config/area_registry/list"

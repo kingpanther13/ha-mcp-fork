@@ -18,10 +18,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_mcp_tools.websocket_api import system
 from ha_mcp.client.rest_client import (
     HomeAssistantClient,
     HomeAssistantCommandTimeout,
@@ -220,4 +218,3 @@ async def test_reader_carries_the_scrub_degraded_flag(
     assert read is not None
     assert [row["entry_id"] for row in read.rows] == [entry.entry_id]
     assert read.secret_scrub_degraded is degraded
-

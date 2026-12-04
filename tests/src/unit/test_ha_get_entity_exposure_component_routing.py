@@ -34,7 +34,7 @@ from ha_mcp.tools.component_api import get_component_caps, invalidate_caps
 from ha_mcp.tools.entity_exposure import WS_EXPOSURE
 from ha_mcp.tools.tools_entities import EntityTools
 
-from ._component_frames import observed, older_component
+from ._component_frames import observed
 
 LEGACY_LIST = "homeassistant/expose_entity/list"
 

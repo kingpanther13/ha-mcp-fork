@@ -2049,7 +2049,9 @@ class DevTools:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
             logger.warning(
-                "%s got no answer; falling back to legacy: %r", WS_SERVER_ENTRY_UPDATE, exc
+                "%s got no answer; falling back to legacy: %r",
+                WS_SERVER_ENTRY_UPDATE,
+                exc,
             )
             component_unanswered(WS_SERVER_ENTRY_UPDATE, f"not answered: {exc!r}")
             return None

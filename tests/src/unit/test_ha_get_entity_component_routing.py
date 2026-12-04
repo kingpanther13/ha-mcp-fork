@@ -26,14 +26,13 @@ from homeassistant.helpers import label_registry as lr
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools import tools_entities
 from ha_mcp.tools.component_api import (
-    COMPONENT_VIA_MARKETPLACE,
     get_component_caps,
     invalidate_caps,
 )
 from ha_mcp.tools.entity_registry_reads import GET_ENTRIES_CHUNK_SIZE
 from ha_mcp.tools.tools_entities import WS_ENTITY_ENRICH, EntityTools
 
-from ._component_frames import observed, older_component
+from ._component_frames import observed
 from ._core_setup import with_config_component
 
 ENRICHMENT_KEYS = ("area", "floor", "label_names")

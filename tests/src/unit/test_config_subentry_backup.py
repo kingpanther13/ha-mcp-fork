@@ -48,7 +48,6 @@ from ha_mcp.tools.config_entry_backup import (
 from ha_mcp.tools.tools_integrations import IntegrationTools
 
 from ._component_core import ws_result
-from ._component_frames import older_component
 from ._core_setup import write_secrets
 
 _DOMAIN = "subentry_planes"

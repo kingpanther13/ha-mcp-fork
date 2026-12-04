@@ -38,7 +38,6 @@ from ha_mcp.client.rest_client import (
 from ha_mcp.tools.smart_search import SmartSearchTools
 
 from ._command_faults import dropped_on, pooled_socket, received
-from ._component_frames import older_component
 from ._core_setup import install_custom_helper, set_up_domain
 from ._deep_search_core import search_tools
 from ._held_command import held_command

@@ -439,7 +439,6 @@ class TestComponentTier:
         assert "could not be read or parsed" in found.warning
 
 
-
 # ------------------------------------------------------------- the source URL
 
 

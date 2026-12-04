@@ -23,7 +23,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
-from custom_components.ha_mcp_tools.websocket_api import system as component_system
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools.search import component as search_component
 from ha_mcp.tools.tools_config_dashboards import WS_DASHBOARDS

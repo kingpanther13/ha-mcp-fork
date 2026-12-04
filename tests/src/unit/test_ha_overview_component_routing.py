@@ -30,7 +30,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.ha_mcp_tools import websocket_api as component_ws_api
-from custom_components.ha_mcp_tools.websocket_api import system as component_system
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import (

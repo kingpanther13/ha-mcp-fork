@@ -28,12 +28,11 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
-from custom_components.ha_mcp_tools.websocket_api import system as component_system
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
 from ha_mcp.tools.smart_search import SmartSearchTools
 
-from ._component_frames import frames, older_component, pooled
+from ._component_frames import frames, pooled
 from ._search_routing import DASHBOARDS, SEARCH, bridge_types, fell_back, routes
 from ._search_tool import _build_ha_search, _setup_visibility_disabled
 

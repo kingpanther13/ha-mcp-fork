@@ -34,7 +34,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from custom_components.ha_mcp_tools import websocket_api as component_ws_api
-from custom_components.ha_mcp_tools.websocket_api import system
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools import component_api, component_config_reads
 from ha_mcp.tools.tools_config_scenes import ConfigSceneTools
@@ -42,7 +41,6 @@ from ha_mcp.tools.tools_config_scenes import ConfigSceneTools
 from ._client_spies import sent_commands
 from ._component_frames import older_component
 from ._config_dir_yaml import setup_scenes
-from ._tool_errors import rejected_call_body
 from ._routing_core import (
     held_command,
     invalidations,
@@ -50,6 +48,7 @@ from ._routing_core import (
     sent_frames,
     sent_types,
 )
+from ._tool_errors import rejected_call_body
 
 LOOKUP = "ha_mcp_tools/entity_lookup"
 ENTITY_DUMP = "config/entity_registry/list"

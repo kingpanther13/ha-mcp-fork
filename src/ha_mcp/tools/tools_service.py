@@ -1367,7 +1367,10 @@ class ServiceTools(EventCallMixin):
         except HomeAssistantCommandError as exc:
             if not is_unknown_command(exc):
                 self._raise_unexpected_call_service_error(
-                    exc, domain=domain, service=service, entity_id=next(iter(entity_ids), None)
+                    exc,
+                    domain=domain,
+                    service=service,
+                    entity_id=next(iter(entity_ids), None),
                 )
             # The command vanished: the next call re-probes.
             invalidate_caps(self._client)
