@@ -247,11 +247,13 @@ async def _cores_own_options_step(
     result = await api.async_call_tool(
         llm.ToolInput(
             tool_name="config__start_flow",
-            tool_args={"flow_type": "options", "entry_id": entry_id},
+            # Core's tools name an entry as <domain>:<id>.
+            tool_args={"flow_type": "options", "entry_id": f"{_DOMAIN}:{entry_id}"},
         )
     )
     for flow_id in open_flow_ids(hass):
         hass.config_entries.options.async_abort(flow_id)
+    assert not result.error, result.data
     started: dict[str, Any] = result.data["result"]
     return started
 
