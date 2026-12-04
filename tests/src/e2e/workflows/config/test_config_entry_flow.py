@@ -284,7 +284,7 @@ class TestConfigEntryFlow:
             async with MCPAssertions(mcp_client) as mcp:
                 integration_data = await mcp.call_tool_success(
                     "ha_get_integration",
-                    {"entry_id": entry_id, "include_schema": True},
+                    {"entry_id": entry_id, "include_flow": "options"},
                 )
             options = (integration_data.get("entry") or {}).get("options") or {}
             # Stored options keep the section nested; the options-form read
@@ -380,7 +380,7 @@ class TestConfigEntryFlow:
         ``ha_get_entity`` surfaces ``config_entry_id`` and the entry read
         surfaces a UI template helper's body. Without the custom component
         that read opens no options flow (#2987): it warns, and
-        ``include_schema=True`` reads the body from the options form.
+        ``include_flow="options"`` reads the body from the options form.
         """
         body_marker = "optimalpathtemplatebody8829"
         name = "e2e optimal path template"
@@ -422,7 +422,7 @@ class TestConfigEntryFlow:
                     assert "ha_mcp_tools" in gi_data["warnings"][0], gi_data
                     gi_data = await mcp.call_tool_success(
                         "ha_get_integration",
-                        {"entry_id": entry_id, "include_schema": True},
+                        {"entry_id": entry_id, "include_flow": "options"},
                     )
             assert body_marker in str(gi_data["entry"]["options"]), (
                 "the entry read should surface the template body for a "
@@ -461,7 +461,7 @@ class TestConfigEntryFlow:
             async with MCPAssertions(mcp_client) as mcp:
                 gi_data = await mcp.call_tool_success(
                     "ha_get_integration",
-                    {"entry_id": entry_id, "include_schema": True},
+                    {"entry_id": entry_id, "include_flow": "options"},
                 )
             options = (gi_data.get("entry") or {}).get("options") or {}
             assert options.get("hide_members") is True, (
@@ -516,12 +516,13 @@ class TestConfigEntryFlow:
                 {"target": entry_id, "confirm": True},
             )
 
-    async def test_get_integration_include_schema(self, mcp_client, ha_client):
-        """include_schema describes the options form in Core's own words.
+    async def test_get_integration_include_flow_options(self, mcp_client, ha_client):
+        """include_flow="options" previews the options form as Core gives it.
 
-        The demo entry's options flow opens with form ``options_1``; a
-        field carries Core's ``data`` label and its ``data_description`` help
-        text where Core has one, read here from Core's translations.
+        The demo entry's options flow opens with form ``options_1``. Where
+        Core's own flow tool formats it (through the component), a field
+        carries Core's ``data`` label and its ``data_description`` help text
+        where Core has one, read here from Core's translations.
         """
         translations = await ha_client.send_websocket_message(
             {
@@ -543,14 +544,15 @@ class TestConfigEntryFlow:
             entry = next(e for e in list_data["entries"] if e.get("supports_options"))
             data = await mcp.call_tool_success(
                 "ha_get_integration",
-                {"entry_id": entry["entry_id"], "include_schema": True},
+                {"entry_id": entry["entry_id"], "include_flow": "options"},
             )
 
-        schema = data["options_schema"]
-        assert schema["flow_type"] == "form"
-        assert schema["step_id"] == "options_1"
-        assert "data_schema" not in schema
-        fields = {f["name"]: f for f in schema["fields"]}
+        preview = data["flow_preview"]
+        assert (preview["type"], preview["step_id"]) == ("form", "options_1")
+        if not component_surface_available():
+            assert "bool" in {f["name"] for f in preview["data_schema"]}
+            return
+        fields = {f["name"]: f for f in preview["fields"]}
         assert fields["bool"]["label"] == label
         assert fields["bool"].get("description") == resources.get(
             f"{step}.data_description.bool"
