@@ -345,6 +345,7 @@ markers = [
     # Test types
     "unit: unit tests (isolated, fast)",
     "loop_debug: unit tests whose code crosses threads keep asyncio debug mode on, which Core's test plugin turns on for every test (tests/src/unit/conftest.py)",
+    "no_component_path: unit tests that break or remove a component bridge on purpose, so a no_component_only path runs while Home Assistant serves the ha_mcp_tools commands (tests/src/unit/conftest.py)",
     "e2e: end-to-end tests with full system",
     "performance: performance and load tests",
 

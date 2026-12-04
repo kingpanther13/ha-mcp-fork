@@ -361,6 +361,60 @@ def _join_closed_connection_threads(verify_cleanup: None) -> Iterator[None]:
             thread.join(5)
 
 
+class _NoComponentPathsTaken(logging.Handler):
+    """Records each ``no_component_only`` path entered while the running
+    Home Assistant serves the ``ha_mcp_tools`` commands."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.DEBUG)
+        self.taken: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        from homeassistant.components import websocket_api
+        from homeassistant.core import async_get_hass_or_none
+
+        hass = async_get_hass_or_none()
+        if (
+            hass is not None
+            and hass.is_running
+            and "ha_mcp_tools/info" in hass.data.get(websocket_api.DOMAIN, {})
+        ):
+            self.taken.append(record.getMessage())
+
+
+@pytest.fixture
+def no_component_paths() -> Iterator[list[str]]:
+    """The ``no_component_only`` paths a test took while Home Assistant served
+    the component; any left in the list fail the test.
+
+    A test that breaks or removes a bridge on purpose carries the
+    ``no_component_path`` marker instead.
+    """
+    # By name: importing the module here would import the tools for every test.
+    log = logging.getLogger("ha_mcp.tools.no_component")
+    handler = _NoComponentPathsTaken()
+    level = log.level
+    log.addHandler(handler)
+    log.setLevel(logging.DEBUG)
+    try:
+        yield handler.taken
+    finally:
+        log.removeHandler(handler)
+        log.setLevel(level)
+    if handler.taken:
+        pytest.fail(
+            "Code for installs without the ha_mcp_tools component ran while "
+            f"Home Assistant served it: {handler.taken}. Fix the component path, "
+            "or mark a test that breaks the bridge on purpose with no_component_path."
+        )
+
+
+@pytest.fixture(autouse=True)
+def _no_component_path_with_component(request: pytest.FixtureRequest) -> None:
+    if not request.node.get_closest_marker("no_component_path"):
+        request.getfixturevalue("no_component_paths")
+
+
 @pytest.fixture
 def redact_on(monkeypatch: pytest.MonkeyPatch) -> None:
     """Turn the redact_secrets toggle on for one test."""

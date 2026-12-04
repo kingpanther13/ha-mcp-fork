@@ -46,10 +46,12 @@ from ..client.websocket_client import get_websocket_client
 from .component_api import (
     DEVICE_REGISTRY_CHILD_SEMANTICS,
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
 )
+from .component_registries import core_registry_list_reply
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +111,7 @@ async def fetch_device_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_DEVICE_GET, exc)
-        return None
+        return component_unanswered(WS_DEVICE_GET, f"refused: {exc!r}")
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError: a pooled-WS drop or a failed
         # (re)connect. The legacy paths ride the send_websocket_message bridge /
@@ -118,14 +120,14 @@ async def fetch_device_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_DEVICE_GET, exc
         )
-        return None
+        return component_unanswered(WS_DEVICE_GET, f"not answered: {exc!r}")
     result = raw.get("result")
     if not isinstance(result, dict) or "device" not in result:
         logger.debug(
             "%s returned a malformed result (missing 'device' key); falling back to legacy",
             WS_DEVICE_GET,
         )
-        return None
+        return component_unanswered(WS_DEVICE_GET, "malformed result")
     return result
 
 
@@ -156,7 +158,7 @@ async def fetch_device_entities_via_component(
             "falling back to legacy entity_registry/list",
             WS_DEVICE_GET,
         )
-        return None
+        return component_unanswered(WS_DEVICE_GET, "no entities list")
     return entities
 
 
@@ -191,21 +193,21 @@ async def fetch_device_list_via_component(client: Any) -> dict[str, Any] | None:
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_DEVICE_LIST, exc)
-        return None
+        return component_unanswered(WS_DEVICE_LIST, f"refused: {exc!r}")
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError or any other error → legacy (the
         # legacy device list rides the send_websocket_message bridge).
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_DEVICE_LIST, exc
         )
-        return None
+        return component_unanswered(WS_DEVICE_LIST, f"not answered: {exc!r}")
     result = raw.get("result")
     if not isinstance(result, dict) or not isinstance(result.get("devices"), list):
         logger.debug(
             "%s returned a malformed result (no 'devices' list); falling back to legacy",
             WS_DEVICE_LIST,
         )
-        return None
+        return component_unanswered(WS_DEVICE_LIST, "malformed result")
     return result
 
 
@@ -219,7 +221,4 @@ async def device_list_reply(client: Any) -> dict[str, Any]:
     via_component = await fetch_device_list_via_component(client)
     if via_component is not None:
         return {"success": True, "result": via_component["devices"]}
-    reply: dict[str, Any] = await client.send_websocket_message(
-        {"type": "config/device_registry/list"}
-    )
-    return reply
+    return await core_registry_list_reply(client, "device")

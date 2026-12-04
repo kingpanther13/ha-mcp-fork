@@ -46,6 +46,8 @@ from ..client.rest_client import (
     HomeAssistantConnectionError,
 )
 from ..client.websocket_client import get_websocket_client, websocket_manager
+from ..config import is_embedded_mode
+from .no_component import refuse_in_embedded
 
 logger = logging.getLogger(__name__)
 
@@ -409,7 +411,33 @@ def _after_failed_probe(
     return _checked_caps(client, None, strict, cause=exc)
 
 
+def component_unanswered(what: str, reason: str) -> None:
+    """``None``, the caller's cue to take its no-component path, for a
+    component command or capability that gave no answer.
+
+    The embedded server runs inside the component and has no such path: there
+    this raises an error naming ``what`` and ``reason``.
+    """
+    if is_embedded_mode():
+        refuse_in_embedded(what, reason)
+
+
 async def get_component_caps(
+    client: Any, *, strict: bool = False
+) -> ComponentCaps | None:
+    """The component's capabilities; ``None`` (raised in the embedded server,
+    see :func:`component_unanswered`) when no usable component answered."""
+    caps = await _probe_component_caps(client, strict=strict)
+    if caps is None:
+        component_unanswered(
+            INFO_COMMAND,
+            _PROBE_FAILURES.get(_per_user(client))
+            or "no component with a usable command surface answered",
+        )
+    return caps
+
+
+async def _probe_component_caps(
     client: Any, *, strict: bool = False
 ) -> ComponentCaps | None:
     """Return the cached (or freshly probed) capabilities of the component.
@@ -525,8 +553,17 @@ async def get_component_caps(
 
 
 def component_supports(caps: ComponentCaps | None, capability: str) -> bool:
-    """Return True when the component advertised ``capability``."""
-    return caps is not None and capability in caps.capabilities
+    """Return True when the component advertised ``capability``; the embedded
+    server raises instead of returning False."""
+    if caps is not None and capability in caps.capabilities:
+        return True
+    component_unanswered(
+        f"capability {capability}",
+        "no component answered"
+        if caps is None
+        else "the component does not advertise it",
+    )
+    return False
 
 
 def is_unknown_command(exc: Exception) -> bool:
@@ -570,7 +607,7 @@ async def read_info(client: Any) -> InfoResult | None:
     quotes its log sections); an ``unknown_command`` drops the snapshot so the
     next caller re-probes. None in that case and on any failure.
     """
-    if await get_component_caps(client) is None:
+    if await _probe_component_caps(client) is None:
         return None
     try:
         ws = await get_websocket_client(
@@ -599,7 +636,7 @@ async def read_component_version(client: Any, info: InfoResult | None) -> str | 
     """
     if info is not None:
         return str(info.get("component_version") or "")
-    caps = await get_component_caps(client)
+    caps = await _probe_component_caps(client)
     return caps.component_version if caps is not None else None
 
 
@@ -663,18 +700,20 @@ async def ask_component(
     """The component's reply to ``ha_mcp_tools/<command>``, a command whose
     capability has its name. ``None`` when the component does not advertise
     it, the command was not sent, or it was refused: the caller then works
-    from Core's own commands."""
+    from Core's own commands (the embedded server raises instead, see
+    :func:`component_unanswered`)."""
     if not await component_serves(client, command):
         return None
+    name = f"ha_mcp_tools/{command}"
     try:
-        reply = await client.send_websocket_message(
-            {"type": f"ha_mcp_tools/{command}", **params}
-        )
-    except HomeAssistantCommandNotSent:
-        return None
+        reply = await client.send_websocket_message({"type": name, **params})
+    except HomeAssistantCommandNotSent as exc:
+        return component_unanswered(name, f"not sent: {exc}")
     if not reply.get("success"):
         if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
             invalidate_caps(client)
-        return None
+        return component_unanswered(name, f"refused: {reply.get('error')}")
     result = reply.get("result")
-    return result if isinstance(result, dict) else None
+    if isinstance(result, dict):
+        return result
+    return component_unanswered(name, "answered without a result")

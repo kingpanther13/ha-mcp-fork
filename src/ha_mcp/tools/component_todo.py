@@ -5,7 +5,7 @@ todo services and reads the stored rows back from the list entity.
 ``todo_item`` returns ``None`` when the component did not run the action, so
 the caller uses Core's WebSocket commands instead: the capability is absent,
 the command was not sent, Core answered ``unknown_command``, or the component
-lacks Core's todo parts. A command not sent because the token was rejected
+lacks Core's todo parts; the embedded server raises instead. A command not sent because the token was rejected
 raises instead, since those commands would resend the token. A reply with
 ``success: False`` is the component's refusal: a check before the write, or
 Core's schema or validation error after which the list's rows were unchanged.
@@ -25,6 +25,7 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
 )
@@ -62,17 +63,17 @@ async def todo_item(
         if isinstance(exc.__cause__, HomeAssistantAuthError):
             # Core's WebSocket commands would resend the rejected token.
             raise
-        return None
+        return component_unanswered(WS_TODO_ITEM, f"not sent: {exc}")
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
-            return None
+            return component_unanswered(WS_TODO_ITEM, "unknown_command")
         raise HomeAssistantError(f"{WS_TODO_ITEM} failed: {result.get('error')}")
     reply = result.get("result")
     if not isinstance(reply, dict):
         raise HomeAssistantError(f"{WS_TODO_ITEM} answered without a reply: {result}")
     if (reply.get("error") or {}).get("code") == "unsupported":
-        return None
+        return component_unanswered(WS_TODO_ITEM, f"unsupported: {reply['error']}")
     return reply
 
 

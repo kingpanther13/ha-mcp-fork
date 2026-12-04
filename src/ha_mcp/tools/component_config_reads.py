@@ -71,6 +71,7 @@ from .component_api import (
     ENTITY_LOOKUP_LOADED,
     component_serves,
     component_supports,
+    component_unanswered,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -126,7 +127,7 @@ async def fetch_entity_lookup_via_component(
             invalidate_caps(client)
         else:
             logger.warning("%s failed; fell back to legacy: %r", WS_ENTITY_LOOKUP, exc)
-        return None
+        return component_unanswered(WS_ENTITY_LOOKUP, f"refused: {exc!r}")
     except Exception as exc:  # noqa: BLE001
         # HomeAssistantConnectionError (a pooled-WS drop or a failed
         # (re)connect) or any other error.
@@ -135,7 +136,7 @@ async def fetch_entity_lookup_via_component(
         logger.warning(
             "%s connection error; falling back to legacy: %r", WS_ENTITY_LOOKUP, exc
         )
-        return None
+        return component_unanswered(WS_ENTITY_LOOKUP, f"not answered: {exc!r}")
     result = raw.get("result")
     matches = result.get("matches") if isinstance(result, dict) else None
     if not isinstance(matches, list):
@@ -143,7 +144,7 @@ async def fetch_entity_lookup_via_component(
             "%s returned a malformed result (no 'matches' list); falling back to legacy",
             WS_ENTITY_LOOKUP,
         )
-        return None
+        return component_unanswered(WS_ENTITY_LOOKUP, "malformed result")
     return matches
 
 
@@ -158,7 +159,9 @@ async def scenes_with_id(client: Any, scene_id: str) -> list[dict[str, Any]] | N
     if matches is None:
         return None
     rows = [m for m in matches if m.get("platform") == "homeassistant"]
-    return None if any("loaded" not in m for m in rows) else rows
+    if any("loaded" not in m for m in rows):
+        return component_unanswered(WS_ENTITY_LOOKUP, "a scene row lacks loaded")
+    return rows
 
 
 _INSTALL_HINT = (
@@ -239,12 +242,14 @@ async def fetch_config_references_via_component(
         )
         raw = await ws.send_command(WS_CONFIG_REFERENCES, kind=kind, config=config)
     except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
+        component_unanswered(WS_CONFIG_REFERENCES, f"refused: {exc!r}")
         if is_unknown_command(exc):
             invalidate_caps(client)
             return outdated
         logger.warning("%s failed: %r", WS_CONFIG_REFERENCES, exc)
         return _unavailable(str(exc) or type(exc).__name__)
     except Exception as exc:
+        component_unanswered(WS_CONFIG_REFERENCES, f"not answered: {exc!r}")
         # A soft check must never abort the write it accompanies.
         logger.warning("%s connection error", WS_CONFIG_REFERENCES, exc_info=True)
         return _unavailable(str(exc) or type(exc).__name__)
@@ -253,5 +258,6 @@ async def fetch_config_references_via_component(
         result, dict
     ):
         logger.warning("%s answered with %s: %r", WS_CONFIG_REFERENCES, shape, result)
+        component_unanswered(WS_CONFIG_REFERENCES, f"answered with {shape}")
         return _unavailable(f"{WS_CONFIG_REFERENCES} answered with {shape}")
     return result
