@@ -18,10 +18,13 @@ import voluptuous as vol
 from homeassistant.components.llm.flow import format_result
 from homeassistant.components.repairs import repairs_flow_manager
 from homeassistant.config_entries import (
+    SOURCE_USER,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
     ConfigSubentryFlow,
+    FlowType,
+    SubentryFlowContext,
     SubentryFlowResult,
 )
 from homeassistant.core import Context, HomeAssistant, callback
@@ -301,6 +304,23 @@ async def test_an_aborted_flow_is_gone_from_core(hass: HomeAssistant, ws: Any) -
     assert "flow" not in reply
 
 
+async def test_a_flow_id_core_handed_out_continues_its_flow(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """An id in Core's own ``<domain>:<suffix>`` form is passed to Core as
+    given, and the reply keeps it."""
+    started = await _step(ws, action="start", kind="config", domain="derivative")
+    flow_id = started["step"]["flow_id"]
+    short = f"derivative:{flow_id[-6:]}"
+
+    reply = await _step(ws, action="continue", kind="config", flow_id=short)
+
+    assert reply["step"] == {**started["step"], "flow_id": short}
+    assert reply["flow"] == started["flow"]
+    await _step(ws, action="abort", kind="config", flow_id=flow_id)
+    assert flow_id not in _open_config_flows(hass)
+
+
 # --- an integration with a menu, progress and subentries ------------------------
 
 _PROBE = "flow_step_probe"
@@ -385,6 +405,15 @@ class _ProbeFlow(ConfigFlow):
             progress_task=self.hass.async_create_task(self.never_done.wait()),
         )
 
+    async def async_on_create_entry(self, result: ConfigFlowResult) -> ConfigFlowResult:
+        """Open the new entry's first item, as Core's ``scrape`` does."""
+        item = await self.hass.config_entries.subentries.async_init(
+            (result["result"].entry_id, "item"),
+            context=SubentryFlowContext(source=SOURCE_USER),
+        )
+        result["next_flow"] = (FlowType.CONFIG_SUBENTRIES_FLOW, item["flow_id"])
+        return result
+
 
 @pytest.fixture
 def probe(
@@ -415,6 +444,43 @@ async def test_a_menu_carries_core_s_option_labels_and_their_descriptions(
     # The step's own placeholders fill the label, as Core fills its texts.
     assert named["step"]["submit"] == "Create the kettle"
     await _step(ws, action="abort", kind="config", flow_id=step["flow_id"])
+
+
+@pytest.mark.usefixtures("probe")
+async def test_a_flow_core_opens_after_a_create_is_named_in_new_flows(
+    hass: HomeAssistant, ws: Any
+) -> None:
+    """Core's formatter drops a result's ``next_flow``; the flow it names
+    (here the new entry's first subentry) is listed with Core's record."""
+    started = await _step(ws, action="start", kind="config", domain=_PROBE)
+    flow_id = started["step"]["flow_id"]
+    await _step(
+        ws, action="continue", kind="config", flow_id=flow_id, next_step_id="named"
+    )
+
+    created = await _step(
+        ws,
+        action="continue",
+        kind="config",
+        flow_id=flow_id,
+        user_input={"name": "Kitchen"},
+    )
+
+    (item,) = hass.config_entries.subentries.async_progress()
+    assert created["step"]["type"] == "create_entry"
+    assert started["new_flows"] == []
+    assert created["new_flows"] == [
+        {
+            "manager": "subentries",
+            "flow_id": item["flow_id"],
+            "handler": [created["entry_id"], "item"],
+            "source": "user",
+            "entry_id": None,
+            "subentry_id": None,
+            "issue_id": None,
+        }
+    ]
+    await _step(ws, action="abort", kind="subentry", flow_id=item["flow_id"])
 
 
 @pytest.mark.usefixtures("probe")
