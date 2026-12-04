@@ -287,7 +287,7 @@ and WebSocket entry reads carry no `options` and Core has no read API for
 them, so without the component `ha_get_integration` returns an entry that has
 an options flow without `options` and says so in `warnings`.
 `ha_get_integration` opens an entry's options flow only when the caller asks
-for its form (`include_schema`), as the frontend opens it only when the user
+for its form (`include_flow="options"`), as the frontend opens it only when the user
 chooses Configure: the flow's first step is the integration's own code and may
 act (#2987). Only that form marks which fields are passwords, so under
 `redact_secrets` a read that does not ask for it withholds every option value
