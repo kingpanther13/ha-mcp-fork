@@ -144,9 +144,10 @@ def _download_source(read: dict) -> tuple[list, object]:
     step = read["data"]["flow_preview"]
     fields = step["fields"] if "fields" in step else step["data_schema"]
     field = next(f for f in fields if f["name"] == "profile")
-    shown = field.get("suggested_value", (field.get("description") or {}))
-    if isinstance(shown, dict):
-        shown = shown.get("suggested_value")
+    if "suggested_value" in field:
+        shown = field["suggested_value"]
+    else:
+        shown = field["description"]["suggested_value"]
     return field["selector"]["select"]["options"], shown
 
 
