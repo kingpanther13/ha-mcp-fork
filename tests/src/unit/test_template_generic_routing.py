@@ -12,7 +12,7 @@ client with the ``ha_mcp_tools`` component installed.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -194,8 +194,8 @@ async def plain_entry(hass: HomeAssistant) -> AsyncIterator[MockConfigEntry]:
         hass,
         MockModule(
             _PLAIN,
-            async_setup_entry=AsyncMock(return_value=True),
-            async_unload_entry=AsyncMock(return_value=True),
+            async_setup_entry=AsyncMock(return_value=None),
+            async_unload_entry=AsyncMock(return_value=None),
         ),
     )
     mock_platform(hass, f"{_PLAIN}.config_flow")
