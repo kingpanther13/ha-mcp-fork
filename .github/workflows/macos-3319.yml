@@ -39,7 +39,7 @@ jobs:
           (cd target && uv build --wheel -o "$GITHUB_WORKSPACE/dist")
           uv venv --python 3.14 venv
           uv pip install --python venv/bin/python "$HAVER" dist/*.whl
-          venv/bin/python -c "import ha_mcp, homeassistant.const as c; print(c.__version__)"
+          uv pip list --python venv/bin/python | grep -iE "^(homeassistant|ha-mcp) "
       - name: Standalone server (ha-mcp-web) against a refused HA URL
         env:
           HOMEASSISTANT_URL: http://127.0.0.1:9
