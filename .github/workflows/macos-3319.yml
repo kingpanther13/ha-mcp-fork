@@ -1,0 +1,101 @@
+name: macos-3319 repro
+on:
+  push:
+    branches: [devenv/macos-3319]
+permissions:
+  contents: read
+jobs:
+  repro:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: base
+            ref: 625b4a671bc5bfcb8647f38e6fc8d2e619235e31
+          - name: pr
+            ref: 899818ac8542b1c38699dec18c5acc1c4308114e
+    name: ${{ matrix.name }}
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: tools
+      - uses: actions/checkout@v4
+        with:
+          repository: homeassistant-ai/ha-mcp
+          ref: ${{ matrix.ref }}
+          path: target
+          submodules: recursive
+      - uses: astral-sh/setup-uv@v6
+      - name: Raw sockets (listen_sockets.py)
+        run: |
+          uv python install 3.14
+          uv run --no-project --python 3.14 python tools/.github/macos-3319/sockets.py target/src/ha_mcp/listen_sockets.py
+      - name: Install HA Core + branch wheel natively
+        run: |
+          set -x
+          HAVER=$(grep -o '"homeassistant==[^"]*"' target/pyproject.toml | head -1 | tr -d '"')
+          (cd target && uv build --wheel -o "$GITHUB_WORKSPACE/dist")
+          uv venv --python 3.14 venv
+          uv pip install --python venv/bin/python "$HAVER" dist/*.whl
+          venv/bin/python -c "import ha_mcp, homeassistant.const as c; print(c.__version__)"
+      - name: Standalone server (ha-mcp-web) against a refused HA URL
+        env:
+          HOMEASSISTANT_URL: http://127.0.0.1:9
+          HOMEASSISTANT_TOKEN: dummy
+          MCP_HOST: 127.0.0.1
+          MCP_PORT: "8086"
+          HA_MCP_DISABLE_SETTINGS_UI: "1"
+        run: |
+          export HA_MCP_CONFIG_DIR=$(mktemp -d)
+          venv/bin/ha-mcp-web > web.log 2>&1 &
+          for i in $(seq 1 90); do nc -z 127.0.0.1 8086 && break; sleep 1; done
+          echo "MCP: http://127.0.0.1:8086/mcp" > urls.txt
+          for t in ha_eval_template ha_get_state; do
+            case $t in
+              ha_eval_template) a='{"template": "{{ 1 }}"}';;
+              ha_get_state) a='{"entity_id": "sun.sun"}';;
+            esac
+            echo "===== $t"
+            venv/bin/python target/.github/dev-ha-env/mcpshim.py urls.txt call $t "$a" || true
+          done
+          kill %1 || true
+          echo "===== web.log tail"; tail -20 web.log
+      - name: Native HA Core, embedded server on 0.0.0.0:9584
+        run: |
+          WHEEL=$(ls "$GITHUB_WORKSPACE"/dist/*.whl)
+          INIT='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"repro","version":"1"}}}'
+          for scen in none v6only-any v6only-loopback v4-loopback; do
+            echo "################ scenario: $scen"
+            rm -rf cfg; mkdir cfg
+            venv/bin/python tools/.github/macos-3319/seed_ha.py target cfg "$WHEEL"
+            HPID=
+            case $scen in
+              v6only-any) venv/bin/python tools/.github/macos-3319/holder.py :: 1 9584 & HPID=$!;;
+              v6only-loopback) venv/bin/python tools/.github/macos-3319/holder.py ::1 1 9584 & HPID=$!;;
+              v4-loopback) venv/bin/python tools/.github/macos-3319/holder.py 127.0.0.1 0 9584 & HPID=$!;;
+            esac
+            sleep 1
+            venv/bin/hass -c cfg --skip-pip-packages ha-mcp > hass.out 2>&1 &
+            APID=$!
+            READY=no
+            for i in $(seq 1 120); do
+              if curl -s -m 10 -X POST -H 'Content-Type: application/json' \
+                   -H 'Accept: application/json, text/event-stream' -d "$INIT" \
+                   http://127.0.0.1:8123/api/webhook/mcp_macos_3319 | grep -q '"result"'; then
+                READY=yes; break
+              fi
+              sleep 5
+            done
+            echo "webhook initialize ready: $READY (after ~$((i*5))s)"
+            echo "--- listeners on 9584"; lsof -nP -iTCP:9584 -sTCP:LISTEN || true
+            for a in 127.0.0.1 '[::1]'; do
+              echo "--- direct GET http://$a:9584/private_macos_3319 -> $(curl -s -m 5 -o /dev/null -w '%{http_code}' http://$a:9584/private_macos_3319)"
+            done
+            echo "--- HA log (ha_mcp / 9584 / errors)"
+            grep -iE "ha_mcp|9584|in use|uvicorn|embedded|Traceback|ERROR" cfg/home-assistant.log | grep -v "ha_mcp_tools.*DEBUG" | tail -60 || true
+            kill $APID 2>/dev/null; wait $APID 2>/dev/null
+            [ -n "$HPID" ] && kill $HPID 2>/dev/null
+            sleep 2
+          done
