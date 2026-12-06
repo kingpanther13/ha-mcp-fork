@@ -379,9 +379,9 @@ def _parse_caps(response: Any) -> ComponentCaps | None:
     )
 
 
-async def _entry_set_up(client: Any) -> bool:
-    """Whether Core holds an enabled ``ha_mcp_tools`` config entry: the
-    component is installed, whether or not its commands answer. A Core
+async def _entry_states(client: Any) -> list[str]:
+    """Core's state of each enabled ``ha_mcp_tools`` config entry. Any at all:
+    the component is installed, whether or not its commands answer. A Core
     without the config-entries API (404) has none; any other failure of the
     read raises, since it shows neither."""
     try:
@@ -389,8 +389,12 @@ async def _entry_set_up(client: Any) -> bool:
     except HomeAssistantAPIError as exc:
         if exc.status_code != 404:
             raise
-        return False
-    return any(not entry.get("disabled_by") for entry in entries)
+        return []
+    return [str(e.get("state")) for e in entries if not e.get("disabled_by")]
+
+
+# Core's states of a config entry it has not finished setting up.
+_SETTING_UP = {"not_loaded", "setup_in_progress"}
 
 
 def _after_failed_probe(
@@ -399,7 +403,7 @@ def _after_failed_probe(
     working: ComponentCaps | None,
     strict: bool,
     *,
-    installed: bool,
+    installed: list[str],
 ) -> ComponentCaps | None:
     """Cache what a failed ``info`` probe establishes and answer its caller."""
     if is_unknown_command(exc):
@@ -409,9 +413,16 @@ def _after_failed_probe(
             # An installed component that does not answer is an error, never
             # the no-component route; the short window finds it once it does.
             _store_transient_negative(client)
+            # Right after a restart Core answers before it has set the
+            # component's config entry up.
+            advice = (
+                "Home Assistant is still setting it up; try again shortly."
+                if _SETTING_UP.intersection(installed)
+                else _FIX_THE_COMPONENT
+            )
             _PROBE_FAILURES[client] = _ProbeFailure(
                 f"{INFO_COMMAND} is not registered, although Home Assistant "
-                f"has the component's config entry. {_FIX_THE_COMPONENT}",
+                f"has the component's config entry. {advice}",
                 answered=True,
             )
         return _checked_caps(client, None, strict, cause=exc)
@@ -581,7 +592,7 @@ async def _probe_component_caps(
     nothing, so the next call probes again:
 
     - ``HomeAssistantCommandError`` with ``unknown_command``: Core's config
-      entries say whether the component is installed (``_entry_set_up``).
+      entries say whether the component is installed (``_entry_states``).
       With an enabled entry it is installed and not answering: an error, for
       the short window. With none it is absent: cache ``None`` with an
       expiry. The negative is re-probed after ``_NEGATIVE_CACHE_TTL_S`` so a
@@ -641,10 +652,10 @@ async def _probe_component_caps(
             )
             response = await ws.send_command(INFO_COMMAND)
         except Exception as exc:  # noqa: BLE001 - classified and logged below
-            installed = False
+            installed: list[str] = []
             if is_unknown_command(exc):
                 try:
-                    installed = await _entry_set_up(client)
+                    installed = await _entry_states(client)
                 except Exception as unread:  # noqa: BLE001 - classified below
                     exc = unread
             return _after_failed_probe(

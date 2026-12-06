@@ -20,7 +20,7 @@ import pytest
 from freezegun.api import TickingDateTimeFactory
 from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.components import websocket_api
-from homeassistant.config_entries import ConfigEntryDisabler
+from homeassistant.config_entries import ConfigEntryDisabler, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import Config
 from homeassistant.setup import async_setup_component
@@ -317,15 +317,28 @@ async def test_a_reprobe_that_loses_its_connection_keeps_the_caps_that_worked(
 
 
 @TICKING
+@pytest.mark.parametrize(
+    ("state", "advice"),
+    [
+        (ConfigEntryState.NOT_LOADED, "try again shortly"),
+        (ConfigEntryState.SETUP_IN_PROGRESS, "try again shortly"),
+        (ConfigEntryState.LOADED, "Update the ha_mcp_tools component"),
+        (ConfigEntryState.SETUP_ERROR, "Update the ha_mcp_tools component"),
+    ],
+)
 async def test_an_installed_component_that_does_not_answer_is_an_error_until_it_does(
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
     freezer: TickingDateTimeFactory,
+    state: ConfigEntryState,
+    advice: str,
 ) -> None:
     """Core holds the component's config entry but its commands do not answer:
-    the component is installed, so the call fails and says to fix it, and the
-    routes without it are no answer. It is found once it answers."""
-    await _installed(hass)
+    the component is installed, so the call fails, and the routes without it
+    are no answer. While Core is still setting the entry up (right after a
+    restart) the error says to try again; otherwise it says to fix the
+    component. It is found once it answers."""
+    await _installed(hass, state=state)
     _component_not_set_up(hass, WS_INFO)
     await _restart_core(component_core_client)
     during = await rejected_call_body(get_component_caps(component_core_client))
@@ -335,6 +348,7 @@ async def test_an_installed_component_that_does_not_answer_is_an_error_until_it_
     _at(freezer, probed, FAILURE_WINDOW_S + 1)
 
     assert "config entry" in during["error"]["message"]
+    assert advice in during["error"]["message"]
     assert isinstance(await get_component_caps(component_core_client), ComponentCaps)
 
 
