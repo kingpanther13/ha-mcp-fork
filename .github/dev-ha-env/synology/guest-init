@@ -1,5 +1,5 @@
 #!/bin/sh
-exec >/dev/console 2>&1
+exec >/dev/ttyS0 2>&1
 set -ex
 mount -t proc proc /proc
 mount -t sysfs sys /sys
@@ -19,6 +19,8 @@ ip link set eth0 up
 ip addr add 10.0.2.15/24 dev eth0
 ip route add default via 10.0.2.2
 echo 'nameserver 10.0.2.3' > /etc/resolv.conf
+mkdir -p /etc/dropbear
+dropbear -R -s -p 22
 uname -a
 dockerd --storage-driver=overlay2 --bridge=none --iptables=false --ip-forward=false --ip-masq=false >/var/log/docker.log 2>&1 &
 for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
