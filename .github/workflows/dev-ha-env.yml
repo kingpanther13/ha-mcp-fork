@@ -24,6 +24,10 @@ jobs:
           df -h "$RUNNER_TEMP"
       - name: Build Synology DSM 7.2.2 Gemini Lake kernel
         run: bash .github/dev-ha-env/synology/kernel.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: synology-geminilake-kernel
+          path: ${{ runner.temp }}/linux-4.4.x/arch/x86/boot/bzImage
       - name: Boot the VM and verify the kernel inside HA
         run: bash .github/dev-ha-env/synology/vm.sh
       - name: Open dev environment tunnels
@@ -36,6 +40,7 @@ jobs:
           source .github/dev-ha-env/tunnels.sh
           start_tunnel ha http://127.0.0.1:8123
           start_tunnel mcp http://127.0.0.1:9584
+          : > mcp-path
           publish_urls
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

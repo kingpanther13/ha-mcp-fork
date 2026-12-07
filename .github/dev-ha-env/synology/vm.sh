@@ -9,7 +9,7 @@ FROM alpine:3.17
 RUN apk add --no-cache docker bash
 DOCKER
 truncate -s 16G "$scratch/disk.img"
-mkfs.ext4 -q -F -O '^metadata_csum_seed,^orphan_file' "$scratch/disk.img"
+mkfs.ext4 -q -F -O '^metadata_csum_seed' "$scratch/disk.img"
 mkdir "$scratch/root"
 sudo mount -o loop "$scratch/disk.img" "$scratch/root"
 guest=$(docker create synology-kernel-guest)

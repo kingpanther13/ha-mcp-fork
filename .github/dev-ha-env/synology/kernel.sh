@@ -9,7 +9,7 @@ cd linux-4.4.x
 cp synoconfigs/geminilake .config
 # Build in the guest disk and network drivers so no initramfs is needed.
 scripts/config -e VIRTIO_PCI -e VIRTIO_BLK -e VIRTIO_NET -e DEVTMPFS_MOUNT \
-  -e CGROUP_PIDS -e SERIAL_8250_CONSOLE -d DEBUG_INFO -d DEBUG_INFO_DWARF4 \
+  -e OVERLAY_FS -e IPV6 -e CGROUP_PIDS -e SERIAL_8250_CONSOLE -d DEBUG_INFO -d DEBUG_INFO_DWARF4 \
   --set-str SYSTEM_TRUSTED_KEYS ""
 export LOCALVERSION=+
 make olddefconfig > "$RUNNER_TEMP/kconfig.log"
