@@ -1,0 +1,29 @@
+#!/bin/sh
+exec >/dev/console 2>&1
+set -ex
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t tmpfs tmpfs /run
+mkdir -p /dev/pts /dev/shm /sys/fs/cgroup
+mount -t devpts devpts /dev/pts
+mount -t tmpfs shm /dev/shm
+mount -t tmpfs cgroup_root /sys/fs/cgroup
+while read -r controller unused groups enabled; do
+  case "$controller" in \#*) continue ;; esac
+  [ "$enabled" = 1 ] || continue
+  mkdir -p "/sys/fs/cgroup/$controller"
+  mount -t cgroup -o "$controller" cgroup "/sys/fs/cgroup/$controller" || true
+done < /proc/cgroups
+ip link set lo up
+ip link set eth0 up
+ip addr add 10.0.2.15/24 dev eth0
+ip route add default via 10.0.2.2
+echo 'nameserver 10.0.2.3' > /etc/resolv.conf
+uname -a
+dockerd --storage-driver=vfs --bridge=none --iptables=false --ip-forward=false --ip-masq=false >/var/log/docker.log 2>&1 &
+for i in $(seq 1 60); do docker info >/dev/null 2>&1 && break; sleep 1; done
+docker info >/dev/null || { tail -40 /var/log/docker.log; exit 1; }
+docker load -i /ha.tar
+docker run -d --name homeassistant --restart unless-stopped --network host -v /config:/config ghcr.io/home-assistant/home-assistant:2026.12.0
+docker exec homeassistant python -c 'import platform,sys,importlib.metadata; print("HA_CONTAINER:", platform.release(), platform.machine(), sys.version.split()[0], importlib.metadata.version("homeassistant"), flush=True)'
+while :; do sleep 600; done
