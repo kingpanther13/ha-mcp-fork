@@ -1,0 +1,100 @@
+name: Verify reviewed YAML locale baseline
+on:
+  push:
+    branches: [ci/tmp-locale-yaml-description-8ec01ef6]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        ref: 8ec01ef602fd05c85c8f56c08fa7dc32ad864bb1
+    - name: Install uv
+      uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        # renovate: datasource=github-releases depName=astral-sh/uv
+        version: "0.13.9"
+
+    - name: Install dependencies
+      run: uv sync --dev
+
+    - name: Rebuild and compare the committed baseline
+      run: |
+        uv run python scripts/update_locale_baseline.py
+        git diff --exit-code -- tests/src/unit/locale_source_baseline.json
+
+    - name: Verify translated-catalog completeness
+      id: verify
+      # Content completeness only — the staleness check runs in the next
+      # step because its failure must not block the push (see the header).
+      # Runs even with no diff: a clean no-op run over a tree a hand edit
+      # broke must still go red. Skipped after a partial run — the state is
+      # incomplete by construction and the job already fails for it.
+      # The junitxml assertion closes the fail-open hole where a renamed env var or refactored
+      # marker skips every gated test and pytest exits 0 having verified
+      # nothing (test_locale_sync_gate_shape.py pins the wiring pre-merge;
+      # this asserts it at run time).
+      env:
+        LOCALE_COMPLETENESS_CHECKS: "1"
+      run: |
+        assert_nothing_skipped() {
+          # The <testsuite> attributes carry the counts; requiring
+          # skipped="0" and forbidding tests="0" needs no XML parser.
+          attrs=$(grep -o -m1 '<testsuite [^>]*' "$1")
+          echo "$1: $attrs"
+          case "$attrs" in
+            *'skipped="0"'*) ;;
+            *)
+              echo "::error::$1 reports skipped tests — the completeness gate failed open; LOCALE_COMPLETENESS_CHECKS is no longer wired to the completeness markers."
+              exit 1
+              ;;
+          esac
+          case "$attrs" in
+            *'tests="0"'*)
+              echo "::error::$1 collected zero tests — the -k filter no longer matches; the gate verified nothing."
+              exit 1
+              ;;
+          esac
+        }
+        uv run pytest tests/src/unit/test_locale_parity.py -q \
+          -k "not test_translations_are_checked_against_current_english" \
+          --junitxml="$RUNNER_TEMP/verify-parity.xml"
+        uv run pytest tests/src/unit/test_settings_ui_i18n.py -q \
+          -k "test_shipped_catalog_translates_the_tools_tab" \
+          --junitxml="$RUNNER_TEMP/verify-i18n.xml"
+        # The sync's own no-op invariant: a rerun against the tree this run
+        # just translated and repinned must plan zero work.
+        uv run pytest tests/src/unit/test_translate_locales.py -q \
+          -k "test_clean_tree_plans_no_work" \
+          --junitxml="$RUNNER_TEMP/verify-noop.xml"
+        assert_nothing_skipped "$RUNNER_TEMP/verify-parity.xml"
+        assert_nothing_skipped "$RUNNER_TEMP/verify-i18n.xml"
+        assert_nothing_skipped "$RUNNER_TEMP/verify-noop.xml"
+
+    - name: Check for held English-source staleness
+      id: staleness
+      # Non-blocking by design: after a clean run the only failure mode is
+      # a feature-gated tool's held " (parsed)" baseline key, which needs a
+      # human to confirm the stub and run scripts/update_locale_baseline.py.
+      # The job goes red (see the final step) but the push proceeds —
+      # nothing about the held key makes this run's output worse.
+      env:
+        LOCALE_COMPLETENESS_CHECKS: "1"
+      run: |
+        uv run pytest tests/src/unit/test_locale_parity.py -q \
+          -k "test_translations_are_checked_against_current_english" \
+          --junitxml="$RUNNER_TEMP/staleness.xml"
+        attrs=$(grep -o -m1 '<testsuite [^>]*' "$RUNNER_TEMP/staleness.xml")
+        echo "staleness: $attrs"
+        case "$attrs" in
+          *'tests="1"'*'skipped="0"'*|*'skipped="0"'*'tests="1"'*) ;;
+          *)
+            echo "::error::the staleness check did not run exactly once unskipped — the completeness gate failed open; LOCALE_COMPLETENESS_CHECKS is no longer wired to the completeness markers."
+            exit 1
+            ;;
+        esac
+
