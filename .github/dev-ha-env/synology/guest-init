@@ -1,4 +1,5 @@
 #!/bin/sh
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 exec >/dev/ttyS0 2>&1
 set -ex
 mount -t proc proc /proc

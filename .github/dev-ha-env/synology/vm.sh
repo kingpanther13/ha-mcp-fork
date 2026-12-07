@@ -25,6 +25,8 @@ sudo mv "$scratch/disk.img" /home/vmdev/disk.img
 sudo chown vmdev:vmdev /home/vmdev/disk.img
 sudo install -m 644 "$RUNNER_TEMP/linux-4.4.x/arch/x86/boot/bzImage" /home/vmdev/bzImage
 sudo install -o vmdev -g vmdev -m 755 .github/dev-ha-env/synology/start-vm /home/vmdev/start-vm
+curl -fsSL --retry 3 https://global.synologydownload.com/download/DSM/release/7.0.1/42218/DSM_VirtualDSM_42218.pat -o "$scratch/synology.pat"
+tar -xOf "$scratch/synology.pat" rd.gz | sudo tee /home/vmdev/syno.rd >/dev/null
 sudo -u vmdev -H /home/vmdev/start-vm
 for i in $(seq 1 90); do
   if grep -q 'HA_CONTAINER: 4.4.302+' /home/vmdev/serial.log && curl -fsS --max-time 3 http://127.0.0.1:8123/ >/dev/null 2>&1; then

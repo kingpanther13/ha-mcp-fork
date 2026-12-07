@@ -7,7 +7,6 @@ on:
         required: true
 permissions:
   contents: read
-  actions: read
 jobs:
   synology:
     if: github.repository == 'kingpanther13/ha-mcp-fork'
@@ -23,13 +22,8 @@ jobs:
           sudo apt-get install -y --no-install-recommends qemu-system-x86 bc libelf-dev libssl-dev flex bison
           ls -l /dev/kvm
           df -h "$RUNNER_TEMP"
-      - name: Retrieve verified Synology kernel
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/linux-4.4.x/arch/x86/boot"
-          gh run download 47909555463 -R kingpanther13/ha-mcp-fork -n synology-geminilake-kernel -D "$RUNNER_TEMP/linux-4.4.x/arch/x86/boot"
-          echo "18c63373c814179e350f2615e18359cb08073d804a781bd3e28e6bd4bada063a  $RUNNER_TEMP/linux-4.4.x/arch/x86/boot/bzImage" | sha256sum -c -
+      - name: Build the Synology Gemini Lake kernel
+        run: bash .github/dev-ha-env/synology/kernel.sh
       - name: Open isolated guest console and dev tunnels
         env:
           PUBLIC_KEY: ${{ inputs.public_key }}
