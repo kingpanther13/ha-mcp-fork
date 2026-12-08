@@ -11,6 +11,8 @@ boot: manual
 options:
   pw: "abcde"
   other: "x"
+  num: 1
 schema:
   pw: password
   other: str
+  num: int
