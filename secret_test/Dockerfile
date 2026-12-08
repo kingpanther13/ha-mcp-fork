@@ -1,3 +1,2 @@
-ARG BUILD_FROM
-FROM $BUILD_FROM
+FROM alpine:3.21
 CMD ["sleep", "infinity"]
