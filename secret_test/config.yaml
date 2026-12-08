@@ -1,0 +1,16 @@
+name: Secret Test
+version: "1.0.0"
+slug: secret_test
+description: Review fixture with a password option
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: manual
+options:
+  pw: "abcde"
+  other: "x"
+schema:
+  pw: password
+  other: str
