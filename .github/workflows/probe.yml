@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [real-config, betas-only]
+        case: [real-config, betas-only, betas-ignored]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,12 +21,14 @@ jobs:
       - name: Start CAPS_CORE at 2026.11.3
         run: |
           sed -i 's/^CAPS_CORE = "[^"]*"/CAPS_CORE = "2026.11.3"/' scripts/sync_ha_image_caps.py
-          if [ "${{ matrix.case }}" = betas-only ]; then
+          if [ "${{ matrix.case }}" != real-config ]; then
             python3 - <<'PY'
           import json
           c = json.load(open("renovate.json"))
           r = next(r for r in c["packageRules"] if r.get("matchFileNames") == ["scripts/sync_ha_image_caps.py"])
-          r["allowedVersions"] = "<2026.12.0"
+          r["allowedVersions"] = "/^2026\.12\.0b\d+$/"
+          if "${{ matrix.case }}" == "betas-ignored":
+              r["ignoreUnstable"] = True
           json.dump(c, open("renovate.json", "w"), indent=2)
           PY
           fi
