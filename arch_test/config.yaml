@@ -1,0 +1,9 @@
+name: Arch Test
+version: "1.0.0"
+slug: arch_test
+description: armv7 only
+arch:
+  - armv7
+init: false
+startup: application
+boot: manual
