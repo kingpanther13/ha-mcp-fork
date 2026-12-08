@@ -13,6 +13,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+import yaml
 from packaging.requirements import Requirement
 from packaging.utils import canonicalize_name
 
@@ -125,3 +127,57 @@ def test_a_package_the_image_build_replaces_keeps_its_final_version() -> None:
         ({}, {("uvicorn", "0.56.0")}),
     ]
     assert image_caps.apply_layers(layers) == {"multidict": "6.9.1"}
+
+
+_CAPS = {"uvicorn": "0.57.0", "click": "8.1.8"}
+
+
+def test_on_the_core_the_caps_follow_no_image_package_may_move() -> None:
+    assert image_caps.allowed_replacements("2027.1.0b2", "2027.1.0b2", _CAPS) == {}
+
+
+def test_on_stable_while_the_caps_follow_a_beta_only_the_caps_are_expected() -> None:
+    """Master is ready for the beta, so on the stable lane the eager install
+    moves the image's copies up to the beta's versions, and nowhere else."""
+    assert image_caps.allowed_replacements("2027.1.0b2", "2026.12.1", _CAPS) == _CAPS
+
+
+def test_caps_older_than_the_image_under_test_are_stale() -> None:
+    """A Renovate update of CAPS_CORE left unmerged must not go unnoticed."""
+    with pytest.raises(image_caps.StaleCapsError, match="older than the image"):
+        image_caps.allowed_replacements("2026.12.1", "2027.1.0", _CAPS)
+
+
+@pytest.mark.parametrize(
+    ("caps_core", "refused"),
+    [("2026.12.1", False), ("2027.1.0b2", True), ("2026.11.3", True)],
+    ids=["caps-follow-stable", "caps-follow-a-beta", "caps-stale"],
+)
+def test_a_stable_release_waits_until_the_caps_follow_stable_core(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    caps_core: str,
+    refused: bool,
+) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "pyproject.toml").write_text(
+        (_REPO / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    (tmp_path / "tests" / "test_constants.py").write_text(
+        '_DEFAULT_HA_TEST_IMAGE = "ghcr.io/home-assistant/home-assistant:2026.12.1"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(image_caps, "CAPS_CORE", caps_core)
+
+    assert image_caps.check_release(tmp_path) == (1 if refused else 0)
+    assert ("::error" in capsys.readouterr().out) is refused
+
+
+def test_the_release_check_reads_the_core_the_e2e_lanes_run() -> None:
+    workflow = yaml.safe_load(
+        (_REPO / ".github" / "workflows" / "e2e-tests.yml").read_text(encoding="utf-8")
+    )
+    assert (
+        image_caps.stable_core() == workflow["env"]["HA_IMAGE_GHCR"].rsplit(":", 1)[-1]
+    )
