@@ -39,7 +39,7 @@ jobs:
   biweekly-gate:
     name: Biweekly schedule gate
     # Releases of this repository only; the release jobs depend on this one.
-    if: github.repository == 'homeassistant-ai/ha-mcp'
+    if: github.repository == 'kingpanther13/ha-mcp-fork'
     runs-on: ubuntu-latest
     outputs:
       should_run: ${{ steps.gate.outputs.should_run }}
