@@ -43,12 +43,8 @@ jobs:
           python3 - <<'PY'
           import json
           for line in open("renovate.log"):
-              try: d = json.loads(line)
-              except ValueError: continue
-              cfg = d.get("config")
-              if d.get("msg") == "packageFiles with updates" and cfg:
-                  for files in cfg.values():
-                      for f in files:
-                          for dep in f.get("deps", []):
-                              print(f["packageFile"], dep.get("depName"), dep.get("currentValue"), "->", [u.get("newValue") for u in dep.get("updates", [])], dep.get("skipReason"))
+              line = line.strip()
+              if "sync_ha_image_caps" in line or '"newValue"' in line or '"level":50' in line or '"level":60' in line:
+                  print(line[:1500])
           PY
+          echo "---- tail"; tail -c 4000 renovate.log
