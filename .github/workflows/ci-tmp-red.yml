@@ -1,0 +1,106 @@
+name: TMP regression test
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+
+# A new push to a PR makes the previous commit's lanes dead weight: nothing
+# merges on their result, so cancel them instead of paying for a full second
+# fan-out. Grouping on the PR number (rather than github.head_ref) keeps two
+# fork PRs that happen to share a branch name in separate groups. Non-PR
+# events (manual dispatch) fall back to the run id, which is unique per run,
+# so they land in a group of one and are never cancelled or queued behind
+# anything. Cancelled runs report against the superseded commit, so they
+# cannot leave a required check pending on the new head.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_VERSION: "3.14"
+  UV_CACHE_DIR: /tmp/.uv-cache
+  # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+  HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.1"
+  # Disable Testcontainers' Ryuk reaper: it has been reported to leave
+  # zombie containers on GHA runners (see #366, Ilya0527 2026-05-18).
+  # The E2E fixture in tests/src/e2e/conftest.py relies instead on the
+  # enclosing ``with container:`` context manager — Python guarantees
+  # its ``__exit__`` fires on both normal and exception flows, so the
+  # Ryuk safety net is not needed for deterministic cleanup. Refs #366.
+  TESTCONTAINERS_RYUK_DISABLED: "true"
+
+jobs:
+  unit-tests:
+    name: Regression test only
+    runs-on: ubuntu-latest
+    container:
+      # renovate: datasource=docker depName=ghcr.io/astral-sh/uv
+      image: ghcr.io/astral-sh/uv:0.13.9-python3.14-trixie-slim
+    # Bumped 5 → 8 for the issue #2027 regression tests, which spawn real
+    # subprocesses — including a full stdio server session — costing tens
+    # of seconds on a slow runner. 8 → 10 after #2360: pytest alone is ~3.6
+    # min and the `npm ci` step swung from 1s to 4 min during an npm registry
+    # incident, so 8 left no room for one slow install. 10 → 12 for #3081:
+    # the unit tests run more of Home Assistant Core's own integrations.
+    timeout-minutes: 12
+
+    steps:
+    - name: Restore apt download cache
+      # Cache apt downloads used by this containerized job.
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: /var/cache/apt/archives
+        key: apt-trixie-git-jq-gpp-v1
+
+    - name: Install git, jq and g++
+      run: |
+        # Keep cached .debs after install so the cache stays warm for
+        # future runs (default Debian behaviour deletes them).
+        rm -f /etc/apt/apt.conf.d/docker-clean
+        echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' \
+          > /etc/apt/apt.conf.d/keep-downloaded
+        apt-get update -qq
+        # git and jq for the workflow contract tests; g++ builds the cloud
+        # integration's pymicro-vad and pyspeex-noise, which ship no 3.14 wheel.
+        apt-get install -y -qq git jq g++ >/dev/null
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+
+    - name: Install Python dependencies
+      run: uv sync --all-extras --dev
+
+    - name: Revert each part of the fix and confirm its test fails
+      shell: bash
+      run: |
+        set -u
+        git config --global --add safe.directory "$PWD"
+        T=tests/src/unit/test_vendored_uvicorn.py
+        PROBE="$T::test_in_process_listener_answers_while_home_assistant_holds_a_stale_uvicorn"
+        GUARD="$T::test_nothing_the_in_process_server_loads_imports_the_shared_uvicorn"
+        bad=0
+        expect_fail() {  # $1 label, $2 test id
+          if uv run pytest "$2" -q -p no:cacheprovider >/tmp/out 2>&1; then
+            echo "::error::$1: test PASSED with the fix reverted"; tail -20 /tmp/out; bad=1
+          else
+            echo "OK $1: test failed with the fix reverted"; grep -E "shared uvicorn|AssertionError|Error" /tmp/out | head -4
+          fi
+          git checkout -q -- .
+        }
+        sed -i 's/^from ha_mcp._vendor.uvicorn import Config, Server$/from uvicorn import Config, Server/' src/ha_mcp/embedded_uvicorn.py
+        git diff --quiet && { echo "::error::mutation 1 did not apply"; bad=1; }
+        expect_fail "1 embedded_uvicorn on the shared uvicorn" "$PROBE"
+        sed -i 's/"ha_mcp\._vendor\.uvicorn\.protocols\./"uvicorn.protocols./; s/"ha_mcp\._vendor\.uvicorn\.lifespan\./"uvicorn.lifespan./' src/ha_mcp/_vendor/uvicorn/config.py
+        git diff --quiet && { echo "::error::mutation 2 did not apply"; bad=1; }
+        expect_fail "2 Config.load() strings left on the shared uvicorn" "$PROBE"
+        sed -i 's/^        import ha_mcp.embedded_uvicorn as uvicorn$/        import uvicorn/' custom_components/ha_mcp_tools/embedded_server.py
+        git diff --quiet && { echo "::error::mutation 3 did not apply"; bad=1; }
+        expect_fail "3 component imports the shared uvicorn" "$GUARD"
+        echo "--- unmodified fix:"
+        uv run pytest "$T" -v -p no:cacheprovider || bad=1
+        echo "--- tests changed since the last full run:"
+        uv run pytest tests/src/unit/test_embedded_listen.py tests/src/unit/test_haos_image_workflow_shape.py -v -p no:cacheprovider || bad=1
+        exit $bad
