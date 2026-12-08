@@ -531,9 +531,34 @@ def resolve_default_dir() -> Path:
 _SNAPSHOT_SKIP: Any = object()
 
 
+# Home Assistant archives its config directory, where the embedded server keeps
+# these snapshots; a file created, renamed or removed mid-archive fails the
+# whole backup. ha_mcp_tools' backup platform closes this gate from Core's
+# pre-backup hook to its post-backup hook, and snapshot I/O waits for it.
+_HA_BACKUP_DONE = threading.Event()
+_HA_BACKUP_DONE.set()
+# A backup that never reports back must not hold edits forever.
+_HA_BACKUP_HOLD_SECONDS = 30 * 60
+
+
+def hold_for_ha_backup() -> None:
+    """Hold snapshot writes and rotation while Home Assistant makes a backup."""
+    _HA_BACKUP_DONE.clear()
+
+
+def release_after_ha_backup() -> None:
+    """Let snapshot writes and rotation run again."""
+    _HA_BACKUP_DONE.set()
+
+
+def _after_ha_backup[T](operation: Callable[..., T], *args: Any) -> T:
+    _HA_BACKUP_DONE.wait(_HA_BACKUP_HOLD_SECONDS)
+    return operation(*args)
+
+
 async def _await_backup_io[T](operation: Callable[..., T], *args: Any) -> T:
     """Keep backup locks/pins until executor I/O settles, even after cancellation."""
-    worker = asyncio.create_task(asyncio.to_thread(operation, *args))
+    worker = asyncio.create_task(asyncio.to_thread(_after_ha_backup, operation, *args))
     cancelled: asyncio.CancelledError | None = None
     # Cancelling the await cannot stop its executor thread, and releasing the
     # caller's lock early would let another capture reserve the same filename.
@@ -1411,6 +1436,7 @@ class BackupManager:
 
     def delete_snapshot(self, name: str) -> Path:
         path = self._resolve_snapshot_path(name)
+        _HA_BACKUP_DONE.wait(_HA_BACKUP_HOLD_SECONDS)
         with self._snapshot_pin_lock:
             if name in self._protected_snapshot_names:
                 raise SnapshotInUseError(
