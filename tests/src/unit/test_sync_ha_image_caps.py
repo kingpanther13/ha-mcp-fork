@@ -181,3 +181,39 @@ def test_the_release_check_reads_the_core_the_e2e_lanes_run() -> None:
     assert (
         image_caps.stable_core() == workflow["env"]["HA_IMAGE_GHCR"].rsplit(":", 1)[-1]
     )
+
+
+def test_a_release_is_refused_while_the_caps_follow_a_beta_even_with_no_caps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The verdict rests on the Core versions, not on whether caps exist."""
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_constants.py").write_text(
+        '_DEFAULT_HA_TEST_IMAGE = "ghcr.io/home-assistant/home-assistant:2026.12.1"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        "# ha-image-caps:start\n# ha-image-caps:end\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(image_caps, "CAPS_CORE", "2027.1.0b0")
+    assert image_caps.check_release(tmp_path) == 1
+
+
+def test_a_scan_that_finds_no_image_packages_writes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A layer layout the reader no longer understands must not commit a
+    caps block emptied of every cap (that would bring #3335 back)."""
+    for name in ("pyproject.toml", "uv.lock"):
+        (tmp_path / name).write_text(
+            (_REPO / name).read_text(encoding="utf-8"), encoding="utf-8"
+        )
+    (tmp_path / ".github").mkdir()
+    dependabot = (_REPO / ".github" / "dependabot.yml").read_text(encoding="utf-8")
+    (tmp_path / ".github" / "dependabot.yml").write_text(dependabot, encoding="utf-8")
+    before = (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
+    monkeypatch.setattr(image_caps.checker, "fetch_core_file", lambda *_: "")
+    monkeypatch.setattr(image_caps, "image_versions", lambda _version: {})
+
+    assert image_caps.main(tmp_path) == 1
+    assert (tmp_path / "pyproject.toml").read_text(encoding="utf-8") == before
