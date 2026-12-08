@@ -1,0 +1,35 @@
+name: Gate - embedded no-stomp guard (fork only)
+on:
+  push:
+    branches: ["gate/3335-g-*"]
+permissions:
+  contents: read
+env:
+  PYTHON_VERSION: "3.14"
+  UV_CACHE_DIR: /tmp/.uv-cache
+  HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.0"
+  HA_TEST_IMAGE: "ghcr.io/home-assistant/home-assistant:2026.12.0"
+  TESTCONTAINERS_RYUK_DISABLED: "true"
+jobs:
+  no-stomp:
+    name: Embedded no-stomp guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      with:
+        version: "0.13.9"
+    - run: uv python install ${{ env.PYTHON_VERSION }}
+    - run: uv sync --all-extras --dev
+    - run: docker pull "$HA_IMAGE_GHCR"
+    - name: Run the no-stomp guard (embedded backend)
+      run: |
+        cd tests
+        uv run pytest src/e2e/workflows/embedded/test_embedded_no_stomp.py -v --tb=short -rP
+      env:
+        E2E_BACKEND: "embedded"
+        HAMCP_ENV_FILE: "tests/.env.test"
