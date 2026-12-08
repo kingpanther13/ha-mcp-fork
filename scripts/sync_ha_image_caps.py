@@ -286,7 +286,7 @@ def check_release(root: Path = _REPO_ROOT) -> int:
             f"::error title=Stable release blocked::ha-mcp's dependency caps are stale: {err}"
         )
         return 1
-    if ahead:
+    if ahead or Version(CAPS_CORE) != Version(stable):
         print(
             f"::error title=Stable release blocked::ha-mcp's dependency caps follow "
             f"Core {CAPS_CORE}, but stable Core is {stable}. A stable release now "
@@ -313,6 +313,10 @@ def main(root: Path = _REPO_ROOT) -> int:
     }
     closure = closure_markers((root / "uv.lock").read_text(encoding="utf-8"))
     shipped = image_versions(version)
+    if "homeassistant" not in shipped:
+        # The image's layout moved past the reader: writing would drop every cap.
+        print(f"ERROR: no packages found in Core {version}'s image", file=sys.stderr)
+        return 1
     entries = caps(closure, shipped, core_pins)
     updated = {
         pyproject: pins.replace_block(

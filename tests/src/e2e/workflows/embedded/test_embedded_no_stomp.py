@@ -204,26 +204,22 @@ def _assert_image_packages_kept(
     context: str,
 ) -> None:
     expected = _expected_replacements()
-    upgraded_to_caps = {
+    changed = {
         name: (version, after[name])
         for name, version in before.items()
-        if expected.get(name) == after.get(name) and after[name] != version
+        if name in after and after[name] != version
+    }
+    upgraded_to_caps = {
+        name: (old, new)
+        for name, (old, new) in changed.items()
+        if expected.get(name) == new and Version(new) > Version(old)
     }
     if upgraded_to_caps:
         # The lane runs an older Core than the caps follow (stable during a
         # beta): these are the beta's versions, which this Core is expected to
         # take. Printed so a green run shows what it allowed.
         print(f"no-stomp guard [{context}]: upgraded to the caps: {upgraded_to_caps}")
-    replaced = {
-        name: (version, after[name])
-        for name, version in before.items()
-        if name in after
-        and after[name] != version
-        and not (
-            expected.get(name) == after[name]
-            and Version(after[name]) > Version(version)
-        )
-    }
+    replaced = {n: c for n, c in changed.items() if n not in upgraded_to_caps}
     removed = sorted(name for name in before if name not in after)
     assert not removed, (
         f"[{context}] packages present before the install are GONE after it: "
