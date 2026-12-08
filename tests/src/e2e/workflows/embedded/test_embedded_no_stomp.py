@@ -204,6 +204,16 @@ def _assert_image_packages_kept(
     context: str,
 ) -> None:
     expected = _expected_replacements()
+    upgraded_to_caps = {
+        name: (version, after[name])
+        for name, version in before.items()
+        if expected.get(name) == after.get(name) and after[name] != version
+    }
+    if upgraded_to_caps:
+        # The lane runs an older Core than the caps follow (stable during a
+        # beta): these are the beta's versions, which this Core is expected to
+        # take. Printed so a green run shows what it allowed.
+        print(f"no-stomp guard [{context}]: upgraded to the caps: {upgraded_to_caps}")
     replaced = {
         name: (version, after[name])
         for name, version in before.items()

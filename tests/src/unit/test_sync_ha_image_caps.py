@@ -161,6 +161,9 @@ def test_a_stable_release_waits_until_the_caps_follow_stable_core(
     refused: bool,
 ) -> None:
     (tmp_path / "tests").mkdir()
+    (tmp_path / "pyproject.toml").write_text(
+        (_REPO / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (tmp_path / "tests" / "test_constants.py").write_text(
         '_DEFAULT_HA_TEST_IMAGE = "ghcr.io/home-assistant/home-assistant:2026.12.1"\n',
         encoding="utf-8",

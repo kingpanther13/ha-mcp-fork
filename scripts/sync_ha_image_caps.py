@@ -278,18 +278,25 @@ def stable_core(root: Path = _REPO_ROOT) -> str:
 def check_release(root: Path = _REPO_ROOT) -> int:
     """0 when the caps follow the stable Core; else an error naming the gap."""
     stable = stable_core(root)
-    if Version(CAPS_CORE) == Version(stable):
-        print(f"The dependency caps follow stable Core {stable}.")
-        return 0
-    print(
-        f"::error title=Stable release blocked::ha-mcp's dependency caps follow "
-        f"Core {CAPS_CORE}, but stable Core is {stable}. A stable release now "
-        "would make Home Assistant move shared packages under the modules it "
-        "has loaded (#3335). Release once Core "
-        f"{CAPS_CORE if Version(CAPS_CORE) > Version(stable) else stable} is "
-        "stable and both pins agree."
-    )
-    return 1
+    caps = pyproject_caps((root / "pyproject.toml").read_text(encoding="utf-8"))
+    try:
+        ahead = allowed_replacements(CAPS_CORE, stable, caps)
+    except StaleCapsError as err:
+        print(
+            f"::error title=Stable release blocked::ha-mcp's dependency caps are stale: {err}"
+        )
+        return 1
+    if ahead:
+        print(
+            f"::error title=Stable release blocked::ha-mcp's dependency caps follow "
+            f"Core {CAPS_CORE}, but stable Core is {stable}. A stable release now "
+            "would make Home Assistant move shared packages under the modules it "
+            f"has loaded (#3335). Release on Core {CAPS_CORE}'s release day, once "
+            "Renovate has moved both pins to it."
+        )
+        return 1
+    print(f"The dependency caps follow stable Core {stable}.")
+    return 0
 
 
 def main(root: Path = _REPO_ROOT) -> int:
