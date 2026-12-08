@@ -15,6 +15,7 @@ These tools are critical for configuration safety and disaster recovery.
 """
 
 import asyncio
+import json
 import logging
 import os
 import time
@@ -36,6 +37,38 @@ def _error_message(data: dict) -> str:
     return error.get("message", str(error)) if isinstance(error, dict) else str(error)
 
 
+async def _create_snapshot(mcp_client, arguments: dict) -> dict:
+    """Create a snapshot backup, again once if a file vanished mid-archive.
+
+    Core archives /config while files in it keep changing: its stores save
+    through a temporary file in .storage that is then renamed into place (a
+    registry saves up to 10 s after a change, so earlier tests leave saves
+    pending). A file that disappears mid-archive fails the whole backup, and
+    Core logs "Error adding <file> to tarfile: [Errno 2] No such file or
+    directory". That write has landed by the time the job fails, so a second
+    backup archives settled files. Any other failure is returned as it came.
+    """
+    started = time.time()
+    data = await safe_call_tool(mcp_client, "ha_manage_backup", arguments)
+    if data.get("success") or not await _a_file_vanished_mid_archive(
+        mcp_client, started
+    ):
+        return data
+    logger.warning("A file vanished while Core archived it; creating the backup again")
+    return await safe_call_tool(mcp_client, "ha_manage_backup", arguments)
+
+
+async def _a_file_vanished_mid_archive(mcp_client, since: float) -> bool:
+    logs = await safe_call_tool(
+        mcp_client, "ha_get_logs", {"source": "system", "search": "to tarfile"}
+    )
+    return any(
+        entry.get("timestamp", 0) >= since - 5
+        and "No such file or directory" in json.dumps(entry.get("message"))
+        for entry in logs.get("entries", [])
+    )
+
+
 @pytest.mark.convenience
 class TestBackupTools:
     """Test backup tools for configuration safety."""
@@ -53,10 +86,8 @@ class TestBackupTools:
         try:
             # Create backup without name (auto-generated)
             logger.info("📦 Creating backup (auto-named)...")
-            data = await safe_call_tool(
-                mcp_client,
-                "ha_manage_backup",
-                {"scope": "snapshot", "action": "create"},
+            data = await _create_snapshot(
+                mcp_client, {"scope": "snapshot", "action": "create"}
             )
 
             logger.info(f"📦 Backup creation result: {data}")
@@ -124,9 +155,8 @@ class TestBackupTools:
             custom_name = f"E2E_Test_Backup_{int(time.time())}"
             logger.info(f"📦 Creating backup: {custom_name}...")
 
-            data = await safe_call_tool(
+            data = await _create_snapshot(
                 mcp_client,
-                "ha_manage_backup",
                 {"scope": "snapshot", "action": "create", "name": custom_name},
             )
 
@@ -305,10 +335,8 @@ class TestBackupTools:
         try:
             # Create a backup (which internally retrieves config/password)
             logger.info("📦 Creating backup to test config retrieval...")
-            data = await safe_call_tool(
-                mcp_client,
-                "ha_manage_backup",
-                {"scope": "snapshot", "action": "create"},
+            data = await _create_snapshot(
+                mcp_client, {"scope": "snapshot", "action": "create"}
             )
 
             logger.info(f"📦 Backup result: {data}")
@@ -420,9 +448,8 @@ class TestSnapshotDelete:
         """
         logger.info("🗑️ Testing snapshot delete refuses a too-young backup...")
 
-        created = await safe_call_tool(
+        created = await _create_snapshot(
             mcp_client,
-            "ha_manage_backup",
             {
                 "scope": "snapshot",
                 "action": "create",
@@ -437,9 +464,8 @@ class TestSnapshotDelete:
 
         await asyncio.sleep(1.1)
 
-        newer = await safe_call_tool(
+        newer = await _create_snapshot(
             mcp_client,
-            "ha_manage_backup",
             {
                 "scope": "snapshot",
                 "action": "create",
@@ -487,9 +513,8 @@ class TestSnapshotDelete:
         reset_global_settings()
 
         # Two backups so the target is never the single newest snapshot.
-        target = await safe_call_tool(
+        target = await _create_snapshot(
             mcp_client,
-            "ha_manage_backup",
             {
                 "scope": "snapshot",
                 "action": "create",
@@ -507,9 +532,8 @@ class TestSnapshotDelete:
         # precision, making `target` spuriously look like the newest.
         await asyncio.sleep(1.1)
 
-        newer = await safe_call_tool(
+        newer = await _create_snapshot(
             mcp_client,
-            "ha_manage_backup",
             {
                 "scope": "snapshot",
                 "action": "create",
