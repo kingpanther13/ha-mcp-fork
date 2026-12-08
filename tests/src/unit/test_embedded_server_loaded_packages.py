@@ -119,15 +119,20 @@ async def test_a_server_that_needs_a_newer_loaded_package_is_still_installed(
     hass: HomeAssistant, package_index: PackageIndex, loaded_probe: Path
 ) -> None:
     """When the loaded versions cannot satisfy the server, it installs without them."""
-    package_index.install_outcome = lambda install: (
-        "error: no solution with the loaded versions" if pins_of(install) else None
-    )
+    seen: list[list[str]] = []
+
+    def no_solution_with_pins(install: Install) -> str | None:
+        seen.append(pins_of(install))
+        return "error: no solution with the loaded versions" if seen[-1] else None
+
+    package_index.install_outcome = no_solution_with_pins
 
     await start_with_pin(hass)
 
-    first, second = package_index.installs
-    assert f"{PROBE_DIST}==1.0" in pins_of(first)
-    assert pins_of(second) == []
+    assert len(seen) == 2
+    assert f"{PROBE_DIST}==1.0" in seen[0]
+    assert seen[1] == []
+    second = package_index.installs[1]
     assert pip_kwargs()["constraints"] in flag_values(second.args, "--constraint")
 
 

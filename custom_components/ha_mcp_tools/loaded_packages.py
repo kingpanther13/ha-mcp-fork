@@ -21,33 +21,48 @@ import tempfile
 from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from importlib.metadata import Distribution, distributions
 
 from packaging.utils import canonicalize_name
 
 
-def _top_level_names(dist: Distribution) -> set[str]:
-    if listed := dist.read_text("top_level.txt"):
+def _read(path: str) -> str:
+    try:
+        with open(path, encoding="utf-8") as file:
+            return file.read()
+    except OSError:
+        return ""
+
+
+def _top_level_names(info: str) -> set[str]:
+    if listed := _read(os.path.join(info, "top_level.txt")):
         return {line.strip() for line in listed.splitlines() if line.strip()}
     names: set[str] = set()
-    for file in dist.files or ():
-        parts = file.parts
-        if not parts or parts[0] in {"..", "__pycache__"}:
-            continue
-        if parts[0].endswith((".dist-info", ".data")):
+    for line in _read(os.path.join(info, "RECORD")).splitlines():
+        parts = line.split(",", 1)[0].split("/")
+        if parts[0] in {"", "..", "__pycache__"} or parts[0].endswith(
+            (".dist-info", ".data")
+        ):
             continue
         names.add(parts[0] if len(parts) > 1 else parts[0].split(".")[0])
     return names
 
 
 def _providers(entry: str) -> dict[str, tuple[str, str]]:
-    """``{top-level module: (distribution, version)}`` installed in ``entry``."""
+    """``{top-level module: (distribution, version)}`` installed in ``entry``.
+
+    Read from each ``<name>-<version>.dist-info`` directory's name: parsing
+    every METADATA file takes seconds in Home Assistant's environment.
+    """
     found: dict[str, tuple[str, str]] = {}
-    for dist in distributions(path=[entry]):
-        name, version = dist.metadata["Name"], dist.version
-        if not name or not version:
+    try:
+        infos = [e for e in os.scandir(entry or ".") if e.name.endswith(".dist-info")]
+    except OSError:
+        return found
+    for info in infos:
+        name, _, version = info.name.removesuffix(".dist-info").partition("-")
+        if not version:
             continue
-        for module in _top_level_names(dist):
+        for module in _top_level_names(info.path):
             found.setdefault(module, (canonicalize_name(name), version))
     return found
 
