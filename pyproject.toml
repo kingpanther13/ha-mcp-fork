@@ -62,7 +62,7 @@ dependencies = [
     # so the embedded server's code stays in memory after a restart
     # (chrisguidry/uncalled-for#38).
     "uncalled-for>=0.6.3",
-    "uvicorn>=0.35; sys_platform != 'emscripten'",
+    "uvicorn>=0.56; sys_platform != 'emscripten'",
     "watchfiles>=1.0.0",
     # Shared with the embedded HA process: admit Core's versions, including
     # compatible updates, instead of requiring it to keep our exact pin.
