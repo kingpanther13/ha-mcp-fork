@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import docker
 import pytest
 from packaging.requirements import InvalidRequirement, Requirement
 from packaging.specifiers import SpecifierSet
@@ -121,8 +122,11 @@ def _parse_requirement_specs(text: str) -> dict[str, SpecifierSet]:
     return specs
 
 
-# The image's own copy of Core's integration requirements.
+# The image's own copies of Core's integration requirements and constraints.
 _IMAGE_REQUIREMENTS_ALL = "/usr/src/homeassistant/requirements_all.txt"
+_IMAGE_PACKAGE_CONSTRAINTS = (
+    "/usr/src/homeassistant/homeassistant/package_constraints.txt"
+)
 
 
 def _governed_specs(config_path: Path, container: Any) -> dict[str, SpecifierSet]:
@@ -165,10 +169,26 @@ def _expected_replacements() -> dict[str, str]:
         # A cap can drag along a package the caps' Core pins exactly, which
         # this older Core's constraints do not hold: httpcore2 down to
         # 2.14.0 took httpx2 to Core 2026.11's pin.
-        pinned = image_caps.core_pins(image_caps.CAPS_CORE)
-        assert pinned is not None, f"Core {image_caps.CAPS_CORE}'s constraints"
-        expected |= {_canonical(name): v for name, v in pinned.items()}
+        expected |= _caps_core_pins()
     return expected
+
+
+def _caps_core_pins() -> dict[str, str]:
+    """``{package: version}`` that Core ``CAPS_CORE`` pins exactly.
+
+    Read from that Core's own image in a container this test runs, not
+    downloaded in the test body (tests/AGENTS.md rule 6).
+    """
+    image = f"ghcr.io/home-assistant/home-assistant:{image_caps.CAPS_CORE}"
+    constraints = docker.from_env().containers.run(
+        image, [_IMAGE_PACKAGE_CONSTRAINTS], entrypoint="cat", remove=True
+    )
+    return {
+        name: spec.version
+        for name, specs in _parse_requirement_specs(constraints.decode()).items()
+        for spec in specs
+        if spec.operator in {"==", "==="}
+    }
 
 
 def assert_image_packages_kept(
