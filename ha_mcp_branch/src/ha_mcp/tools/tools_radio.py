@@ -49,7 +49,7 @@ async def _ws_read(client: Any, message: dict[str, Any]) -> Any:
     return result.get("result")
 
 
-async def _entries(client: Any, domain: str) -> list[dict[str, Any]]:
+async def radio_entries(client: Any, domain: str) -> list[dict[str, Any]]:
     """The config entries of ``domain``, as Core serializes them.
 
     Core filters by domain, through the component's ``config_entries`` read
@@ -82,7 +82,7 @@ class RadioTools:
         }
         services = await _ws_read(self._client, {"type": "get_services"}) or {}
         for domain in _RADIO_DOMAINS[radio]:
-            out["entries"][domain] = await _entries(self._client, domain)
+            out["entries"][domain] = await radio_entries(self._client, domain)
             if domain in services:
                 out["services"][domain] = services[domain]
             listing = await list_ws_commands(self._client, domain)

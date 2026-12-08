@@ -723,7 +723,12 @@ class SystemTools:
                 )
             )
         if want_zha:
-            sections.append(("zha_network", read_zha_network(ws_client, full=zha_full)))
+            sections.append(
+                (
+                    "zha_network",
+                    read_zha_network(self._client, ws_client, full=zha_full),
+                )
+            )
         if want_zwave:
             sections.append(
                 (
