@@ -1,4 +1,4 @@
-"""Cap ha-mcp's dependencies at the versions the stable Home Assistant image ships.
+"""Cap ha-mcp's dependencies at the versions the Home Assistant image ships.
 
 Home Assistant installs an integration's requirements with uv's eager
 ``--upgrade`` into the image's own site-packages, so every package ha-mcp
@@ -8,11 +8,15 @@ integrations and 0.56 written over it, the in-process server closed every
 connection without a response (#3335). Each package the image ships that Core
 does not pin exactly is therefore capped at the image's version.
 
-The versions are read from the image itself: its layers, in order, from the
-registry (no Docker needed), and the ``.dist-info`` directories they add to and
-remove from site-packages. Renovate runs this after it bumps the dev group's
-Core and before ``uv lock``. Everything between the markers in
+The image is Core ``CAPS_CORE``: the newest release, a beta while one is
+out, so master is ready for the next stable on its release day. Renovate moves
+``CAPS_CORE`` and runs this, which reads the versions from the image's layers
+in the registry (no Docker needed) and follows the ``.dist-info`` directories
+each layer adds and whites out. Everything between the markers in
 ``pyproject.toml`` and ``.github/dependabot.yml`` is replaced.
+
+``--check-release`` fails unless ``CAPS_CORE`` is the stable Core the E2E lanes
+run: a stable release must not carry a beta's caps.
 
 Usage:
     uv run --no-project --with packaging --with zstandard python scripts/sync_ha_image_caps.py
@@ -33,13 +37,22 @@ from pathlib import Path
 from typing import Any
 
 from packaging.utils import canonicalize_name
+from packaging.version import Version
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import check_ha_constraint_alignment as checker  # type: ignore[import-not-found]
 import sync_dev_integration_pins as pins  # type: ignore[import-not-found]
 
+# renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+CAPS_CORE = "2026.12.1"
+
 _REPO_ROOT = Path(__file__).resolve().parents[1]
+_STABLE_PIN = re.compile(
+    r'^_DEFAULT_HA_TEST_IMAGE = "ghcr\.io/home-assistant/home-assistant:(?P<version>[^"]+)"$',
+    re.MULTILINE,
+)
+_CAP = re.compile(r'^\s*"(?P<name>[A-Za-z0-9._-]+)<=(?P<version>[^";]+)', re.MULTILINE)
 _MARKERS = ("# ha-image-caps:start", "# ha-image-caps:end")
 _IMAGE = "home-assistant/home-assistant"
 _REGISTRY = "https://ghcr.io"
@@ -222,10 +235,67 @@ def caps(
     }
 
 
+class StaleCapsError(ValueError):
+    """The caps follow an older Core than the image they are checked against."""
+
+
+def pyproject_caps(pyproject_text: str) -> dict[str, str]:
+    """``{package: capped version}`` from the generated block."""
+    start, end = (pyproject_text.index(marker) for marker in _MARKERS)
+    block = pyproject_text[start:end]
+    return {canonicalize_name(m["name"]): m["version"] for m in _CAP.finditer(block)}
+
+
+def allowed_replacements(
+    caps_core: str, image_core: str, caps: dict[str, str]
+) -> dict[str, str]:
+    """``{package: version}`` an eager install may move the image's copy to.
+
+    Nothing on the Core the caps follow. On an older Core (stable while the
+    caps follow a beta), only an upgrade to exactly the cap: the beta's
+    version, which the stable release on that beta's release day ships with.
+    """
+    if Version(caps_core) < Version(image_core):
+        raise StaleCapsError(
+            f"the caps follow Core {caps_core}, older than the image under test "
+            f"({image_core}): merge Renovate's CAPS_CORE update or run "
+            "scripts/sync_ha_image_caps.py"
+        )
+    return {} if Version(caps_core) == Version(image_core) else dict(caps)
+
+
+def stable_core(root: Path = _REPO_ROOT) -> str:
+    """The stable Core the E2E lanes run (``tests/test_constants.py``)."""
+    text = (root / "tests" / "test_constants.py").read_text(encoding="utf-8")
+    found = _STABLE_PIN.search(text)
+    if found is None:
+        raise SystemExit(
+            "ERROR: no _DEFAULT_HA_TEST_IMAGE pin in tests/test_constants.py"
+        )
+    return found["version"]
+
+
+def check_release(root: Path = _REPO_ROOT) -> int:
+    """0 when the caps follow the stable Core; else an error naming the gap."""
+    stable = stable_core(root)
+    if Version(CAPS_CORE) == Version(stable):
+        print(f"The dependency caps follow stable Core {stable}.")
+        return 0
+    print(
+        f"::error title=Stable release blocked::ha-mcp's dependency caps follow "
+        f"Core {CAPS_CORE}, but stable Core is {stable}. A stable release now "
+        "would make Home Assistant move shared packages under the modules it "
+        "has loaded (#3335). Release once Core "
+        f"{CAPS_CORE if Version(CAPS_CORE) > Version(stable) else stable} is "
+        "stable and both pins agree."
+    )
+    return 1
+
+
 def main(root: Path = _REPO_ROOT) -> int:
     pyproject, dependabot = root / "pyproject.toml", root / ".github" / "dependabot.yml"
     pyproject_text = pyproject.read_text(encoding="utf-8")
-    version = checker.dev_group_core_version(pyproject_text)
+    version = CAPS_CORE
     constraints = checker.fetch_core_file(version)
     if constraints is None:
         return 1
@@ -258,4 +328,4 @@ def main(root: Path = _REPO_ROOT) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(check_release() if sys.argv[1:] == ["--check-release"] else main())
