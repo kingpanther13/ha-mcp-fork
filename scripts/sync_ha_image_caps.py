@@ -1,0 +1,214 @@
+"""Cap ha-mcp's dependencies at the versions the stable Home Assistant image ships.
+
+Home Assistant installs an integration's requirements with uv's eager
+``--upgrade`` into the image's own site-packages, so every package ha-mcp
+admits a newer version of moves, in place, under the modules Home Assistant
+has already imported. With uvicorn 0.55 imported by Core's ``mcp``
+integrations and 0.56 written over it, the in-process server closed every
+connection without a response (#3335). Each package the image ships that Core
+does not pin exactly is therefore capped at the image's version.
+
+The versions come from resolving Core's ``requirements_all.txt`` the way the
+image build does, as of the image's build time. Renovate runs this after it
+bumps the dev group's Core and before ``uv lock``; the embedded E2E no-stomp
+guard checks the result against the real image. Everything between the
+markers in ``pyproject.toml`` and ``.github/dependabot.yml`` is replaced.
+
+Usage:
+    uv run --no-project --with packaging python scripts/sync_ha_image_caps.py
+    uv lock
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import urllib.request
+from pathlib import Path
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import check_ha_constraint_alignment as checker  # type: ignore[import-not-found]
+import sync_dev_integration_pins as pins  # type: ignore[import-not-found]
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_MARKERS = ("# ha-image-caps:start", "# ha-image-caps:end")
+_IMAGE = "home-assistant/home-assistant"
+_REGISTRY = "https://ghcr.io"
+# What the image's Dockerfile installs with (its base image's environment).
+_IMAGE_INDEX = "https://wheels.home-assistant.io/musllinux-index/"
+_IMAGE_PLATFORM = "x86_64-unknown-linux-musl"
+_CORE_FILES = (
+    "requirements_all.txt",
+    "requirements.txt",
+    "homeassistant/package_constraints.txt",
+)
+_PIN = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)", re.MULTILINE)
+
+
+def _registry_json(path: str, token: str, accept: str = "") -> dict:
+    request = urllib.request.Request(
+        f"{_REGISTRY}{path}",
+        headers={"Authorization": f"Bearer {token}", "Accept": accept},
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        return json.load(response)
+
+
+def image_created(version: str) -> str:
+    """When the amd64 image of Core ``version`` was built (its config's ``created``)."""
+    with urllib.request.urlopen(
+        f"{_REGISTRY}/token?scope=repository:{_IMAGE}:pull", timeout=30
+    ) as response:
+        token = json.load(response)["token"]
+    index = _registry_json(
+        f"/v2/{_IMAGE}/manifests/{version}",
+        token,
+        "application/vnd.oci.image.index.v1+json",
+    )
+    amd64 = next(
+        m["digest"]
+        for m in index["manifests"]
+        if m.get("platform", {}).get("architecture") == "amd64"
+    )
+    manifest = _registry_json(
+        f"/v2/{_IMAGE}/manifests/{amd64}",
+        token,
+        "application/vnd.oci.image.manifest.v1+json",
+    )
+    config = _registry_json(f"/v2/{_IMAGE}/blobs/{manifest['config']['digest']}", token)
+    return str(config["created"])
+
+
+def image_versions(version: str, created: str, names: set[str]) -> dict[str, str] | None:
+    """``{package: version}`` the image of Core ``version`` ships.
+
+    Only ``names`` are held to ``created``: the image index's files carry no
+    upload time, and everything else is pinned by Core's requirement files.
+    """
+    core = checker.fetch_core_file(version, "pyproject.toml")
+    if core is None:
+        return None
+    python = tomllib.loads(core)["project"]["requires-python"].removeprefix(">=")
+    with tempfile.TemporaryDirectory() as tmp:
+        for path in _CORE_FILES:
+            text = checker.fetch_core_file(version, path)
+            if text is None:
+                return None
+            target = Path(tmp, path)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+        command = [
+            "uv", "pip", "compile", "--quiet", "requirements_all.txt",
+            "--python-version", python, "--python-platform", _IMAGE_PLATFORM,
+            "--extra-index-url", _IMAGE_INDEX, "--index-strategy", "unsafe-first-match",
+            "--only-binary", ":all:", "--no-header", "--no-annotate",
+        ]  # fmt: skip
+        for name in sorted(names):
+            command += ["--exclude-newer-package", f"{name}={created}"]
+        resolved = subprocess.run(
+            command, cwd=tmp, capture_output=True, text=True, check=False
+        )
+    if resolved.returncode != 0:
+        print(f"ERROR: resolving Core {version}:\n{resolved.stderr}", file=sys.stderr)
+        return None
+    return {canonicalize_name(n): v for n, v in _PIN.findall(resolved.stdout)}
+
+
+def _joined(markers: set[str], operator: str) -> str:
+    parts = sorted(f"({m})" if " and " in m or " or " in m else m for m in markers)
+    return f" {operator} ".join(parts)
+
+
+def closure_markers(lock_text: str) -> dict[str, str | None]:
+    """ha-mcp's runtime packages, each with the marker it is needed under (None: always)."""
+    closure = set(checker.locked_runtime_versions(lock_text))
+    parents: dict[str, list[tuple[str, str | None]]] = {}
+    for package in tomllib.loads(lock_text)["package"]:
+        parent = canonicalize_name(package["name"])
+        if parent != "ha-mcp" and parent not in closure:
+            continue
+        edges = list(package.get("dependencies", []))
+        for extra in package.get("optional-dependencies", {}).values():
+            edges += extra
+        for edge in edges:
+            child = canonicalize_name(edge["name"])
+            if child in closure:
+                parents.setdefault(child, []).append((parent, edge.get("marker")))
+    found: dict[str, str | None] = {"ha-mcp": None}
+
+    def marker(name: str, path: frozenset[str]) -> str | None:
+        if name in found:
+            return found[name]
+        paths: set[str] = set()
+        for parent, edge in parents.get(name, []):
+            if parent in path:
+                continue
+            needed = {m for m in (marker(parent, path | {name}), edge) if m}
+            if not needed:
+                found[name] = None
+                return None
+            paths.add(_joined(needed, "and"))
+        found[name] = _joined(paths, "or")
+        return found[name]
+
+    return {name: marker(name, frozenset()) for name in sorted(closure)}
+
+
+def caps(
+    closure: dict[str, str | None], shipped: dict[str, str], core_pins: set[str]
+) -> dict[str, str]:
+    """``{package: cap entry}`` for each runtime package the image ships unpinned."""
+    return {
+        name: f"{name}<={shipped[name]}" + (f"; {closure[name]}" if closure[name] else "")
+        for name in sorted(closure)
+        if name in shipped and name not in core_pins
+    }
+
+
+def main(root: Path = _REPO_ROOT) -> int:
+    pyproject, dependabot = root / "pyproject.toml", root / ".github" / "dependabot.yml"
+    pyproject_text = pyproject.read_text(encoding="utf-8")
+    version = checker.dev_group_core_version(pyproject_text)
+    constraints = checker.fetch_core_file(version)
+    if constraints is None:
+        return 1
+    core_pins = {
+        name
+        for name, spec in checker.parse_requirement_lines(constraints).items()
+        if any(s.operator in {"==", "==="} for s in spec)
+    }
+    closure = closure_markers((root / "uv.lock").read_text(encoding="utf-8"))
+    shipped = image_versions(version, image_created(version), set(closure) - core_pins)
+    if shipped is None:
+        return 1
+    entries = caps(closure, shipped, core_pins)
+    updated = {
+        pyproject: pins.replace_block(
+            pyproject_text, (f"{json.dumps(e)}," for e in entries.values()), _MARKERS
+        ),
+        dependabot: pins.replace_block(
+            dependabot.read_text(encoding="utf-8"),
+            (f"- dependency-name: {json.dumps(name)}" for name in entries),
+            _MARKERS,
+        ),
+    }
+    for path, text in updated.items():
+        path.write_text(text, encoding="utf-8", newline="\n")
+    print(f"Capped {len(entries)} packages at Core {version}'s image versions.")
+    # The Docker and app images install from uv.lock: hold it at the same versions.
+    command = ["uv", "lock"]
+    for name in entries:
+        command += ["--upgrade-package", f"{name}=={shipped[name]}"]
+    return subprocess.run(command, cwd=root, check=False).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
