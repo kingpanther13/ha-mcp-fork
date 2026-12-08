@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - name: Start CAPS_CORE at 2026.11.3
         run: |
           sed -i 's/^CAPS_CORE = "[^"]*"/CAPS_CORE = "2026.11.3"/' scripts/sync_ha_image_caps.py
