@@ -1,12 +1,54 @@
-name: probe 3335 reinstall cost
+name: probe 3335 renovate caps lookup
 on:
   push:
     branches: [probe/ha-image-freeze]
 jobs:
-  reinstall:
+  lookup:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [real-config, betas-only]
     steps:
       - uses: actions/checkout@v4
-      - run: docker pull ghcr.io/home-assistant/home-assistant:2026.12.1
-      - run: docker run --rm -v "$PWD/reinstall.py:/reinstall.py:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.1 -u /reinstall.py "ha-mcp @ https://github.com/kingpanther13/ha-mcp-fork/releases/download/probe3335-final/ha_mcp-9.4.0-py3-none-any.whl"
-      - run: docker run --rm -v "$PWD/reinstall.py:/reinstall.py:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.1 -u /reinstall.py "ha-mcp==9.4.0"
+        with:
+          repository: kingpanther13/ha-mcp-fork
+          ref: gate/3335-sync
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Start CAPS_CORE at 2026.11.3
+        run: |
+          sed -i 's/^CAPS_CORE = "[^"]*"/CAPS_CORE = "2026.11.3"/' scripts/sync_ha_image_caps.py
+          if [ "${{ matrix.case }}" = betas-only ]; then
+            python3 - <<'PY'
+          import json
+          c = json.load(open("renovate.json"))
+          r = next(r for r in c["packageRules"] if r.get("matchFileNames") == ["scripts/sync_ha_image_caps.py"])
+          r["allowedVersions"] = "<2026.12.0"
+          json.dump(c, open("renovate.json", "w"), indent=2)
+          PY
+          fi
+          git -c user.email=p@example.invalid -c user.name=p commit -qam probe
+      - name: Renovate lookup (pinned engine)
+        env:
+          LOG_LEVEL: debug
+          LOG_FORMAT: json
+          RENOVATE_ENABLED_MANAGERS: '["custom.regex"]'
+          RENOVATE_INCLUDE_PATHS: '["scripts/sync_ha_image_caps.py"]'
+          RENOVATE_GITHUB_COM_TOKEN: ${{ github.token }}
+        run: |
+          npx --yes renovate@45.3.2 --platform=local --dry-run=lookup > renovate.log 2>&1 || true
+          python3 - <<'PY'
+          import json
+          for line in open("renovate.log"):
+              try: d = json.loads(line)
+              except ValueError: continue
+              cfg = d.get("config")
+              if d.get("msg") == "packageFiles with updates" and cfg:
+                  for files in cfg.values():
+                      for f in files:
+                          for dep in f.get("deps", []):
+                              print(f["packageFile"], dep.get("depName"), dep.get("currentValue"), "->", [u.get("newValue") for u in dep.get("updates", [])], dep.get("skipReason"))
+          PY
