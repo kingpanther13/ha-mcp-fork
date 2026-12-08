@@ -1,0 +1,13 @@
+name: "HA-MCP component ce88f6b9 (issue 3342)"
+version: "1.0.0"
+slug: "component_master"
+description: "Copies the component_master integration into the config directory"
+arch:
+  - amd64
+  - aarch64
+init: false
+boot: manual
+startup: once
+map:
+  - type: homeassistant_config
+    read_only: false
