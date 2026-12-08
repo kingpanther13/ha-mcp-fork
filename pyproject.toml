@@ -130,7 +130,7 @@ dependencies = [
     "platformdirs<=4.14.9",
     "psutil<=7.2.2",
     "pycparser<=3.12; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'",
-    "pydantic-core<=2.50.5",
+    "pydantic-core<=2.50.1",
     "pydantic-settings<=2.16.4",
     "pygments<=2.21.0",
     "python-dotenv<=1.2.4",
