@@ -1,25 +1,12 @@
-name: probe 3335 caps
+name: probe 3335 reinstall cost
 on:
   push:
     branches: [probe/ha-image-freeze]
 jobs:
-  install:
+  reinstall:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {name: "12.0 + released 9.4.0", tag: "2026.12.0", spec: "ha-mcp==9.4.0"}
-          - {name: "12.0 + caps synced to 12.0", tag: "2026.12.0", spec: "ha-mcp @ https://github.com/kingpanther13/ha-mcp-fork/releases/download/probe3335-c120/ha_mcp-9.4.0-py3-none-any.whl"}
-          - {name: "12.1 + released 9.4.0", tag: "2026.12.1", spec: "ha-mcp==9.4.0"}
-          - {name: "12.1 + caps synced to 12.1", tag: "2026.12.1", spec: "ha-mcp @ https://github.com/kingpanther13/ha-mcp-fork/releases/download/probe3335-c121/ha_mcp-9.4.0-py3-none-any.whl"}
-    name: ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
-      - run: docker run --rm -v "$PWD/probe.py:/probe.py:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:${{ matrix.tag }} -u /probe.py "${{ matrix.spec }}"
-  freeze:
-    runs-on: ubuntu-latest
-    steps:
-      - run: docker run --rm --entrypoint sh ghcr.io/home-assistant/home-assistant:2026.12.1 -c 'uv pip list --format=freeze' > freeze-2026.12.1.txt
-      - uses: actions/upload-artifact@v4
-        with: {name: freeze-2026.12.1, path: freeze-2026.12.1.txt}
+      - run: docker pull ghcr.io/home-assistant/home-assistant:2026.12.1
+      - run: docker run --rm -v "$PWD/reinstall.py:/reinstall.py:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.1 -u /reinstall.py "ha-mcp @ https://github.com/kingpanther13/ha-mcp-fork/releases/download/probe3335-final/ha_mcp-9.4.0-py3-none-any.whl"
+      - run: docker run --rm -v "$PWD/reinstall.py:/reinstall.py:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:2026.12.1 -u /reinstall.py "ha-mcp==9.4.0"
