@@ -1,0 +1,18 @@
+name: probe ha image freeze
+on:
+  push:
+    branches: [probe/ha-image-freeze]
+jobs:
+  freeze:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        tag: ["2026.12.0", "2026.11.3"]
+    steps:
+      - run: |
+          docker run --rm --entrypoint sh ghcr.io/home-assistant/home-assistant:${{ matrix.tag }} -c 'uv pip list --format=freeze 2>/dev/null || pip list --format=freeze; env | grep -iE "^(UV_|PIP_)"' > freeze-${{ matrix.tag }}.txt
+          wc -l freeze-${{ matrix.tag }}.txt; grep -iE "^(uvicorn|starlette|sse-starlette|idna|opentelemetry-api|rich|mcp)==" freeze-${{ matrix.tag }}.txt; grep -E "^(UV_|PIP_)" freeze-${{ matrix.tag }}.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: freeze-${{ matrix.tag }}
+          path: freeze-${{ matrix.tag }}.txt
