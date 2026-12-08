@@ -1,4 +1,4 @@
-"""The Z-Wave and Matter sections of ``ha_get_system_health`` on real Home Assistant Core.
+"""The radio sections of ``ha_get_system_health`` on real Home Assistant Core.
 
 Core's own ``zwave_js`` and ``matter`` integrations answer every command. Only
 the server below each library is replaced, as Core's own tests replace it: the
@@ -10,6 +10,7 @@ models.
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -31,6 +32,7 @@ from zwave_js_server.model.version import VersionInfo
 
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools.system_health_sections import MATTER_TOPOLOGY_LIMIT
+from ha_mcp.tools.tools_radio import RadioTools
 from ha_mcp.tools.tools_system import SystemTools
 
 from ._zwave_js import (
@@ -103,6 +105,43 @@ async def test_zwave_network_skips_a_disabled_entry(
     zwave = await _section(core_client, "zwave_network")
 
     assert zwave["error"] == "No enabled Z-Wave JS config entry found"
+
+
+async def test_zha_network_without_zha_sends_no_zha_command(
+    core_client: HomeAssistantClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Core has no ``zha/`` commands without ZHA, so the section asks none."""
+    zha = await _section(core_client, "zha_network")
+
+    assert zha["error"] == "No enabled ZHA config entry found"
+    assert not [
+        r
+        for r in caplog.records
+        if r.name.startswith("ha_mcp") and r.levelno >= logging.WARNING
+    ]
+
+
+async def test_zha_network_reads_no_devices_from_an_entry_that_is_not_loaded(
+    hass: HomeAssistant,
+    core_client: HomeAssistantClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The entry is the one ``ha_manage_radio`` lists, and its state says why
+    there are no devices."""
+    MockConfigEntry(domain="zha").add_to_hass(hass)
+
+    zha = await _section(core_client, "zha_network")
+    listing = await RadioTools(core_client).ha_manage_radio(radio="zigbee")
+
+    assert "error" not in zha
+    assert zha["config_entry"]["state"] == "not_loaded"
+    assert listing["entries"]["zha"] == [zha["config_entry"]]
+    assert (zha["devices"], zha["total_count"]) == ([], 0)
+    assert not [
+        r
+        for r in caplog.records
+        if r.name.startswith("ha_mcp") and r.levelno >= logging.WARNING
+    ]
 
 
 @pytest.fixture
