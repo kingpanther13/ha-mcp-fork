@@ -1,5 +1,5 @@
 name: Secret Test
-version: "1.0.2"
+version: "1.0.3"
 slug: secret_test
 description: Review fixture with a password option
 arch:
@@ -11,10 +11,10 @@ boot: manual
 options:
   pw: "abcde"
   other: 2
-  num: 1
+  num: a
   label: ""
 schema:
   pw: password
   other: int
-  num: int
+  num: "list(a|b)"
   label: str
