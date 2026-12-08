@@ -38,7 +38,6 @@ import threading
 from contextlib import suppress
 from functools import partial
 from typing import TYPE_CHECKING, Any, Literal
-from urllib.parse import urlparse
 
 from homeassistant.const import __version__ as HA_VERSION
 from homeassistant.core import HomeAssistant
@@ -90,6 +89,7 @@ from .embedded_worker_teardown import (
     shutdown_server_resources_bounded,
     teardown_worker_loop,
 )
+from .loaded_packages import LoadedPackages
 from .loopback_url import derive_loopback_url
 from .purged_modules import release_purged_modules
 from .server_credentials import (
@@ -106,6 +106,7 @@ from .spec_dist import (
     spec_dist_name,
     version_dist,
 )
+from .uv_install import install_with_index_fallback
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -141,11 +142,7 @@ _PIP_INSTALL_TIMEOUT_SECONDS = 300
 # Uninstall just removes files/metadata, so it is quick; cap it so a wedged
 # subprocess can never tie up an executor thread indefinitely.
 _PIP_UNINSTALL_TIMEOUT_SECONDS = 120
-# Upper bound for ONE uv install attempt. Generous (a cold ARM wheel build
-# is slow but finite) and bounded, so a wedged uv cannot hold the
-# process-wide tracked-install slot — and with it the next bring-up —
-# forever. The extra-index fallback can spend this twice.
-_UV_INSTALL_TIMEOUT_SECONDS = 1800
+
 
 # How long a bring-up waits for an install job orphaned by a CANCELLED
 # previous bring-up before giving up: asyncio cancellation detaches the
@@ -1079,19 +1076,7 @@ class EmbeddedServerManager:
 
     async def _async_force_install(self, *, reinstall: bool = False) -> None:
         """Force a real (re)install of the pip spec, bypassing the is-installed
-        cache.
-
-        Mirrors how ``homeassistant.requirements`` builds its pip invocation
-        (HA's own constraints file) so
-        the resolver honors Home Assistant's constraints, with one deliberate
-        difference from ``install_package(upgrade=True)``: that maps to uv's
-        EAGER ``--upgrade``, which re-resolves the whole dependency graph to
-        the newest allowed versions and replaces packages Home Assistant
-        already ships even when the installed version satisfies our spec —
-        exactly how the image's websockets kept getting force-replaced
-        (#2135/#2146). ``--upgrade-package`` scopes the upgrade to ha-mcp's
-        own distribution: every other installed package is kept whenever it
-        satisfies the resolution.
+        cache, with Home Assistant's constraints (see :func:`_force_install_package`).
 
         ``reinstall`` replaces the target's files even when its version
         already matches: removing the other server distribution deletes the
@@ -1099,6 +1084,9 @@ class EmbeddedServerManager:
         """
         kwargs = pip_kwargs()
         timeout = max(int(kwargs.get("timeout") or 0), _PIP_INSTALL_TIMEOUT_SECONDS)
+        loaded = await self._hass.async_add_executor_job(
+            LoadedPackages.snapshot, (DIST_NAME_STABLE, DIST_NAME_DEV)
+        )
         installed = await self._async_run_tracked_package_job(
             partial(
                 _force_install_package,
@@ -1107,6 +1095,7 @@ class EmbeddedServerManager:
                 reinstall=reinstall,
                 constraints=kwargs.get("constraints"),
                 timeout=timeout,
+                loaded=loaded,
             )
         )
         if not installed:
@@ -1117,6 +1106,16 @@ class EmbeddedServerManager:
                 f"{MIN_EMBEDDED_HOME_ASSISTANT_VERSION} or newer. The "
                 "installer's output is logged under "
                 "custom_components.ha_mcp_tools.embedded_server.",
+                kind="package",
+            )
+        if replaced := await self._hass.async_add_executor_job(loaded.replaced):
+            changes = ", ".join(
+                f"{d} {old} -> {new}" for d, (old, new) in replaced.items()
+            )
+            raise EmbeddedServerError(
+                "The server needs newer versions of packages Home Assistant has "
+                f"already loaded ({changes}). They are installed; restart Home "
+                "Assistant to load them, and the server starts after the restart.",
                 kind="package",
             )
 
@@ -1997,17 +1996,18 @@ def _force_install_package(
     reinstall: bool = False,
     constraints: str | None,
     timeout: int | None,
+    loaded: LoadedPackages,
 ) -> bool:
-    """Install ``spec``, touching ONLY our own distribution (blocking).
+    """Install ``spec`` on the package versions Home Assistant has loaded (blocking).
 
     Mirrors ``homeassistant.util.package.install_package``'s uv invocation
     (index strategy, constraints, the uv --user workaround, and the
-    HTTP_TIMEOUT env) but never its eager ``--upgrade``, which re-resolves
-    EVERY dependency to the newest allowed version and replaces packages the
-    Home Assistant image already ships (#2135/#2146). The replacement flag
-    is chosen per spec shape by :func:`_scoped_install_flags`;
-    ``target_dist`` is the known server distribution the spec installs, used
-    to scope a bare URL that names none of its own.
+    HTTP_TIMEOUT env) but never its eager ``--upgrade`` (#2135/#2146); the
+    replacement flag is chosen per spec shape by :func:`_scoped_install_flags`.
+    Outside a virtualenv uv installs into the deps directory with ``--target``,
+    which ignores every installed package, so only the ``loaded`` pins keep a
+    loaded package's files from being replaced under it (#3335). A server that
+    needs newer versions is installed without them.
     """
     env = os.environ.copy()
     if timeout:
@@ -2020,38 +2020,18 @@ def _force_install_package(
         env=env,
     )
     _LOGGER.info("Installing the in-process server package: %s", spec)
-    stderr = _run_uv_install(args, env)
-    if stderr is None:
-        return True
-
-    # install_package's extra-index fallback, mirrored: uv treats a failing
-    # extra index as FATAL where pip merely skips it, so a wheels-index
-    # outage would otherwise fail a bring-up that PyPI could satisfy on its
-    # own. When the error names an extra-index host, retry with that host
-    # dropped. Matched on host because wheel files may live outside the
-    # index path. The warning names the failing HOSTS rather than the
-    # configured URLs (which can carry credentials); uv's own stderr is
-    # included as-is, exactly as install_package logs it.
-    extra_urls = env.get("UV_EXTRA_INDEX_URL", "").split()
-    failing = {
-        url: host for url in extra_urls if (host := _url_host(url)) and host in stderr
-    }
-    if failing:
+    with loaded.constraints() as pins:
+        stderr = install_with_index_fallback(spec, [*args, "--constraint", pins], env)
+    if stderr is not None:
         _LOGGER.warning(
-            "Could not install %r using extra index host %s: %s; retrying without it",
+            "Could not install %r on the package versions Home Assistant has "
+            "loaded (%s); installing it without them",
             spec,
-            ", ".join(failing.values()),
             stderr,
         )
-        retry_env = env.copy()
-        if remaining := [url for url in extra_urls if url not in failing]:
-            retry_env["UV_EXTRA_INDEX_URL"] = " ".join(remaining)
-        else:
-            del retry_env["UV_EXTRA_INDEX_URL"]
-        stderr = _run_uv_install(args, retry_env)
-        if stderr is None:
-            return True
-
+        stderr = install_with_index_fallback(spec, args, env)
+    if stderr is None:
+        return True
     _LOGGER.error("Could not install %r: %s", spec, stderr)
     return False
 
@@ -2102,21 +2082,6 @@ def _scoped_install_flags(
     if requirement.url is not None or reinstall:
         return ["--reinstall-package", requirement.name]
     return ["--upgrade-package", requirement.name]
-
-
-def _url_host(url: str) -> str | None:
-    """Host of ``url``, or None when it cannot be parsed.
-
-    ``urlparse().hostname`` RAISES on a malformed URL (``ValueError:
-    Invalid IPv6 URL`` for an unclosed bracket), and the one caller runs on
-    the INSTALL-FAILURE path — where an operator's typo'd
-    ``UV_EXTRA_INDEX_URL`` entry would replace uv's real stderr with a
-    traceback from the error handler.
-    """
-    try:
-        return urlparse(url).hostname
-    except ValueError:
-        return None
 
 
 def _pin_moves_off_installed(spec: str, installed_version: str) -> bool:
@@ -2215,31 +2180,6 @@ def _uv_install_args(
         # uv has no --user (astral-sh/uv#2077); install_package's workaround.
         args += ["--python", sys.executable, "--target", os.path.abspath(user_site)]
     return args
-
-
-def _run_uv_install(args: list[str], env: dict[str, str]) -> str | None:
-    """Run one uv install attempt; return None on success, else its stderr.
-
-    Bounded by ``_UV_INSTALL_TIMEOUT_SECONDS``: this runs inside the
-    process-wide tracked-install slot, and the extra-index fallback can run
-    it twice, so a wedged uv would otherwise pin an executor thread (and
-    block the next bring-up) with no upper bound. The budget is deliberately
-    generous — a cold ARM wheel build is slow but finite.
-    """
-    try:
-        result = subprocess.run(
-            args,
-            capture_output=True,
-            text=True,
-            check=False,
-            env=env,
-            timeout=_UV_INSTALL_TIMEOUT_SECONDS,
-        )
-    except (OSError, subprocess.SubprocessError) as err:
-        return f"{type(err).__name__}: {err}"
-    if result.returncode != 0:
-        return (result.stderr or "").strip() or f"exit code {result.returncode}"
-    return None
 
 
 def _install_reason(

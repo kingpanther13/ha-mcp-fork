@@ -116,7 +116,7 @@ async def test_home_assistants_constraints_and_download_timeout_are_threaded(
     await install_pin(hass, package_index)
 
     [install] = package_index.installs
-    assert flag_values(install.args, "--constraint") == [core["constraints"]]
+    assert core["constraints"] in flag_values(install.args, "--constraint")
     assert int(install.env["HTTP_TIMEOUT"]) > core["timeout"], (
         "a cold install pulls the fastmcp tree"
     )
@@ -258,7 +258,9 @@ async def test_a_failure_that_names_no_extra_index_is_not_retried(
 
     await package_failure(mgr)
 
-    assert len(package_index.installs) == 1
+    assert {i.env["UV_EXTRA_INDEX_URL"] for i in package_index.installs} == {
+        "https://wheels.example/simple"
+    }
 
 
 # -- the uninstall command ---------------------------------------------------

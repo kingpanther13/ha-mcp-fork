@@ -443,9 +443,10 @@ async def test_a_failed_requested_reinstall_is_not_retried_every_start(
 
     await package_failure(mgr)
     assert DATA_REINSTALL_REQUESTED not in entry.data
+    attempts = len(package_index.installs)
     await package_step(mgr)
 
-    assert len(package_index.installs) == 1
+    assert len(package_index.installs) == attempts
 
 
 # -- a changed source --------------------------------------------------------
