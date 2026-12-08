@@ -384,6 +384,10 @@ def _raise_floor(entry: str, floors: dict[str, Version]) -> tuple[str, str | Non
     declared = requirement_floor(requirement)
     if target is None or (declared is not None and declared >= target):
         return entry, None
+    if all(s.operator in {"<", "<="} for s in requirement.specifier):
+        # A cap at the Home Assistant image's version: the package's own
+        # entry holds its floor.
+        return entry, None
     lows = [s for s in requirement.specifier if s.operator == ">="]
     others = [s for s in requirement.specifier if s.operator != ">="]
     raised_specifiers = SpecifierSet(
