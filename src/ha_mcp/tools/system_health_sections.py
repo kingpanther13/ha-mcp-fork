@@ -21,6 +21,7 @@ from ..client.rest_client import (
     HomeAssistantError,
 )
 from .flow_translations import configured_language, fetch_flow_strings, flow_text
+from .tools_radio import radio_entries
 
 logger = logging.getLogger(__name__)
 
@@ -401,6 +402,71 @@ async def read_matter_network(ws_client: Any) -> dict[str, Any]:
     if max(len(nodes), len(connections)) > MATTER_TOPOLOGY_LIMIT:
         section["topology"]["truncated"] = True
     return section
+
+
+async def read_zha_network(
+    client: Any, ws_client: Any, *, full: bool
+) -> dict[str, Any]:
+    """Fetch ZHA Zigbee network device data.
+
+    The entry is read as ``ha_manage_radio`` lists it, and devices are read
+    only while it is loaded, as the ZHA panel does: otherwise Core has no
+    ``zha/`` commands to answer.
+    """
+    ZHA_SUMMARY_LIMIT = 50
+    ZHA_FULL_LIMIT = 25
+    zha_network: dict[str, Any] = {"devices": [], "count": 0, "total_count": 0}
+    try:
+        entry = next(
+            (
+                e
+                for e in await radio_entries(client, "zha")
+                if e.get("disabled_by") is None and e.get("source") != "ignore"
+            ),
+            None,
+        )
+        if entry is None:
+            zha_network["error"] = "No enabled ZHA config entry found"
+            return zha_network
+        zha_network["config_entry"] = entry
+        if entry.get("state") != "loaded":
+            return zha_network
+        zha_result = await ws_client.send_command("zha/devices")
+        if zha_result.get("success"):
+            raw_devices = zha_result.get("result", [])
+            total = len(raw_devices)
+            device_limit = ZHA_FULL_LIMIT if full else ZHA_SUMMARY_LIMIT
+            truncated = total > device_limit
+            capped_devices = raw_devices[:device_limit]
+            if full:
+                zha_devices = capped_devices
+            else:
+                zha_devices = [
+                    {
+                        "ieee": d.get("ieee"),
+                        "name": d.get("user_given_name") or d.get("name"),
+                        "manufacturer": d.get("manufacturer"),
+                        "model": d.get("model"),
+                        "lqi": d.get("lqi"),
+                        "rssi": d.get("rssi"),
+                        "available": d.get("available"),
+                    }
+                    for d in capped_devices
+                ]
+            zha_network.update(
+                devices=zha_devices, count=len(zha_devices), total_count=total
+            )
+            if truncated:
+                zha_network["truncated"] = True
+                zha_network["hint"] = (
+                    f"Showing {device_limit} of {total} devices. "
+                    "Use ha_get_device(integration='zha') for full device list."
+                )
+    except Exception as e:  # noqa: BLE001
+        reraise_if_fatal(e)
+        logger.warning("Failed to fetch ZHA network data: %s", e)
+        zha_network["error"] = f"ZHA integration not available or error: {e}"
+    return zha_network
 
 
 def parse_includes(include: str | None) -> set[str]:
