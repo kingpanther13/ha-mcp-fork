@@ -7,6 +7,7 @@ recorded after the tool's ``now`` comes back from Core as it would when Core's
 clock runs ahead of the reading the tool took before its query.
 """
 
+import importlib
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta, tzinfo
@@ -24,6 +25,8 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools import tools_history
 from ha_mcp.tools.tools_history import HistoryTools
 
+from ._component_core import ws_result
+
 # 2023-11-14T22:13:20Z: Toronto is on EST then.
 _START = 1_700_000_000.0
 # Before every window, so Core answers the state at the window start.
@@ -32,22 +35,38 @@ _BEFORE = -100.0
 _LATER = 10 * 86400.0
 
 
-def test_component_summary_without_a_public_server(monkeypatch):
-    from custom_components.ha_mcp_tools import _bundled
-    from custom_components.ha_mcp_tools.history_page import _page, _summarize_states
+@pytest.mark.usefixtures("recorder")
+async def test_component_summary_without_a_public_server(
+    hass: HomeAssistant, component_ws: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.ha_mcp_tools import history_page
 
+    await _record(hass, "switch.pump", ("off", _BEFORE), ("on", 5))
     monkeypatch.setitem(sys.modules, "ha_mcp", None)
-    before = list(_bundled.__path__)
-    _summarize_states.cache_clear()
-    _, page = _page(
-        "sensor.example",
-        [{"s": "on", "lu": 5}],
-        msg={"summary_until": 10, "limit": 1},
-        start=5,
+    # Start with a cold summary helper even when another history test ran first.
+    importlib.reload(history_page)
+    result = await ws_result(
+        component_ws,
+        "ha_mcp_tools/history_page",
+        query={
+            "entity_ids": ["switch.pump"],
+            "start_time": _iso(0),
+            "end_time": _iso(10),
+            "minimal_response": True,
+            "no_attributes": True,
+            "significant_changes_only": True,
+            "include_start_time_state": True,
+        },
+        summary_until=_START + 10,
+        limit=2,
+        offset=0,
+        order="asc",
     )
 
-    assert page["summary"]["states"]["on"]["duration_s"] == 5
-    assert list(_bundled.__path__) == before
+    assert result["entities"]["switch.pump"]["summary"]["states"] == {
+        "off": {"periods": 1, "duration_s": 5.0},
+        "on": {"periods": 1, "duration_s": 5.0},
+    }
 
 
 @pytest.fixture
