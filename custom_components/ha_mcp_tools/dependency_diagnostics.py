@@ -24,10 +24,8 @@ tested (and reused) on its own:
   for the integration whose pin caused it, and
 * :func:`describe_dependency_failure` composes the three into one message.
 
-Nothing here imports Home Assistant, or any other module of this component: the
-diagnosis has to run in exactly the situation where the dependency tree is
-already broken, so it may depend only on the standard library and ``packaging``
-(a Home Assistant runtime dependency, always importable). Every function is
+The audit uses the standard library, bundled ``packaging``, and the bundle's
+requirement policy. It does not load the server whose dependencies it checks. Every function is
 total — malformed metadata, unreadable files and unparseable version strings
 produce a smaller answer, never an exception, because a diagnostic that raises
 inside an error handler replaces the failure it was meant to explain.
@@ -51,6 +49,7 @@ from ._bundled.packaging.markers import (
 from ._bundled.packaging.requirements import InvalidRequirement, Requirement
 from ._bundled.packaging.utils import canonicalize_name
 from ._bundled.packaging.version import InvalidVersion, Version
+from .bundle_requirements import STANDALONE_ONLY_EXTRAS
 
 # ``required_by`` for the root distribution itself: nothing in the installed
 # graph declared it, the caller asked for it. Rendered without an attribution
@@ -201,13 +200,12 @@ def audit_dependency_graph(
                         bundled=child_is_private,
                     )
                 ] = None
-            queue.append(
-                (
-                    child,
-                    frozenset(canonicalize_name(e) for e in requirement.extras),
-                    child_is_private,
-                )
+            active_extras: frozenset[str] = frozenset(
+                canonicalize_name(extra) for extra in requirement.extras
             )
+            if is_private and name == root == "ha-mcp":
+                active_extras -= STANDALONE_ONLY_EXTRAS.get(child, frozenset())
+            queue.append((child, active_extras, child_is_private))
 
     return sorted(found, key=lambda v: (v.package, v.required_by, v.requirement))
 
