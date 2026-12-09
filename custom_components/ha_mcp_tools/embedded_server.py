@@ -28,6 +28,7 @@ import os
 import sys
 import threading
 from contextlib import suppress
+from importlib.metadata import PackageNotFoundError
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.const import __version__ as HA_VERSION
@@ -109,7 +110,7 @@ READY_POLL_INTERVAL_SECONDS = 0.5
 # leaking it rather than blocking HA shutdown.
 _STOP_JOIN_TIMEOUT_SECONDS = 10.0
 
-_FailureKind = Literal["package", "restart", "start", "token"]
+_FailureKind = Literal["package", "dependency", "restart", "start", "token"]
 
 
 class EmbeddedServerError(Exception):
@@ -363,30 +364,34 @@ class EmbeddedServerManager:
     async def async_check_dependency_conflicts(self) -> None:
         """Refuse startup when the effective dependency tree violates a requirement."""
         try:
-            report = await self._hass.async_add_executor_job(
-                self._dependency_conflict_report
-            )
-        except ImportError as err:
+            await self._hass.async_add_executor_job(self._check_dependency_conflicts)
+        except PackageNotFoundError as err:
             raise EmbeddedServerError(str(err), kind="package") from err
-        if report:
-            raise EmbeddedServerError(report, kind="package")
+        except ImportError as err:
+            raise EmbeddedServerError(
+                describe_dependency_failure(err, [], []), kind="dependency"
+            ) from err
 
-    def _dependency_conflict_report(self) -> str | None:
-        """Describe the installed graph's violations, or None when it is sound.
+    def _check_dependency_conflicts(self) -> None:
+        """Raise the repair matching the source of the unsatisfied dependencies.
 
         Blocking (metadata + manifest reads): call from an executor job or the
         worker thread, never from the event loop.
         """
         violations = audit_dependency_graph(
             private_distribution("ha-mcp").metadata["Name"],
-            search_path=[*_bundled.__path__, *sys.path],
+            private_path=list(_bundled.__path__),
             verify_loaded=verify_shared_distribution,
         )
-        if not violations:
-            return None
-        return describe_dependency_failure(
-            None, violations, self._pinning_integrations(violations)
-        )
+        if violations:
+            shared = [violation for violation in violations if not violation.bundled]
+            detail = describe_dependency_failure(
+                None, violations, self._pinning_integrations(shared)
+            )
+            raise EmbeddedServerError(
+                detail,
+                kind="dependency" if len(shared) == len(violations) else "package",
+            )
 
     def _pinning_integrations(
         self, violations: list[DependencyViolation]

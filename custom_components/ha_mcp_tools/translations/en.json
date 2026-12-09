@@ -139,6 +139,10 @@
                 }
             }
         },
+        "server_dependency_conflict": {
+            "title": "A Home Assistant dependency conflicts with the HA-MCP server",
+            "description": "{detail}"
+        },
         "server_package_install_failed": {
             "title": "The HA-MCP server could not be imported",
             "description": "```\n{detail}\n```\n\nRedownload the installed HA-MCP version from the Marketplace, then restart Home Assistant."

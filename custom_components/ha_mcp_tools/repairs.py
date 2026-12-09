@@ -28,6 +28,7 @@ _ADMIN_TOKEN = DATA_ADMIN_TOKEN
 
 _ISSUE_BY_KIND = {
     "package": ISSUE_PACKAGE_FAILED,
+    "dependency": ISSUE_PACKAGE_FAILED,
     "restart": ISSUE_RESTART_NEEDED,
     "start": ISSUE_START_FAILED,
 }
@@ -60,7 +61,9 @@ def create_server_issue(
         issue_id,
         is_fixable=False,
         severity=ir.IssueSeverity.ERROR,
-        translation_key=issue_id,
+        translation_key="server_dependency_conflict"
+        if kind == "dependency"
+        else issue_id,
         translation_placeholders={"detail": detail},
     )
 

@@ -82,6 +82,9 @@ class DependencyViolation:
     required_by: str
     """``"<dist> <version>"`` that declared it, e.g. ``"fastmcp-slim 3.4.6"``."""
 
+    bundled: bool = False
+    """Whether the unsatisfied distribution belongs to the private bundle."""
+
 
 @dataclass(frozen=True, slots=True)
 class PinningIntegration:
@@ -101,6 +104,7 @@ def audit_dependency_graph(
     root_dist: str,
     *,
     search_path: list[str] | None = None,
+    private_path: list[str] | None = None,
     verify_loaded: Callable[[Distribution], None] | None = None,
 ) -> list[DependencyViolation]:
     """Report every unsatisfied requirement reachable from ``root_dist``.
@@ -112,14 +116,14 @@ def audit_dependency_graph(
 
     ``search_path`` is the metadata search path (``None`` = the default
     ``sys.path`` behavior); it exists so tests can point at a synthetic tree.
-    The distribution map is built once, so the walk costs one metadata scan
-    however wide the graph is.
+    Distributions in private_path resolve their imports from the bundle
+    first. Shared distributions resolve their imports only from search_path.
 
     Extras are tracked per edge: a requirement scoped ``extra == "server"``
     applies only on a path that pulled its distribution in as ``dist[server]``,
-    so the visited set is keyed on ``(name, active extras)`` rather than name
-    alone. That both terminates cycles and keeps a diamond from being judged
-    under the wrong extra set. Requirements are still *checked* under every
+    so the visited set includes the distribution name, its active extras and
+    whether it runs in the private namespace. This terminates cycles and keeps
+    a diamond from being judged under the wrong extra set. Requirements are still *checked* under every
     extra set that reaches them, so equal violations found twice are collapsed.
 
     A missing distribution is reported and not recursed into (it declares
@@ -129,9 +133,10 @@ def audit_dependency_graph(
     versions are treated as satisfying: neither proves a violation, and a
     diagnostic that invents one sends the user after the wrong package.
     """
-    installed = _installed_distributions(search_path)
+    shared = _installed_distributions(search_path)
+    private = _installed_distributions(private_path) if private_path else {}
     root = canonicalize_name(root_dist)
-    if root not in installed:
+    if root not in private and root not in shared:
         return [
             DependencyViolation(
                 package=root,
@@ -142,23 +147,22 @@ def audit_dependency_graph(
         ]
 
     found: dict[DependencyViolation, None] = {}
-    visited: set[tuple[str, frozenset[str]]] = set()
-    queue: deque[tuple[str, frozenset[str]]] = deque([(root, frozenset())])
+    visited: set[tuple[str, frozenset[str], bool]] = set()
+    queue = deque([(root, frozenset[str](), root in private)])
     while queue:
         node = queue.popleft()
         if node in visited:
             continue
         visited.add(node)
-        name, extras = node
-        dist = installed.get(name)
-        if dist is None:
-            continue
+        name, extras, is_private = node
+        dist = (private if is_private else shared)[name]
         if verify_loaded is not None:
             verify_loaded(dist)
         declared_by = _dist_label(name, dist)
         for requirement in _applicable_requirements(dist, extras):
             child = canonicalize_name(requirement.name)
-            child_dist = installed.get(child)
+            child_is_private = is_private and child in private
+            child_dist = (private if child_is_private else shared).get(child)
             if child_dist is None:
                 found[
                     DependencyViolation(
@@ -194,10 +198,15 @@ def audit_dependency_graph(
                         installed=version,
                         requirement=str(requirement),
                         required_by=declared_by,
+                        bundled=child_is_private,
                     )
                 ] = None
             queue.append(
-                (child, frozenset(canonicalize_name(e) for e in requirement.extras))
+                (
+                    child,
+                    frozenset(canonicalize_name(e) for e in requirement.extras),
+                    child_is_private,
+                )
             )
 
     return sorted(found, key=lambda v: (v.package, v.required_by, v.requirement))
@@ -485,7 +494,8 @@ def describe_dependency_failure(
     sentences += [_pinner_sentence(pinner) for pinner in pinners]
     if not sentences:
         return "No dependency conflict was detected."
-    sentences.append(_action_sentence(pinners, failed=root_exc is not None))
+    if root_exc or pinners or any(not v.bundled for v in violations):
+        sentences.append(_action_sentence(pinners))
     return " ".join(sentences)
 
 
@@ -639,8 +649,9 @@ def _violation_sentence(violation: DependencyViolation) -> str:
             f"Package {violation.package} is not installed, but "
             f"'{requirement}' is required by {violation.required_by}."
         )
+    source = "Bundled" if violation.bundled else "Installed"
     return (
-        f"Installed {violation.package} {violation.installed} does not satisfy "
+        f"{source} {violation.package} {violation.installed} does not satisfy "
         f"'{requirement}' required by {violation.required_by}."
     )
 
@@ -676,42 +687,14 @@ def _pinner_sentence(pinner: PinningIntegration) -> str:
     )
 
 
-def _action_sentence(
-    pinners: list[PinningIntegration],
-    *,
-    failed: bool,
-) -> str:
-    """The closing instruction, scaled to how much the diagnosis identified.
-
-    Home Assistant only checks the pinned server's own version, so a
-    dependency moved under it stays moved until the server is reinstalled;
-    the package repair a failed start files does that (#2427). ``failed`` is
-    False for the pre-flight audit, which runs before any repair exists.
-    """
-    repair = "the HA-MCP server's repair under Settings - System - Repairs"
+def _action_sentence(pinners: list[PinningIntegration]) -> str:
+    """Explain how to recover the image's shared dependency after a conflict."""
+    recovery = (
+        "Update Home Assistant to an official image that supplies the required "
+        "package version, then restart Home Assistant."
+    )
     if pinners:
-        # Distinct domains, not entries: one integration pinning two
-        # violated packages is still one integration to update or remove
-        # (Patch76 review on #2245).
         domains = {pinner.domain for pinner in pinners}
         subject = "integration" if len(domains) == 1 else "integrations"
-        removal = (
-            f"Update or uninstall the conflicting {subject}; removing it does "
-            "not restore the downgraded package by itself."
-        )
-        if failed:
-            return f"{removal} Then reinstall the server from {repair}."
-        return (
-            f"{removal} If the server then fails to start, {repair} reinstalls "
-            "it and any dependency whose version no longer satisfies it."
-        )
-    if failed:
-        return (
-            f"Reinstall the server from {repair}, which also replaces any "
-            "dependency whose version no longer satisfies it; if the same "
-            "failure returns, check the log for the failing import."
-        )
-    return (
-        f"If the server fails to start, {repair} reinstalls it and any "
-        "dependency whose version no longer satisfies it."
-    )
+        return f"Update or uninstall the conflicting {subject}. {recovery}"
+    return recovery

@@ -50,9 +50,9 @@ def _runtime_config() -> ModuleType:
             package = importlib.util.find_spec(
                 "custom_components.ha_mcp_tools._bundled.ha_mcp"
             )
-        except (ImportError, ValueError) as err:
+        except (ImportError, OSError, ValueError) as err:
             raise _RuntimeConfigUnavailable(
-                "the ha-mcp server package is unavailable"
+                f"the ha-mcp server package is unavailable: {err}"
             ) from err
         locations = None if package is None else package.submodule_search_locations
         if not locations:

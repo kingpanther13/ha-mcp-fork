@@ -107,8 +107,10 @@ Run it **from your fork only**. The job refuses to run in
 5. Iterate the way you would update ha-mcp on any Home Assistant. The run
    starts on `track_ref`'s commit; the standalone and embedded servers run in
    developer mode.
-   - Component and embedded server: push, then load the new commit in this
-     order:
+   - Component and embedded server: after changing `src/ha_mcp` or its
+     dependencies, run `uv run python scripts/bundle_component.py`. Commit
+     the regenerated files under `custom_components/ha_mcp_tools/bundle/`
+     together with the source changes. Push your commit, then:
      1. Download your branch through the Marketplace. On a new run, the
         Marketplace refuses this until its first-run warning is accepted for
         the user the server connects as: read the warning in Settings >

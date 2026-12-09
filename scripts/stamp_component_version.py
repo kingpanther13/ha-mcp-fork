@@ -60,10 +60,14 @@ def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> 
     stamped, count = _COMPONENT_VERSION.subn(f'COMPONENT_VERSION = "{version}"', source)
     if count != 1:
         raise ValueError(f"expected one COMPONENT_VERSION in {const_path}")
-    if bundled and pin != version:
+    if bundled:
         stamped, count = re.subn(
             r"^BUNDLED_SERVER_VERSION = .+$",
-            f'BUNDLED_SERVER_VERSION = "{pin}"',
+            (
+                "BUNDLED_SERVER_VERSION = COMPONENT_VERSION"
+                if pin == version
+                else f'BUNDLED_SERVER_VERSION = "{pin}"'
+            ),
             stamped,
             flags=re.MULTILINE,
         )

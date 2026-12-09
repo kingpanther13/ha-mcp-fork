@@ -12,8 +12,10 @@ import asyncio
 import json
 from datetime import timedelta
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any, Literal, get_args, get_type_hints
 from unittest.mock import AsyncMock
+from zipfile import ZipFile
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -25,6 +27,7 @@ from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 from pytest_homeassistant.typing import ClientSessionGenerator
 
 import custom_components.ha_mcp_tools.embedded_setup as esetup
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools.const import (
     BUNDLED_SERVER_VERSION,
     DATA_ACCESS_ENABLED,
@@ -62,7 +65,7 @@ from custom_components.ha_mcp_tools.embedded_setup import async_bring_up_server
 
 from ._server_entry import add_server_entry, replace_server, set_up
 
-type FailureKind = Literal["package", "start", "token"]
+type FailureKind = Literal["package", "dependency", "restart", "start", "token"]
 
 # Every failure kind bring-up can file, except "token": that one files the
 # token repair, which carries the refusal reason rather than an error detail
@@ -482,6 +485,7 @@ async def test_server_summary_reports_configured_options(
     result = await _download(hass, hass_client, entry)
 
     assert result["data"]["server"] == {
+        "expected_server_version": BUNDLED_SERVER_VERSION,
         "installed_server_version": BUNDLED_SERVER_VERSION,
         "access_enabled": False,
         "running": False,
@@ -556,26 +560,71 @@ async def test_running_and_bring_up_follow_the_live_objects(
 
 
 @pytest.mark.asyncio
+async def test_diagnostics_reads_the_installed_wheel_distribution_version(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    entry = await _setup_server_entry(hass)
+    with ZipFile(tmp_path / "server.whl", "w") as wheel:
+        wheel.writestr("ha_mcp/server.py", "")
+        wheel.writestr(
+            "ha_mcp-1.2.3.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: ha-mcp\nVersion: 1.2.3\n",
+        )
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+    server = (await _download(hass, hass_client, entry))["data"]["server"]
+    assert server["installed_server_version"] == "1.2.3"
+    assert server["expected_server_version"] == BUNDLED_SERVER_VERSION
+
+
+@pytest.mark.asyncio
+async def test_missing_server_wheel_reports_expected_and_unknown_installed_versions(
+    hass: HomeAssistant,
+    hass_client: ClientSessionGenerator,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    entry = await _setup_server_entry(hass)
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+    server = (await _download(hass, hass_client, entry))["data"]["server"]
+    assert server["installed_server_version"] is None
+    assert server["expected_server_version"] == BUNDLED_SERVER_VERSION
+
+
+@pytest.mark.parametrize(
+    "control", [False, True], ids=["tools-only", "positive-control"]
+)
+@pytest.mark.asyncio
 async def test_tools_only_install_lists_entries_without_server(
     hass: HomeAssistant,
     hass_client: ClientSessionGenerator,
     monkeypatch: pytest.MonkeyPatch,
+    control: bool,
 ) -> None:
     """Core loads the Tools entry without a server entry or a dependency installation."""
     from homeassistant import requirements
+    from homeassistant.loader import async_get_integration
+
+    if control:
+        integration = await async_get_integration(hass, DOMAIN)
+        monkeypatch.setitem(integration.manifest, "requirements", ["packaging"])
 
     monkeypatch.setattr(hass.config, "skip_pip", False)
-    original = requirements.async_process_requirements
+    original = requirements.RequirementsManager.async_process_requirements
     calls = []
 
-    async def record(hass, name, packages, **kwargs):
+    async def record(manager, name, packages, is_built_in):
         if name == DOMAIN:
             calls.extend(packages)
-        return await original(hass, name, packages, **kwargs)
+        return await original(manager, name, packages, is_built_in)
 
-    monkeypatch.setattr(requirements, "async_process_requirements", record)
+    monkeypatch.setattr(
+        requirements.RequirementsManager, "async_process_requirements", record
+    )
     entry = await _setup_entry(hass, {})
-    assert not calls
+    assert calls == (["packaging"] if control else [])
 
     result = await _download(hass, hass_client, entry)
 

@@ -23,10 +23,14 @@ a loaded entry).
 from __future__ import annotations
 
 import re
+from email import policy
+from email.parser import BytesHeaderParser
 from typing import TYPE_CHECKING, Any
+from zipfile import BadZipFile, ZipFile
 
 from homeassistant.helpers import issue_registry as ir
 
+from . import bundled_server
 from ._bundled.packaging.version import Version
 from .const import (
     BUNDLED_SERVER_VERSION,
@@ -134,6 +138,29 @@ def _entry_type(entry: ConfigEntry) -> str:
     return str(entry.data.get(CONF_ENTRY_TYPE) or ENTRY_TYPE_TOOLS)
 
 
+def _installed_server_version() -> str | None:
+    """Read the physical wheel's version independently of the Marketplace stamp."""
+    try:
+        with ZipFile(bundled_server.BUNDLE / "server.whl") as wheel:
+            wheel.read("ha_mcp/server.py")
+            metadata = [
+                name
+                for name in wheel.namelist()
+                if re.fullmatch(r"[^/]+\.dist-info/METADATA", name)
+            ]
+            if len(metadata) != 1:
+                return None
+            headers = BytesHeaderParser(policy=policy.default).parsebytes(
+                wheel.read(metadata[0])
+            )
+    except OSError, BadZipFile, KeyError, RuntimeError:
+        return None
+    if headers.get("Name") not in (DIST_NAME_STABLE, DIST_NAME_DEV):
+        return None
+    version = headers.get("Version")
+    return str(version) if version else None
+
+
 async def _async_server_summary(
     hass: HomeAssistant, entry: ConfigEntry
 ) -> dict[str, Any]:
@@ -144,7 +171,10 @@ async def _async_server_summary(
     """
     options = entry.options
     return {
-        "installed_server_version": BUNDLED_SERVER_VERSION,
+        "expected_server_version": BUNDLED_SERVER_VERSION,
+        "installed_server_version": await hass.async_add_executor_job(
+            _installed_server_version
+        ),
         "access_enabled": access_enabled(entry),
         "running": server_running(hass),
         "bring_up_in_progress": bring_up_in_progress(hass),

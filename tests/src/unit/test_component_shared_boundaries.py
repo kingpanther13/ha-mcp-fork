@@ -23,7 +23,12 @@ def test_protocol_and_plugin_lookups_resolve_inside_the_bundle():
     config = uvicorn.Config(app, ws="none", http="h11", log_config=None)
     config.load()
     address = rdata.from_text(rdataclass.IN, rdatatype.A, "127.0.0.1")
+    lexer = bundled_module("pygments.lexers").get_lexer_by_name("python")
+    style = bundled_module("pygments.styles").get_style_by_name("monokai")
     for implementation in (
+        type(lexer),
+        type(bundled_module("pygments.formatters").get_formatter_by_name("terminal")),
+        style,
         config.http_protocol_class,
         config.lifespan_class,
         type(address),
