@@ -131,7 +131,10 @@ def relocate_lookups(member: str, source: str) -> str:
         source = source.replace(
             "module_name='beartype.claw.", f"module_name='{PREFIX}.beartype.claw."
         )
-    if member == "ha_mcp/_vendor/fastmcp/utilities/logging.py":
+    if member in {
+        "ha_mcp/_vendor/fastmcp/utilities/logging.py",
+        "ha_mcp/tools/tools_bug_report.py",
+    }:
         source = source.replace('"ha_mcp._vendor.', f'"{PREFIX}.ha_mcp._vendor.')
     if member == "ha_mcp/tools/registry.py":
         source = source.replace('"ha_mcp.tools"', f'"{PREFIX}.ha_mcp.tools"')
