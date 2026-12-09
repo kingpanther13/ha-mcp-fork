@@ -175,6 +175,50 @@ async def test_private_version_conflict_keeps_the_bundle_redownload_repair(
 
 
 class TestAuditDependencyGraph:
+    @pytest.mark.parametrize(
+        ("root", "bundled", "other_consumer", "needs_email"),
+        [
+            pytest.param("ha-mcp", True, False, False, id="embedded"),
+            pytest.param("ha-mcp", False, False, True, id="standalone"),
+            pytest.param("ha-mcp", True, True, True, id="independent-consumer"),
+            pytest.param("other", True, False, True, id="other-private-root"),
+        ],
+    )
+    def test_only_the_embedded_root_omits_the_pydantic_email_extra(
+        self,
+        tmp_path: Path,
+        root: str,
+        bundled: bool,
+        other_consumer: bool,
+        needs_email: bool,
+    ) -> None:
+        private = _site(tmp_path, "private")
+        public = _site(tmp_path, "public")
+        requires = ["Pydantic[Email,secondary]>=3"]
+        if other_consumer:
+            requires.append("consumer")
+            _write_dist(public, "consumer", "1", requires=["pydantic[email]"])
+        _write_dist(private if bundled else public, root, "1", requires=requires)
+        _write_dist(
+            public,
+            "pydantic",
+            "2",
+            requires=[
+                'email-validator; extra == "email"',
+                'secondary-support; extra == "secondary"',
+            ],
+            extras=["email", "secondary"],
+        )
+
+        violations = audit_dependency_graph(
+            root, search_path=[str(public)], private_path=[str(private)]
+        )
+
+        expected = {"pydantic", "secondary-support"}
+        if needs_email:
+            expected.add("email-validator")
+        assert {violation.package for violation in violations} == expected
+
     def test_satisfied_graph_reports_nothing(self, tmp_path):
         site = _site(tmp_path, "satisfied")
         _write_dist(site, "ha-mcp", "7.0.0", requires=["fastmcp-slim>=3.0"])

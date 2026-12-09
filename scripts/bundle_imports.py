@@ -81,8 +81,6 @@ def relocate_providers(member: str, source: str) -> str:
             rf"\1{PREFIX}.pygments.\2.",
             source,
         )
-    if member == "dns/rdata.py":
-        source = source.replace('"dns.rdtypes"', f'"{PREFIX}.dns.rdtypes"')
     if member == "opentelemetry/util/_importlib_metadata.py":
         source = source.replace(
             "from importlib.metadata import entry_points as original_entry_points",

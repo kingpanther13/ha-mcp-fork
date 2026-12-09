@@ -12,9 +12,6 @@ from custom_components.ha_mcp_tools.bundled_server import bundled_module, server
 
 def test_protocol_and_plugin_lookups_resolve_inside_the_bundle():
     uvicorn = bundled_module("uvicorn")
-    rdata = bundled_module("dns.rdata")
-    rdataclass = bundled_module("dns.rdataclass")
-    rdatatype = bundled_module("dns.rdatatype")
     context = bundled_module("opentelemetry.context")
 
     async def app(scope, receive, send):
@@ -22,7 +19,6 @@ def test_protocol_and_plugin_lookups_resolve_inside_the_bundle():
 
     config = uvicorn.Config(app, ws="none", http="h11", log_config=None)
     config.load()
-    address = rdata.from_text(rdataclass.IN, rdatatype.A, "127.0.0.1")
     lexer = bundled_module("pygments.lexers").get_lexer_by_name("python")
     style = bundled_module("pygments.styles").get_style_by_name("monokai")
     for implementation in (
@@ -31,7 +27,6 @@ def test_protocol_and_plugin_lookups_resolve_inside_the_bundle():
         style,
         config.http_protocol_class,
         config.lifespan_class,
-        type(address),
         type(context.get_current()),
     ):
         assert implementation.__module__.startswith(
