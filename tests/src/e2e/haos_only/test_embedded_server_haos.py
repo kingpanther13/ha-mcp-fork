@@ -178,6 +178,20 @@ def embedded_server(
 
 
 class TestEmbeddedServerOnHaos:
+    def test_native_extensions_load_inside_core(self, embedded_server):
+        probe = """
+import sys
+sys.path.insert(0, "/config")
+from custom_components.ha_mcp_tools.bundled_server import bundled_module
+assert bundled_module("pydantic_monty").Monty("6 * 7").run() == 42
+for name in ("watchfiles._rust_notify", "rpds.rpds", "psutil._psutil_linux", "caio.thread_aio"):
+    extension = bundled_module(name)
+    assert extension.__file__.endswith(".so"), extension.__file__
+"""
+        ssh_exec(
+            ["docker", "exec", "homeassistant", "python3", "-c", probe], timeout=60
+        )
+
     def test_initialize_and_list_tools(
         self, embedded_server: tuple[str, str | None, dict[str, Any]]
     ) -> None:

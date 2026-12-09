@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import atexit
 import json
 import platform
 import subprocess
@@ -9,6 +10,7 @@ import sys
 import sysconfig
 import tempfile
 import threading
+from contextlib import ExitStack
 from functools import cache
 from importlib import import_module
 from importlib.metadata import (
@@ -24,6 +26,7 @@ from types import ModuleType
 from zipfile import BadZipFile, ZipFile
 
 from . import _bundled
+from .native_bundle import native_directory
 
 BUNDLE = Path(__file__).parent / "bundle"
 _LOCK = threading.Lock()
@@ -78,16 +81,25 @@ def server_module(name: str) -> ModuleType:
 
 
 @cache
-def _publish(group: str, wheels: tuple[Path, ...]) -> tempfile.TemporaryDirectory[str]:
+def _publish(
+    group: str, wheels: tuple[Path, ...], native: tuple[Path, ...] = ()
+) -> None:
     """Keep this process's complete extraction alive until interpreter shutdown."""
-    stage = tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
-    try:
-        _extract(list(wheels), Path(stage.name))
-    except BaseException:
-        stage.cleanup()
-        raise
-    _bundled.__path__.append(stage.name)
-    return stage
+    with ExitStack() as lifetime:
+        pure = lifetime.enter_context(
+            tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
+        )
+        _extract(list(wheels), Path(pure))
+        paths = [pure]
+        if native:
+            # Core installs the component at <config>/custom_components/ha_mcp_tools.
+            # HAOS mounts the system temporary directory noexec.
+            root = BUNDLE.parents[2] / ".cache" / "ha_mcp_tools"
+            stage = lifetime.enter_context(native_directory(root))
+            _extract(list(native), Path(stage))
+            paths.append(stage)
+        _bundled.__path__.extend(paths)
+        atexit.register(lifetime.pop_all().close)
 
 
 def prepare_component() -> None:
@@ -208,13 +220,15 @@ def prepare_server() -> None:
 def _server_runtime() -> None:
     """Load only this interpreter and architecture's native wheels."""
     inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
-    groups = {"common"}
+    wheels = [BUNDLE / "server.whl"]
+    wheels.extend(BUNDLE / name for name in inventory if name.startswith("common/"))
+    native_wheels: tuple[Path, ...] = ()
     abi = sysconfig.get_config_var("SOABI") or ""
     if abi.endswith("-linux-musl"):
         native = f"cp{sys.version_info.major}{sys.version_info.minor}-musl-{platform.machine()}"
         if not (BUNDLE / native).is_dir():
             raise ImportError(f"The component has no native wheels for {abi}")
-        groups.add(native)
-    wheels = [BUNDLE / "server.whl"]
-    wheels.extend(BUNDLE / name for name in inventory if name.split("/")[0] in groups)
-    _publish("server", tuple(wheels))
+        native_wheels = tuple(
+            BUNDLE / name for name in inventory if name.startswith(f"{native}/")
+        )
+    _publish("server", tuple(wheels), native_wheels)

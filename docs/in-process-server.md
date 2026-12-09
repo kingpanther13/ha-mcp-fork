@@ -38,8 +38,11 @@ Webhook Proxy app uses.
 Once the in-process server config entry exists, it:
 
 1. Loads the server and its bundled dependencies from the installed component.
-   Each Core process unpacks the installed wheels into a temporary directory
-   on first use. Restarting Core loads a fresh copy.
+   Each Core process unpacks the pure-Python wheels into its temporary directory
+   on first use. HAOS mounts that directory with `noexec`, so the server unpacks
+   native wheels into a fresh private directory under `/config/.cache/ha_mcp_tools/`.
+   Core excludes `.cache/` from backups. A normal shutdown removes the directory.
+   The next server start removes leftovers from a crash and loads a fresh copy.
 2. Connects to Home Assistant's own listener (loopback, or the listen address
    you restricted it to) with an administrator account's
    long-lived access token, created from that account's login during setup or
