@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import atexit
 import json
 import platform
 import subprocess
@@ -10,6 +9,7 @@ import sys
 import sysconfig
 import tempfile
 import threading
+from atexit import register as register_exit_callback
 from contextlib import ExitStack
 from functools import cache
 from importlib import import_module
@@ -99,7 +99,7 @@ def _publish(
             _extract(list(native), Path(stage))
             paths.append(stage)
         _bundled.__path__.extend(paths)
-        atexit.register(lifetime.pop_all().close)
+        register_exit_callback(lifetime.pop_all().close)
 
 
 def prepare_component() -> None:
