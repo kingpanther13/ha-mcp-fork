@@ -25,10 +25,8 @@ from ..recorder_seed import session_recorder_seed
 from ._conftest_embedded import (
     _EMBEDDED_DOMAIN,
     _EMBEDDED_WEBHOOK_ID,
-    EMBEDDED_FREEZE_AFTER,
     EMBEDDED_FREEZE_BEFORE,
     EMBEDDED_HA_CONSTRAINTS_COPY,
-    _build_embedded_server_wheel,
     _install_embedded_server,
     _is_no_tools_entry_selected,
     _wait_for_embedded_webhook_ready,
@@ -171,14 +169,12 @@ def _copy_local_blueprint_to_www(config_path: Path) -> dict[str, str]:
 
 def _prepare_testcontainer_config(
     embedded: bool, config_path: Path
-) -> tuple[Path, dict, str | None]:
+) -> tuple[Path, dict]:
     """Stage the fresh HA config into ``config_path`` (custom components, seeds, recorder).
 
     The caller creates and owns the directory, so its cleanup can be registered
     before staging starts and still runs when a step here fails partway.
     """
-    embedded_wheel_name: str | None = None
-
     # Copy initial test state into the staged directory
     initial_state_path = Path(__file__).parent.parent.parent / "initial_test_state"
 
@@ -231,21 +227,19 @@ def _prepare_testcontainer_config(
     if not no_tools_entry or embedded:
         _install_custom_component(
             config_path,
-            repo_root / "custom_components" / "ha_mcp_tools",
+            Path(
+                os.environ.get(
+                    "HA_MCP_TEST_COMPONENT",
+                    repo_root / "custom_components" / "ha_mcp_tools",
+                )
+            ),
             "ha_mcp_tools",
             "HA-MCP File & YAML Tools",
             seed_entry=not no_tools_entry,
         )
 
-    # Embedded backend: build the checkout's wheel into /config, install the
-    # in-process MCP server entry, seed its config entry + feature-flag overrides.
-    # Runs before _setup_config_permissions so the wheel, integration, and the
-    # .ha_mcp data dir all get the same readable perms as the rest of the
-    # config. The wheel's dep tree is preinstalled in the container entrypoint.
     if embedded:
-        wheel = _build_embedded_server_wheel(config_path)
-        embedded_wheel_name = wheel.name
-        _install_embedded_server(config_path, embedded_wheel_name)
+        _install_embedded_server(config_path)
 
     # Pre-#1579 legacy backups for the legacy-restore e2e: seed before boot so
     # the bind-mounted .ha_mcp_tools_backups/ is populated when the component
@@ -272,7 +266,7 @@ def _prepare_testcontainer_config(
     logger.info(
         f"📁 Fresh HA config prepared at: {config_path} with proper permissions"
     )
-    return config_path, local_blueprint, embedded_wheel_name
+    return config_path, local_blueprint
 
 
 def _claim_pip_cache_command(container_dir: str) -> str:
@@ -303,28 +297,7 @@ def _hand_back_pip_cache_command(container_dir: str) -> str:
     )
 
 
-def _ha_install_command(wheel: str, constraints: str | None = None) -> str:
-    """Home Assistant's ``install_package`` command for ``wheel``.
-
-    A failed install retries without the image's extra index, as Core does
-    when that index fails. The image sets UV_NO_CACHE, which a mounted cache
-    has to lift.
-    """
-    mount = pip_cache_mount()
-    command = (
-        ("python3" if mount is None else "env -u UV_NO_CACHE python3")
-        + " -m uv pip install --quiet "
-        + ("--no-cache" if mount is None else f"--cache-dir {mount[1]}")
-        + " --index-strategy unsafe-first-match --upgrade "
-        + ("" if constraints is None else f'--constraint "{constraints}" ')
-        + wheel
-    )
-    return f"{{ {command} || env -u UV_EXTRA_INDEX_URL {command}; }}"
-
-
-def _build_ha_testcontainer(
-    config_path: Path, embedded: bool, embedded_wheel_name: str | None
-) -> DockerContainer:
+def _build_ha_testcontainer(config_path: Path, embedded: bool) -> DockerContainer:
     """Construct the HA DockerContainer with ports, mounts, and preinstall entrypoint."""
     # Create testcontainer with port configuration
     container = DockerContainer(HA_TEST_IMAGE)
@@ -386,10 +359,8 @@ def _build_ha_testcontainer(
     # ``no-cache-dir = false`` pip.conf (see ``pip_cache_flags``).
     cache_flags = pip_cache_flags()
 
-    # The embedded lane's wheel supplies the server; see is_server_requirement.
-    manifest_reqs = _collect_manifest_requirements(
-        config_path, skip_server=embedded_wheel_name is not None
-    )
+    # Embedded lanes let Core process the component manifest during startup.
+    manifest_reqs = [] if embedded else _collect_manifest_requirements(config_path)
     if manifest_reqs:
         quoted = " ".join(shlex.quote(r) for r in manifest_reqs)
         # PyPI-first with wheels-index fallback. The image env pins
@@ -415,47 +386,10 @@ def _build_ha_testcontainer(
             f"requirement(s) before HA boots: {manifest_reqs}"
         )
 
-    if embedded and embedded_wheel_name is not None:
-        # Preinstall the ha-mcp wheel + its whole dependency tree (fastmcp etc.)
-        # BEFORE HA's /init, so the in-process MCP server bring-up is fast and
-        # deterministic — its force-install of the local wheel then finds every
-        # dependency already satisfied, and the mcp_client fixture's webhook-
-        # readiness poll doesn't have to sit through a multi-minute PyPI download.
-        # The heavy download happens during container boot instead, which is why
-        # the embedded path uses a much larger HA-API-ready budget below.
-        # Resolve under HA's OWN constraints file so the preinstall cannot
-        # mutate the image's pinned dependency set (a real HA install applies
-        # the same constraints) — this is exactly what surfaced the
-        # cryptography-floor incompatibility with HA 2026.6 (live-found).
-        # ``pip list --format=freeze`` snapshots bracket the install so
-        # workflows/embedded/test_embedded_no_stomp.py can assert the install
-        # replaced NOTHING the image already shipped (#2135/#2146: an exact
-        # ha-mcp pin above an image-shipped version forces a non-atomic
-        # in-place replacement — interrupt it and the package is torn). The
-        # snapshots land in the bind-mounted /config so the test reads them
-        # host-side. The install is Home Assistant's own command for the
-        # manifest's ha-mcp pin (util/package.py install_package): uv with
-        # --upgrade, so every package ha-mcp admits a newer version of moves
-        # (#3335), resolved the way Home Assistant resolves it.
-        quoted_wheel = shlex.quote(f"/config/{embedded_wheel_name}")
-        constraints_probe = (
-            "HACONS=\"$(python3 -c 'import homeassistant, os; "
-            "print(os.path.join(os.path.dirname(homeassistant.__file__), "
-            '"package_constraints.txt"))\')"'
-        )
+    if embedded:
         preinit_cmds.append(
             f"pip list --format=freeze > /config/{EMBEDDED_FREEZE_BEFORE} && "
-            f"{constraints_probe} && "
-            f'if [ -f "$HACONS" ]; then '
-            f'cp "$HACONS" /config/{EMBEDDED_HA_CONSTRAINTS_COPY} && '
-            f"{_ha_install_command(quoted_wheel, constraints='$HACONS')}; "
-            f"else {_ha_install_command(quoted_wheel)}; fi && "
-            f"pip list --format=freeze > /config/{EMBEDDED_FREEZE_AFTER}"
-        )
-        logger.info(
-            "📦 Embedded backend: preinstalling ha-mcp wheel %s (+deps) before "
-            "HA boots",
-            embedded_wheel_name,
+            f"cp /usr/src/homeassistant/homeassistant/package_constraints.txt /config/{EMBEDDED_HA_CONSTRAINTS_COPY}"
         )
 
     if preinit_cmds:
@@ -657,7 +591,7 @@ def _wait_for_testcontainer_ready(
             pytest.fail(
                 "The in-process MCP server did not answer its ingress "
                 f"webhook within {_EMBEDDED_BRINGUP_TIMEOUT}s. Bring-up "
-                "(wheel install / token provisioning / server thread / webhook "
+                "(bundle import / token provisioning / server thread / webhook "
                 "registration) failed — check the HA log dump above for the "
                 f"{_EMBEDDED_DOMAIN} config-entry state and any repair issue."
             )

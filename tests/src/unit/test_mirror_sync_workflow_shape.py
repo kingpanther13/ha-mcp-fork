@@ -91,14 +91,12 @@ class TestMirrorSyncShape:
         )
         assert "dev_version.sh" not in resolve["run"]
 
-    def test_tags_only_after_pypi_serves_the_pin(self) -> None:
+    def test_tags_the_snapshot_after_it_has_been_pushed(self) -> None:
         names = _sync_step_names()
-        assert names.index("Stage snapshot") < names.index("Commit and push")
-        assert names.index("Commit and push") < names.index(
-            "Wait for the pinned server build on PyPI"
-        )
-        assert names.index("Wait for the pinned server build on PyPI") < names.index(
-            "Tag the mirror"
+        assert (
+            names.index("Stage snapshot")
+            < names.index("Commit and push")
+            < names.index("Tag the mirror")
         )
 
     def test_stable_leg_keeps_the_workflows_own_scripts(self) -> None:
@@ -258,7 +256,11 @@ class TestMirrorSyncShape:
         tagged = json.loads(git("show", f"v99.0.0-dev.7:{manifest}", cwd=remote))
         assert on_main == json.loads((_COMPONENT / "manifest.json").read_text())
         assert tagged["version"] == "99.0.0"
-        assert "ha-mcp-dev==99.0.0.dev7" in tagged["requirements"]
+        assert tagged["requirements"] == []
+        stamped = git(
+            "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote
+        )
+        assert 'BUNDLED_SERVER_VERSION = "99.0.0.dev7"' in stamped
 
 
 def _release_on_tag_step(name: str) -> dict[Any, Any]:
@@ -399,13 +401,6 @@ class TestDevVersionScript:
             const.DIST_NAME_DEV,
         )
 
-    def test_the_pr_version_gate_uses_the_shared_pin_rule(self) -> None:
-        # One rule for what a server pin is: the gate, the stamp script, the
-        # E2E seed and the component all read server_pin.py.
-        gate = (_WORKFLOWS / "pr.yml").read_text(encoding="utf-8")
-        assert "from server_pin import server_pins" in gate
-        assert "server_pin.py" in _STAMP.read_text(encoding="utf-8")
-
     @pytest.mark.parametrize("workflow", ["publish-dev.yml", "addon-publish-dev.yml"])
     def test_every_dev_surface_uses_the_script(self, workflow: str) -> None:
         assert "DEV_VERSION=$(scripts/dev_version.sh)" in (
@@ -518,7 +513,6 @@ class TestReleaseStamping:
         pyproject = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
         for variable in (
             "custom_components/ha_mcp_tools/manifest.json:version",
-            "custom_components/ha_mcp_tools/manifest.json:ha-mcp",
             "custom_components/ha_mcp_tools/const.py:COMPONENT_VERSION",
         ):
             assert f'"{variable}"' in pyproject
@@ -530,6 +524,8 @@ def component(tmp_path: Path) -> Path:
     target.mkdir()
     for name in ("manifest.json", "const.py"):
         shutil.copy(_COMPONENT / name, target / name)
+    (target / "bundle").mkdir()
+    shutil.copy(_COMPONENT / "bundle/server.whl", target / "bundle/server.whl")
     return target
 
 
@@ -562,11 +558,11 @@ class TestStampComponentVersion:
         assert result.returncode == 0, result.stderr
         manifest = json.loads((component / "manifest.json").read_text())
         assert manifest["version"] == "9.0.0"
-        # One server requirement: two would install both distributions over
-        # the same ha_mcp package.
-        assert [r for r in manifest["requirements"] if r.startswith("ha-mcp")] == [
-            "ha-mcp-dev==9.0.0.dev2901"
-        ]
+        assert manifest["requirements"] == []
+        assert (
+            'BUNDLED_SERVER_VERSION = "9.0.0.dev2901"'
+            in (component / "const.py").read_text()
+        )
         assert 'COMPONENT_VERSION = "9.0.0"' in (component / "const.py").read_text()
 
     def test_restamps_a_dev_snapshot(self, component: Path) -> None:
@@ -576,7 +572,11 @@ class TestStampComponentVersion:
 
         assert result.returncode == 0, result.stderr
         manifest = json.loads((component / "manifest.json").read_text())
-        assert "ha-mcp-dev==9.0.0.dev2" in manifest["requirements"]
+        assert manifest["requirements"] == []
+        assert (
+            'BUNDLED_SERVER_VERSION = "9.0.0.dev2"'
+            in (component / "const.py").read_text()
+        )
 
     def test_keeps_the_other_requirements(self, component: Path) -> None:
         before = json.loads((component / "manifest.json").read_text())["requirements"]
@@ -595,14 +595,14 @@ class TestStampComponentVersion:
         assert result.returncode == 1
         assert "X.Y.Z" in result.stderr
 
-    def test_refuses_a_manifest_without_the_server_pin(self, component: Path) -> None:
+    def test_refuses_a_manifest_that_would_install_an_extra_dependency(
+        self, component: Path
+    ) -> None:
         manifest = json.loads((component / "manifest.json").read_text())
-        manifest["requirements"] = [
-            r for r in manifest["requirements"] if not r.startswith("ha-mcp")
-        ]
+        manifest["requirements"] = ["example==1"]
         (component / "manifest.json").write_text(json.dumps(manifest))
 
         result = _stamp(component, "9.0.0", "9.0.0.dev1")
 
         assert result.returncode == 1
-        assert "exactly one ha-mcp requirement" in result.stderr
+        assert "empty requirements list" in result.stderr

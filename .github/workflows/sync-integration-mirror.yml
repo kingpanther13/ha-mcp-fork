@@ -1,18 +1,9 @@
 name: Sync Integration Mirror
 
 # Keeps homeassistant-ai/ha-mcp-integration (the distribution mirror)
-# in lockstep. The component shares the server's version and pins the server
-# build it runs (#2427), so every mirror release is a component + server pair:
-#
-# - stable: after "SemVer Release", the release tag's component (stamped by
-#   semantic-release with the release version and its ha-mcp== pin) is tagged
-#   vX.Y.Z once PyPI serves that ha-mcp build.
-# - dev: after "Publish Dev Channel", the snapshot of the commit it built is
-#   stamped with the next release number and pinned to the exact build it
-#   uploaded (ha-mcp-dev==<next>.devN), and tagged vX.Y.Z-dev.N. Server-only
-#   changes therefore reach pre-release users too, not just component changes.
-#   main takes the commit's component unstamped, matching master; the stamped
-#   snapshot is a commit only the dev tag references.
+# in lockstep. Each snapshot includes the server from the same source commit.
+# Stable tags use the release version. Dev tags stamp the next component
+# version and the exact development build number. Mirror main matches master.
 #
 # The Marketplace keys on the GitHub prerelease flag, so stable users never see dev
 # builds; users who enable the repository's "Pre-release" switch entity
@@ -23,7 +14,7 @@ name: Sync Integration Mirror
 # Both tagging legs run on `workflow_run`, NOT on `release`/`push`: the
 # release is created by the release-bot App and its `release: published`
 # event does not reliably fan out to this workflow, and a dev tag must wait
-# for the PyPI build its pin names. A docs-only push still refreshes the
+# for the matching standalone PyPI build. A docs-only push still refreshes the
 # mirror's main branch (README) without tagging.
 permissions:
   contents: read
@@ -335,25 +326,6 @@ jobs:
             --version "$VER" --pin "$PIN" --dist "$DIST"
           cd /tmp/mirror
           git commit -qam "Component snapshot from ${GITHUB_REPOSITORY}@${SOURCE_SHA} (dev ${PIN})"
-
-      - name: Wait for the pinned server build on PyPI
-        # The tag is what the Marketplace installs, and Home Assistant installs the pin
-        # from PyPI on the next restart: a tag ahead of its PyPI build would
-        # fail every install that picks it up in between.
-        if: env.CHANNEL == 'stable' || env.CHANNEL == 'dev'
-        env:
-          PIN: ${{ steps.release.outputs.pin }}
-          DIST: ${{ steps.release.outputs.dist }}
-        run: |
-          for _ in $(seq 1 60); do
-            if curl -fsS -o /dev/null "https://pypi.org/pypi/${DIST}/${PIN}/json"; then
-              echo "PyPI serves ${DIST} ${PIN}"
-              exit 0
-            fi
-            sleep 30
-          done
-          echo "::error::PyPI never served ${DIST} ${PIN}; not tagging a component that pins it."
-          exit 1
 
       - name: Tag the mirror
         if: env.CHANNEL == 'stable' || env.CHANNEL == 'dev'

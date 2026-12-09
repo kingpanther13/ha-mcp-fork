@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import asyncio
 import errno
-import importlib
 import logging
 import os
 import socket
@@ -23,11 +22,11 @@ from homeassistant.components.http import ApiConfig
 from homeassistant.core import HomeAssistant
 
 from custom_components.ha_mcp_tools import embedded_server as es
+from custom_components.ha_mcp_tools.bundled_server import server_module
 from custom_components.ha_mcp_tools.const import (
     DATA_ADMIN_TOKEN,
     DATA_SECRET_PATH,
     OPT_ENABLE_LLM_API,
-    OPT_PIP_SPEC,
     OPT_SERVER_PORT,
     OPT_SERVER_URL,
     SERVER_CONFIG_SUBDIR,
@@ -48,14 +47,7 @@ pytestmark = [
     pytest.mark.loop_debug,
 ]
 
-# An entry with an override always purges, so the hooked imports are cold.
-COLD = {OPT_PIP_SPEC: "ha-mcp==99.0.0"}
 HA_URL = "http://ha.local:8123"
-
-
-def server_config() -> Any:
-    """The ``ha_mcp.config`` module the worker imported."""
-    return importlib.import_module("ha_mcp.config")
 
 
 async def refuses(port: int) -> bool:
@@ -108,7 +100,7 @@ async def test_an_older_server_without_the_browser_landing_keeps_serving(
         "ha_mcp.browser_landing",
         ModuleNotFoundError("No module named 'ha_mcp.browser_landing'", name="x"),
     )
-    async with running_server(hass, options=COLD) as (mgr, entry):
+    async with running_server(hass) as (mgr, entry):
         status, body = await http_get(mgr.port, entry.data[DATA_SECRET_PATH])
 
     assert status in (404, 405)
@@ -160,7 +152,7 @@ async def test_the_worker_is_handed_the_connection_in_memory(
 ) -> None:
     options = {OPT_SERVER_URL: f"{HA_URL}/"}  # a trailing slash is trimmed
     async with running_server(hass, options=options) as (_mgr, entry):
-        config = server_config()
+        config = server_module("config")
         settings = config.get_global_settings()
 
         assert settings.homeassistant_url == HA_URL
@@ -172,7 +164,7 @@ async def test_the_worker_is_handed_the_connection_in_memory(
 
 async def test_the_llm_api_option_reaches_the_server(hass: HomeAssistant) -> None:
     async with running_server(hass, options={OPT_ENABLE_LLM_API: False}):
-        assert server_config().should_emit_llm_api_metadata() is False
+        assert server_module("config").should_emit_llm_api_metadata() is False
 
 
 @pytest.mark.parametrize(
@@ -211,7 +203,7 @@ async def test_the_loopback_url_follows_the_http_integrations_port_and_tls(
     hostname, never for 127.0.0.1, so verification on that hop is off."""
     hass.config.api = api
     async with running_server(hass, options=options):
-        settings = server_config().get_global_settings()
+        settings = server_module("config").get_global_settings()
 
         assert settings.homeassistant_url == url
         assert settings.verify_ssl is verify_ssl
@@ -234,8 +226,8 @@ async def test_a_server_without_config_dir_still_gets_the_tls_setting(
 
     import_hook.after("ha_mcp.config", old_server)
     hass.config.api = ApiConfig("127.0.0.1", "127.0.0.1", 8123, True)
-    async with running_server(hass, options=COLD):
-        config = server_config()
+    async with running_server(hass):
+        config = server_module("config")
 
         assert config.get_embedded_config_dir() is None
         assert config.get_global_settings().verify_ssl is False
@@ -254,8 +246,8 @@ async def test_a_server_that_takes_only_url_and_token_still_starts(
 
     import_hook.after("ha_mcp.config", old_server)
     hass.config.api = ApiConfig("127.0.0.1", "127.0.0.1", 8123, True)
-    async with running_server(hass, options=COLD) as (_mgr, entry):
-        settings = server_config().get_global_settings()
+    async with running_server(hass) as (_mgr, entry):
+        settings = server_module("config").get_global_settings()
 
         assert settings.homeassistant_url == "https://127.0.0.1:8123"
         assert settings.homeassistant_token == entry.data[DATA_ADMIN_TOKEN]
@@ -285,7 +277,7 @@ async def test_the_cached_settings_are_reset_before_the_connection_is_registered
         config.set_embedded_connection = register_recorded
 
     import_hook.after("ha_mcp.config", record)
-    async with running_server(hass, options=COLD):
+    async with running_server(hass):
         pass
 
     assert order == ["reset", "register"]
@@ -300,7 +292,7 @@ async def test_a_server_that_did_not_take_the_connection_refuses_to_serve(
         config.set_embedded_connection = lambda *args, **kwargs: None
 
     import_hook.after("ha_mcp.config", ignore_connection)
-    mgr, _entry = await new_manager(hass, token=True, options=server_options(**COLD))
+    mgr, _entry = await new_manager(hass, token=True, options=server_options())
 
     with pytest.raises(es.EmbeddedServerError) as err:
         await mgr.async_start()
@@ -325,7 +317,7 @@ async def test_the_sdk_log_filters_are_installed(
         module.install_sdk_log_filters = install_recorded
 
     import_hook.after("ha_mcp.log_filters", record)
-    async with running_server(hass, options=COLD):
+    async with running_server(hass):
         pass
 
     assert installed == [True]
@@ -362,7 +354,7 @@ async def test_the_log_filters_never_block_a_start(
             name, ModuleNotFoundError("No module named 'fastmcp'", name="fastmcp")
         )
 
-    async with running_server(hass, options=COLD) as (mgr, _entry):
+    async with running_server(hass) as (mgr, _entry):
         assert mgr.is_running
 
     assert ("log-noise filters" in caplog.text) is warns
@@ -377,7 +369,7 @@ async def test_a_worker_crash_surfaces_as_a_start_error(
     hass: HomeAssistant, import_hook: ImportHook
 ) -> None:
     import_hook.fail("ha_mcp.server", RuntimeError("serve failed"))
-    mgr, _entry = await new_manager(hass, token=True, options=server_options(**COLD))
+    mgr, _entry = await new_manager(hass, token=True, options=server_options())
 
     with pytest.raises(es.EmbeddedServerError, match="worker thread crashed") as err:
         await mgr.async_start()
@@ -395,7 +387,7 @@ async def test_an_import_failure_is_diagnosed_as_a_package_problem(
         "ha_mcp.server",
         ModuleNotFoundError("No module named 'fastmcp'", name="fastmcp"),
     )
-    mgr, _entry = await new_manager(hass, token=True, options=server_options(**COLD))
+    mgr, _entry = await new_manager(hass, token=True, options=server_options())
 
     with pytest.raises(es.EmbeddedServerError) as err:
         await mgr.async_start()

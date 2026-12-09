@@ -21,6 +21,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from . import _apply_allowed_paths_locked
 from . import const as c
 from . import settings_transfer_schema as schema
+from .bundled_server import server_module
 from .embedded_entry import _reload_relevant
 from .extra_yaml_keys import _apply_extra_yaml_keys_locked
 from .settings_transfer_schema import RefusalCode, TransferRefused
@@ -52,9 +53,9 @@ def _entries(hass: HomeAssistant) -> dict[str, ConfigEntry]:
 
 
 def _load_wheel() -> ModuleType:
-    """Import lazily and off-loop: an older pinned wheel has no settings transfer."""
+    """Load the shipped settings transfer code on the executor."""
     try:
-        from ha_mcp import settings_transfer
+        settings_transfer = server_module("settings_transfer")
     except ImportError as err:
         if not (isinstance(err, ModuleNotFoundError) and err.name in _WHEEL_MODULES):
             _LOGGER.exception("The HA-MCP server package failed to import")

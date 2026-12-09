@@ -7,12 +7,17 @@ registration (this component's own collaborators) are replaced.
 
 from __future__ import annotations
 
+import importlib
+import sys
+from pathlib import Path
+from types import ModuleType
 from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
+from custom_components.ha_mcp_tools import async_setup_entry, bundled_server, yaml_rt
 from custom_components.ha_mcp_tools import embedded_setup as esetup
 from custom_components.ha_mcp_tools.const import (
     DATA_MANAGER,
@@ -21,6 +26,7 @@ from custom_components.ha_mcp_tools.const import (
     ISSUE_START_FAILED,
 )
 
+from ._embedded_server_core import new_manager
 from ._server_entry import add_server_entry
 
 
@@ -46,12 +52,57 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> _Collaborators:
 class TestBringUpRepairs:
     """Each failure kind files the repair issue whose fix flow addresses it."""
 
+    async def test_incomplete_marketplace_download_can_report_its_own_import_error(
+        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    ) -> None:
+        entry = add_server_entry(hass)
+        try:
+            with monkeypatch.context() as patch:
+                patch.setattr(bundled_server, "BUNDLE", tmp_path)
+                await hass.async_add_executor_job(importlib.reload, yaml_rt)
+                assert not await async_setup_entry(hass, entry)
+                issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
+                assert issue and not issue.is_fixable and issue.translation_placeholders
+                assert "ruamel_yaml" in issue.translation_placeholders["detail"]
+        finally:
+            await hass.async_add_executor_job(importlib.reload, yaml_rt)
+
+    async def test_shadowed_private_dependency_prevents_start_and_explains_why(
+        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        name = "custom_components.ha_mcp_tools._bundled.uncalled_for"
+        monkeypatch.setitem(sys.modules, name, ModuleType("foreign_dependency"))
+        _, entry = await new_manager(hass, token=True)
+
+        await esetup.async_bring_up_server(hass, entry)
+
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
+        assert issue is not None and not issue.is_fixable
+        assert issue.translation_placeholders
+        assert name in issue.translation_placeholders["detail"]
+        assert "foreign_dependency" in issue.translation_placeholders["detail"]
+        assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
+
+    async def test_shared_pydantic_replaced_after_core_import_files_a_repair(
+        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        import pydantic
+
+        monkeypatch.setattr(pydantic, "__version__", "0.0.1")
+        _, entry = await new_manager(hass, token=True)
+        await esetup.async_bring_up_server(hass, entry)
+
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
+        assert issue is not None and issue.translation_placeholders
+        assert "Core loaded pydantic 0.0.1" in issue.translation_placeholders["detail"]
+        assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
+
     async def test_package_failure_files_package_issue_and_skips_webhook(
         self, hass: HomeAssistant, collaborators: _Collaborators
     ) -> None:
         entry = add_server_entry(hass)
         collaborators.start.side_effect = esetup.EmbeddedServerError(
-            "pip failed", kind="package"
+            "No module named 'jsonref'", kind="package"
         )
 
         await esetup.async_bring_up_server(hass, entry)
@@ -60,12 +111,10 @@ class TestBringUpRepairs:
         assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
         collaborators.register_webhook.assert_not_awaited()
         collaborators.register_llm_api.assert_not_awaited()
-        # The failure kind selects the package-install repair issue, whose
-        # fix flow reinstalls the server for this entry.
         issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
         assert issue is not None
-        assert issue.is_fixable is True
-        assert issue.data == {"entry_id": entry.entry_id, "detail": "pip failed"}
+        assert issue.is_fixable is False
+        assert issue.translation_placeholders == {"detail": "No module named 'jsonref'"}
 
     async def test_start_failure_files_start_issue(
         self, hass: HomeAssistant, collaborators: _Collaborators

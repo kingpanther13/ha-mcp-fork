@@ -38,15 +38,19 @@ from __future__ import annotations
 import json
 import re
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from importlib.metadata import Distribution, distributions
 from pathlib import Path
 
-from packaging.markers import Marker, UndefinedComparison, UndefinedEnvironmentName
-from packaging.requirements import InvalidRequirement, Requirement
-from packaging.utils import canonicalize_name
-from packaging.version import InvalidVersion, Version
+from ._bundled.packaging.markers import (
+    Marker,
+    UndefinedComparison,
+    UndefinedEnvironmentName,
+)
+from ._bundled.packaging.requirements import InvalidRequirement, Requirement
+from ._bundled.packaging.utils import canonicalize_name
+from ._bundled.packaging.version import InvalidVersion, Version
 
 # ``required_by`` for the root distribution itself: nothing in the installed
 # graph declared it, the caller asked for it. Rendered without an attribution
@@ -94,7 +98,10 @@ class PinningIntegration:
 
 
 def audit_dependency_graph(
-    root_dist: str, *, search_path: list[str] | None = None
+    root_dist: str,
+    *,
+    search_path: list[str] | None = None,
+    verify_loaded: Callable[[Distribution], None] | None = None,
 ) -> list[DependencyViolation]:
     """Report every unsatisfied requirement reachable from ``root_dist``.
 
@@ -146,6 +153,8 @@ def audit_dependency_graph(
         dist = installed.get(name)
         if dist is None:
             continue
+        if verify_loaded is not None:
+            verify_loaded(dist)
         declared_by = _dist_label(name, dist)
         for requirement in _applicable_requirements(dist, extras):
             child = canonicalize_name(requirement.name)
@@ -560,7 +569,7 @@ def _specifier_allows(requirement: Requirement, version: str) -> bool:
         Version(version)
     except InvalidVersion:
         return True
-    return requirement.specifier.contains(version, prereleases=True)
+    return bool(requirement.specifier.contains(version, prereleases=True))
 
 
 def _dist_has_direct_url(dist: Distribution) -> bool:
@@ -609,7 +618,7 @@ def _requirement_project_name(raw: object) -> str | None:
     if not isinstance(raw, str):
         return None
     try:
-        return canonicalize_name(Requirement(raw).name)
+        return str(canonicalize_name(Requirement(raw).name))
     except InvalidRequirement:
         return None
 

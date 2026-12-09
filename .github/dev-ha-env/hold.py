@@ -7,7 +7,7 @@ ha-mcp-oauth with DEVENV_OAUTH, or embedded server) or HAOS
 (external, embedded or app). It writes the local targets to tunnel to
 DEVENV_TARGETS and keeps the instance up. The standalone and embedded servers
 run in developer mode, so a branch is iterated on with the same tools as on any
-live HA: ha_dev_manage_server (update_source) for the embedded server, the
+live HA: a Marketplace branch download and Core restart for the embedded server, the
 Marketplace for the component, ha_restart. The app is updated by installing the branch's build
 from an app repository (stage_app_repo.py; docs/dev-ha-env.md, step 5). The
 standalone server, which runs here on the runner, follows the run's switch ref

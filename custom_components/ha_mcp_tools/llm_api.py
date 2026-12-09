@@ -34,9 +34,8 @@ read-only middleware exactly like any MCP client's call.
 The server runs on its own worker thread behind a loopback HTTP listener, and
 ``ha_mcp`` must never be imported in the HA main process (see
 :mod:`embedded_server`), so this module talks real MCP to the server over
-loopback streamable HTTP with Home Assistant's shared ``mcp`` SDK (the manifest
-requires ``mcp>=1.24.0``, so 1.x or 2.x), never ha-mcp's vendored copy. Every SDK import here
-is lazy and the first one runs on the executor.
+loopback streamable HTTP with the Home Assistant image's shared ``mcp`` SDK.
+Every SDK import here is lazy and the first one runs on the executor.
 
 The tool list is fetched on every ``async_get_api_instance`` call. Core keeps
 the instance for the whole conversation, so a newly exposed or registered tool
@@ -109,11 +108,13 @@ CALL_TOOL_TIMEOUT_SECONDS = 300.0
 
 @cache
 def _schema_converter() -> Callable[[Any], Any]:
-    """Resolve the Core-provided schema converter once, off the event loop."""
+    """Resolve the converter that produces Core schemas, off the event loop."""
     try:
-        legacy = importlib.import_module("voluptuous_openapi")
+        legacy = importlib.import_module(
+            "custom_components.ha_mcp_tools._bundled.voluptuous_openapi"
+        )
     except ModuleNotFoundError as err:
-        if err.name != "voluptuous_openapi":
+        if err.name != "custom_components.ha_mcp_tools._bundled.voluptuous_openapi":
             raise
         probatio = importlib.import_module("probatio")
         _LOGGER.warning(
@@ -220,9 +221,6 @@ def _to_inclusive_bounds(schema: Any, rewrite: _Rewrite | None = None) -> Any:
     that was not callable before. A boolean is the Draft-4 flag rather than a
     bound and is dropped outright.
 
-    Normalising here rather than only at the source covers the server versions
-    this component does not control: the ha-mcp package installs and updates
-    independently of the component, and an explicit pip-spec pins it outright.
     """
     if isinstance(schema, list):
         return [_to_inclusive_bounds(item, rewrite) for item in schema]

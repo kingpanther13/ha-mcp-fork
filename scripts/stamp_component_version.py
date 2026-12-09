@@ -1,26 +1,4 @@
-"""Stamp the ha_mcp_tools component's version and the ha-mcp build it pins.
-
-semantic-release writes a stable release's version into ``manifest.json``
-(``version`` and the ``ha-mcp==`` requirement) and ``const.py`` in the release
-commit; the mirror sync's stable leg stamps the same values again, which
-changes nothing and guards against a commit that missed them. A development
-pre-release is cut from a master snapshot, so the mirror sync stamps the
-snapshot with:
-
-- ``--version``: the plain next-release number (``9.0.0``). Released servers
-  parse the component version segment by segment as integers, so a component
-  must never report a dev suffix; the suffix lives in the pre-release tag.
-- ``--pin``: the development build this pre-release runs (``9.0.0.dev2901``).
-- ``--dist``: the distribution that build is published as. Publish Dev Channel
-  uploads development builds as ``ha-mcp-dev``, so a pre-release pins
-  ``ha-mcp-dev==9.0.0.dev2901``; a stable release keeps ``ha-mcp``.
-
-Usage::
-
-    python scripts/stamp_component_version.py \\
-        --component-dir /tmp/mirror/custom_components/ha_mcp_tools \\
-        --version 9.0.0 --pin 9.0.0.dev2901 --dist ha-mcp-dev
-"""
+"""Stamp a Marketplace snapshot with its component and embedded build versions."""
 
 from __future__ import annotations
 
@@ -63,7 +41,10 @@ def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     requirements = list(manifest.get("requirements", []))
     pinned = [r for r in requirements if _is_server_requirement(r)]
-    if len(pinned) != 1:
+    bundled = (component_dir / "bundle/server.whl").is_file()
+    if bundled and requirements:
+        raise ValueError("Bundled components must have an empty requirements list")
+    if not bundled and len(pinned) != 1:
         raise ValueError(
             f"expected exactly one ha-mcp requirement in "
             f"{manifest_path}, found {pinned}"
@@ -79,6 +60,15 @@ def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> 
     stamped, count = _COMPONENT_VERSION.subn(f'COMPONENT_VERSION = "{version}"', source)
     if count != 1:
         raise ValueError(f"expected one COMPONENT_VERSION in {const_path}")
+    if bundled and pin != version:
+        stamped, count = re.subn(
+            r"^BUNDLED_SERVER_VERSION = .+$",
+            f'BUNDLED_SERVER_VERSION = "{pin}"',
+            stamped,
+            flags=re.MULTILINE,
+        )
+        if count != 1:
+            raise ValueError(f"expected one BUNDLED_SERVER_VERSION in {const_path}")
     const_path.write_text(stamped, encoding="utf-8")
 
 

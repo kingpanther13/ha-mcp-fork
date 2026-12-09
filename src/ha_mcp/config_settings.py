@@ -470,9 +470,7 @@ class Settings(BaseSettings):
     # from the web settings UI (Developer section) or the env var ONLY —
     # the dev tools' own settings surfaces refuse to write this field, in
     # either direction, and it is not an app option, like
-    # enable_dev_mode. A leash on those surfaces, NOT a sandbox: dev
-    # mode's update_source/restart can still replace the running server
-    # build, and in add-on mode ha_manage_app can reach the add-on's
+    # enable_dev_mode. In app mode ha_manage_app can still reach the app’s
     # own options and ingress — gate those tools with policy rules (or
     # keep dev mode off) where that boundary matters.
     dev_tools_security_policy_access: Annotated[

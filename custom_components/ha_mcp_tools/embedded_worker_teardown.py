@@ -57,7 +57,9 @@ async def shutdown_server_resources(server: Any) -> None:
     running, and no failure here may mask the serve outcome.
     """
     try:
-        from ha_mcp.client.websocket_listener import stop_websocket_listener
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.client.websocket_listener import (
+            stop_websocket_listener,
+        )
 
         await stop_websocket_listener()
     except ImportError:
@@ -66,7 +68,9 @@ async def shutdown_server_resources(server: Any) -> None:
         _LOGGER.warning("WebSocket listener cleanup failed: %s", err)
 
     try:
-        from ha_mcp.client.websocket_client import websocket_manager
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.client.websocket_client import (
+            websocket_manager,
+        )
 
         await websocket_manager.disconnect()
     except ImportError:
