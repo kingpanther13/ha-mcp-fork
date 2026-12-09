@@ -35,7 +35,7 @@ def guest_disk(tmp_path, monkeypatch):
         monkeypatch.setenv(f"HAOS_TEST_{port}_PORT", "0")
     monkeypatch.delenv("GITHUB_TOKEN", raising=False)
     monkeypatch.delenv("E2E_NO_TOOLS_ENTRY", raising=False)
-    failures = set()
+    failures: set[str] = set()
 
     def guestfish(command, **kwargs):
         assert command[0] == "guestfish"
