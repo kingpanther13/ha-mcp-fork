@@ -1,6 +1,7 @@
 """Exercise the unpinned libraries shared between embedded HA-MCP and Core."""
 
 import ssl
+import sys
 
 import certifi
 from homeassistant.util.httpx2_ssl import CertifiSSLContext
@@ -8,6 +9,18 @@ from pydantic import ValidationError
 from typing_extensions import is_typeddict
 
 from custom_components.ha_mcp_tools.bundled_server import bundled_module, server_module
+
+
+def test_issue_report_identifies_the_private_websocket_client(monkeypatch):
+    report = server_module("tools.tools_bug_report")
+    monkeypatch.setitem(sys.modules, "ha_mcp", None)
+    monkeypatch.setitem(sys.modules, "ha_mcp._vendor.websockets", None)
+
+    state = report.websockets_dependency_state()
+
+    assert state["vendored_import_ok"]
+    assert state["vendored_version"] == server_module("_vendor.websockets").__version__
+    assert state["vendored_c_speedups"] is False
 
 
 def test_protocol_and_plugin_lookups_resolve_inside_the_bundle():

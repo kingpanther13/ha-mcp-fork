@@ -11,7 +11,9 @@ import json
 import sys
 sys.path.insert(0, "/config")
 from custom_components.ha_mcp_tools import _bundled
-from custom_components.ha_mcp_tools.bundled_server import prepare_server, private_distribution
+from custom_components.ha_mcp_tools.bundled_server import (
+    prepare_server, private_distribution, verify_shared_distribution,
+)
 from custom_components.ha_mcp_tools.dependency_diagnostics import audit_dependency_graph
 
 prepare_server()
@@ -20,7 +22,9 @@ root_version = private_distribution(root).version
 violations = [
     {"package": v.package, "installed": v.installed, "requirement": v.requirement,
      "required_by": v.required_by}
-    for v in audit_dependency_graph(root, search_path=[*_bundled.__path__, *sys.path])
+    for v in audit_dependency_graph(
+        root, private_path=list(_bundled.__path__), verify_loaded=verify_shared_distribution
+    )
 ]
 print(
     "AUDIT_JSON "
