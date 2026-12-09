@@ -34,9 +34,6 @@ const allowedCommands = JSON.parse(scannerEnv.RENOVATE_ALLOWED_COMMANDS);
 const bundleCommand = 'uv run --no-project --with packaging python -I scripts/bundle_component.py';
 const pinFile = 'src/ha_mcp/_vendor/requirements.txt';
 const wheelFile = 'custom_components/ha_mcp_tools/bundle/wheels.json';
-const probeWheel = 'custom_components/ha_mcp_tools/bundle/' + JSON.parse(
-  readFileSync(join('/source', wheelFile), 'utf8'),
-).find((path) => path.startsWith('common/pyperclip-'));
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
 
 // Resolving a Python range uses GitHub GraphQL, which requires authentication.
@@ -78,7 +75,7 @@ async function exercise({
     recursive: true,
     filter: (path) => !/\/(\.git|node_modules)$/.test(path)
       && !vendorDirs.some((dir) => path === '/source/' + dir)
-      && path !== join('/source', probeWheel),
+      && path !== '/source/custom_components/ha_mcp_tools/bundle/server.whl',
   });
   mkdirSync(join(seed, 'scripts'), { recursive: true });
   mkdirSync(join(seed, 'src/ha_mcp/_vendor'), { recursive: true });
@@ -145,7 +142,8 @@ async function exercise({
   assert.ok([...artifacts.keys()].every((path) =>
     matched.postUpgradeTasks.fileFilters.some((filter) => matchesGlob(path, filter))),
     'Only vendored outputs and the files the rule names belong in the generated artifacts');
-  assert.deepEqual(Buffer.from(artifacts.get(probeWheel).contents), readFileSync(join('/source', probeWheel)));
+  const wheel = 'custom_components/ha_mcp_tools/bundle/server.whl';
+  assert.deepEqual(Buffer.from(artifacts.get(wheel).contents), readFileSync(join(localDir, wheel)));
   check(localDir, artifacts);
 
   // A failed regeneration must stay visible, not silently accept a pin-only bump.
@@ -219,7 +217,6 @@ async function exerciseCoreBlock({ packageFile, block, script, label }) {
   mkdirSync(localDir);
   const written = ['pyproject.toml', '.github/dependabot.yml'];
   const blocks = {
-    'ha-image-caps': /(# ha-image-caps:start\n)[\s\S]*?(\n[ \t]*# ha-image-caps:end)/,
     'core-integration-pins': /(# core-integration-pins:start\n)[\s\S]*?(\n[ \t]*# core-integration-pins:end)/,
   };
   const emptied = (path) => readFileSync(join('/source', path), 'utf8').replace(blocks[block], '$1$2');
@@ -275,30 +272,6 @@ await exerciseCoreBlock({
   packageFile: 'pyproject.toml', block: 'core-integration-pins',
   script: 'scripts/sync_dev_integration_pins.py', label: 'The pin sync, uv lock and the lock sync',
 });
-
-await exerciseCoreBlock({
-  packageFile: 'scripts/sync_ha_image_caps.py', block: 'ha-image-caps',
-  script: 'scripts/sync_ha_image_caps.py', label: 'The image caps sync',
-});
-
-// The caps follow each beta and stable Core tag, never a nightly: Renovate's
-// own release filter, with the rules the caps manager's dependency matches.
-{
-  const { filterVersions } = await load('workers/repository/process/lookup/filter.js');
-  const { get: getVersioning } = await load('modules/versioning/index.js');
-  const core = 'ghcr.io/home-assistant/home-assistant';
-  const config = await applyPackageRules({
-    ...getConfig(), ...repository, depName: core, packageName: core, datasource: 'docker',
-    manager: 'custom.regex', packageFile: 'scripts/sync_ha_image_caps.py',
-  });
-  const tags = ['2026.12.1', '2027.1.0.dev202612080217', '2027.1.0b0', '2027.1.0b3', '2027.1.0'];
-  const offered = filterVersions(
-    config, '2026.12.1', '2027.1.0', tags.map((version) => ({ version })),
-    getVersioning(config.versioning),
-  ).map((release) => release.version);
-  assert.deepEqual(offered, ['2027.1.0b0', '2027.1.0b3', '2027.1.0'],
-    'The caps must follow each beta and stable Core, never a nightly');
-}
 
 // Exercise a transitive wheel. Start with a stale lock and wheel, then let
 // Renovate request the version in the checked-in inventory through uv.

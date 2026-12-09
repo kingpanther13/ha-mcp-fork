@@ -73,7 +73,7 @@ from custom_components.ha_mcp_tools.const import (
 from ._nabu_casa import log_in_to_nabu_casa
 from ._server_entry import add_server_entry
 
-SERVER_MODULE = "ha_mcp.tools.tools_filesystem"
+SERVER_MODULE = "custom_components.ha_mcp_tools._bundled.ha_mcp.tools.tools_filesystem"
 LAN_URL = "http://192.168.1.5:8123"
 NABU_URL = "https://abc.ui.nabu.casa"
 PANEL_LINK = "[HA-MCP settings panel](/ha-mcp)"

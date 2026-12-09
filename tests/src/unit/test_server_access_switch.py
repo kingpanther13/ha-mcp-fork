@@ -102,7 +102,11 @@ def test_read_only_write_never_cold_imports_the_server_package(
         return real_import(name, globals_, locals_, fromlist, level)
 
     with monkeypatch.context() as import_guard:
-        import_guard.delitem(sys.modules, "ha_mcp.runtime_config", raising=False)
+        import_guard.delitem(
+            sys.modules,
+            "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
+            raising=False,
+        )
         import_guard.setattr(builtins, "__import__", reject_server_import)
         set_read_only_mode(tmp_path, True)
     assert json.loads((tmp_path / "feature_flags.json").read_text()) == {
@@ -115,7 +119,11 @@ def test_an_older_server_without_runtime_config_can_still_start(
 ) -> None:
     package = SimpleNamespace(submodule_search_locations=[str(tmp_path)])
     monkeypatch.setattr(importlib.util, "find_spec", lambda name: package)
-    monkeypatch.delitem(sys.modules, "ha_mcp.runtime_config", raising=False)
+    monkeypatch.delitem(
+        sys.modules,
+        "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
+        raising=False,
+    )
 
     assert prepare_runtime_config() is False
 

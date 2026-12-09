@@ -2220,14 +2220,9 @@ def _stage_embedded_server_integration(staging: Path) -> None:
                 "discovery_keys": {},
                 "domain": HA_MCP_SERVER_DOMAIN,
                 "entry_id": HA_MCP_SERVER_ENTRY_ID,
-                "minor_version": 2,  # past the one-time pip_spec clear
+                "minor_version": 3,
                 "modified_at": "2025-09-07T23:56:28.040747+00:00",
                 "options": {
-                    # Overwritten with the checkout wheel by the _conftest_haos.py HAOS
-                    # branch before boot; placeholder points at a nonexistent
-                    # wheel so an un-delivered entry fails loudly rather than
-                    # installing wrong code.
-                    "pip_spec": HA_MCP_SERVER_PLACEHOLDER_PIP_SPEC,
                     "server_port": HA_MCP_SERVER_PORT,
                     "bind_host": "127.0.0.1",
                     "webhook_auth": "none",

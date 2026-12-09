@@ -20,7 +20,6 @@ import pytest
 from homeassistant.core import HomeAssistant
 
 from custom_components.ha_mcp_tools import embedded_server as es
-from custom_components.ha_mcp_tools.const import OPT_PIP_SPEC
 
 from ._embedded_server_core import (
     WORKER_THREAD,
@@ -115,7 +114,7 @@ async def test_a_stop_during_the_cold_import_keeps_the_port_closed(
         import_hook.entered,
         import_hook.release,
         caplog,
-        {**server_options(), OPT_PIP_SPEC: "ha-mcp==99.0.0"},
+        server_options(),
     )
 
     assert STOPPED_BEFORE_LISTENING in caplog.text

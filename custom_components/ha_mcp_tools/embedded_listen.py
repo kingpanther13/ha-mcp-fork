@@ -38,11 +38,11 @@ class DirectListener:
         if bind_host != BIND_HOST_ALL:
             return
         try:
-            from ha_mcp.ipv6_lan_guard import (
+            from custom_components.ha_mcp_tools._bundled.ha_mcp.ipv6_lan_guard import (
                 IPv6LanGuard,
                 configured_allowed_networks,
             )
-            from ha_mcp.listen_sockets import (
+            from custom_components.ha_mcp_tools._bundled.ha_mcp.listen_sockets import (
                 announce_when_listening,
                 wildcard_listen_sockets,
             )
@@ -100,7 +100,9 @@ def default_host_origin_guard_off() -> None:
     there is nothing to disable.
     """
     try:
-        from ha_mcp.transport_security import ensure_host_origin_guard_default_off
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.transport_security import (
+            ensure_host_origin_guard_default_off,
+        )
     except ImportError:
         return
     ensure_host_origin_guard_default_off()
@@ -173,9 +175,9 @@ class LoopbackProbe:
 def unanswered_failure(port: int) -> str:
     """Say the server on ``port`` answers nothing, naming the loaded packages
     changed on disk since Home Assistant started (blocking: reads metadata)."""
-    import psutil
+    from .bundled_server import bundled_module
 
-    started = psutil.Process().create_time()
+    started = bundled_module("psutil").Process().create_time()
     loaded = {name.partition(".")[0] for name in list(sys.modules)}
     names = {
         dist

@@ -14,6 +14,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
 
+from .bundled_server import prepare_server
 from .const import SERVER_CONFIG_SUBDIR
 
 __all__ = (
@@ -24,7 +25,7 @@ __all__ = (
     "set_read_only_mode",
 )
 
-_RUNTIME_MODULE = "ha_mcp.runtime_config"
+_RUNTIME_MODULE = "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config"
 _SET_READ_ONLY_MODE = "set_read_only_mode"
 _RUNTIME_LOCK = threading.Lock()
 
@@ -45,7 +46,10 @@ def _runtime_config() -> ModuleType:
             return loaded
 
         try:
-            package = importlib.util.find_spec("ha_mcp")
+            prepare_server()
+            package = importlib.util.find_spec(
+                "custom_components.ha_mcp_tools._bundled.ha_mcp"
+            )
         except (ImportError, ValueError) as err:
             raise _RuntimeConfigUnavailable(
                 "the ha-mcp server package is unavailable"

@@ -1,12 +1,20 @@
-"""Collect the locked dependency wheels for the official Home Assistant images."""
+"""Refresh the component's private server wheel and locked Linux runtime.
+
+Run from a checkout with the skills submodule initialized. The source wheel
+uses the same build backend and package data as the standalone distribution.
+Third-party wheel filenames and digests come exclusively from uv.lock.
+"""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import os
 import runpy
+import shutil
 import subprocess
+import tempfile
 import tomllib
 import urllib.request
 from pathlib import Path
@@ -21,7 +29,7 @@ IMAGE_PINS = ROOT / "scripts/component-image-pins.json"
 STANDALONE_ONLY_EXTRAS = runpy.run_path(str(BUNDLE.parent / "bundle_requirements.py"))[
     "STANDALONE_ONLY_EXTRAS"
 ]
-# Shared with Core for schema types, its TLS trust store, and native Pydantic errors.
+# Kept by the boundary probes in tests/src/unit/test_component_shared_boundaries.py.
 SHARED_BOUNDARIES = {"typing-extensions", "certifi", "pydantic-core"}
 
 
@@ -189,6 +197,39 @@ def main() -> None:
     )
     args = parser.parse_args()
     refresh_dependencies(check=args.check, inspect_image=args.inspect_image)
+    if not (ROOT / "src/ha_mcp/resources/skills-vendor/skills").is_dir():
+        subprocess.run(
+            [
+                "git",
+                "submodule",
+                "update",
+                "--init",
+                "--",
+                "src/ha_mcp/resources/skills-vendor",
+            ],
+            cwd=ROOT,
+            check=True,
+        )
+        if not (ROOT / "src/ha_mcp/resources/skills-vendor/skills").is_dir():
+            raise SystemExit("The checkout has no skills submodule to include")
+    with tempfile.TemporaryDirectory() as staging:
+        subprocess.run(
+            ["uv", "build", "--wheel", "--out-dir", staging],
+            cwd=ROOT,
+            env={**os.environ, "SOURCE_DATE_EPOCH": "315532800"},
+            check=True,
+        )
+        (wheel,) = Path(staging).glob("*.whl")
+        build = runpy.run_path(str(ROOT / "scripts/bundle_imports.py"))
+        changes = Path(staging) / "private-imports.zip"
+        build["write_relocations"]([wheel, *sorted(BUNDLE.glob("*/*.whl"))], changes)
+        for source, name in ((wheel, "server.whl"), (changes, "private-imports.zip")):
+            target = BUNDLE / name
+            if args.check:
+                if not target.exists() or source.read_bytes() != target.read_bytes():
+                    raise SystemExit(f"Stale {name}; run scripts/bundle_component.py")
+            else:
+                shutil.copyfile(source, target)
 
 
 if __name__ == "__main__":

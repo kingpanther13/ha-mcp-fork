@@ -122,7 +122,7 @@ async def async_setup_server_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
 
     domain_data = hass.data.setdefault(DOMAIN, {})
     # Snapshot the options so the update listener reloads only on a genuine
-    # options change — the background bring-up persists ids/token/pip spec to
+    # options change — the background bring-up persists credentials to
     # entry.data, and those writes must not self-reload.
     domain_data[DATA_LAST_OPTIONS] = dict(entry.options)
 
@@ -312,10 +312,10 @@ def _reload_relevant(options: Mapping[str, Any] | None) -> dict[str, Any] | None
 
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload the entry when its OPTIONS change (port / auth / pip spec / URL).
+    """Reload the entry when its OPTIONS change (port / auth / URL).
 
     Ignores the ``entry.data`` writes the background bring-up performs (webhook
-    id, secret path, an adopted token, last pip spec): those fire the same
+    id, secret path, an adopted token): those fire the same
     update listener but must not reload the entry. Options read per request
     (the callback allowlist) or only at the entry's first setup in a run (access
     off after a restart) need no reload either.

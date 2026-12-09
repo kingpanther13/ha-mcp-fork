@@ -79,7 +79,7 @@ def previous_dev_tag(tags: list[str], pin: str) -> str | None:
 def _filter_noise_subjects(subjects: list[str]) -> list[str]:
     """Drop commit subjects that are automation noise, not component changes."""
     # semantic-release commits each stable version as its bare number while
-    # stamping the component version and server pin, even on server-only bumps.
+    # stamping the component and bundled server version, even on server-only bumps.
     return [
         s
         for s in subjects

@@ -29,8 +29,8 @@ from haos_runtime import (
     refresh_dev_addon_source_in_qcow2,
     remove_tools_entry_in_qcow2,
     set_default_backup_password,
+    stage_embedded_admin_token,
     stage_embedded_server_feature_flags_in_qcow2,
-    stage_embedded_server_wheel_in_qcow2,
     stage_home_assistant_tls_in_qcow2,
     stage_recorder_seed_in_qcow2,
     trigger_dev_addon_update,
@@ -165,12 +165,7 @@ def _prepare_haos_image(
     # server-entry-only topology.
     if _is_no_tools_entry_selected():
         remove_tools_entry_in_qcow2(image_path)
-    # Deliver a checkout-built ha-mcp wheel into /config and point the baked
-    # (disabled) in-process server config entry's pip_spec at it, so the HAOS
-    # embedded-server E2E (#1527) exercises the PR's own src/ha_mcp when it
-    # enables the entry. Best-effort — a failure only affects that one test.
-    # Must run before boot (offline qcow2 edit), like the refreshers above.
-    stage_embedded_server_wheel_in_qcow2(image_path, TEST_TOKEN)
+    stage_embedded_admin_token(image_path, TEST_TOKEN)
     # haos_embedded lane only: the WHOLE suite runs through the in-process
     # server, so deliver the same settings overrides the container
     # ``embedded`` backend injects — feature flags (yaml editing, filesystem

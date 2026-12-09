@@ -6,21 +6,63 @@ from typing import Any, get_args
 
 import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
+from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
 from . import server_credentials, store_records
 from .const import (
     DATA_ADMIN_TOKEN,
-    DATA_REINSTALL_REQUESTED,
+    DOMAIN,
     ISSUE_LEGACY_OAUTH_RESTART,
     ISSUE_PACKAGE_FAILED,
     ISSUE_RESTART_NEEDED,
+    ISSUE_START_FAILED,
     ISSUE_STORE_RECORDS_CONFLICT,
     ISSUE_TOKEN_NEEDED,
 )
 
 # The token field shares its name with the entry.data key it fills.
 _ADMIN_TOKEN = DATA_ADMIN_TOKEN
+
+
+_ISSUE_BY_KIND = {
+    "package": ISSUE_PACKAGE_FAILED,
+    "restart": ISSUE_RESTART_NEEDED,
+    "start": ISSUE_START_FAILED,
+}
+
+
+def create_server_issue(
+    hass: HomeAssistant, entry: ConfigEntry, kind: str, detail: str
+) -> None:
+    """File the repair issue matching the failure ``kind`` (package / start).
+
+    Exhaustive lookup on purpose: an unknown kind is a coding error and must
+    raise here rather than silently filing the wrong user-facing repair issue.
+    A restart failure's fix flow restarts Home Assistant.
+    """
+    issue_id = _ISSUE_BY_KIND[kind]
+    if kind == "restart":
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key=issue_id,
+            data={"entry_id": entry.entry_id, "detail": detail},
+        )
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=issue_id,
+        translation_placeholders={"detail": detail},
+    )
 
 
 class RestartRepairFlow(RepairsFlow):
@@ -152,52 +194,6 @@ class ServerTokenRepairFlow(RepairsFlow):
         )
 
 
-class ServerPackageRepairFlow(RepairsFlow):
-    """Reinstall the in-process server, and any outdated dependency (#2427).
-
-    Home Assistant installs the pinned server once and only checks its version
-    afterwards, so a dependency another integration downgraded stays broken
-    until something reinstalls the server. The failed import left the broken
-    module loaded in this process, so the reinstall runs on a fresh start.
-    """
-
-    def __init__(self, entry_id: str, detail: str) -> None:
-        """Remember the server entry and the failure to show."""
-        self._entry_id = entry_id
-        self._detail = detail
-
-    async def async_step_init(
-        self, user_input: dict[str, str] | None = None
-    ) -> RepairsFlowResult:
-        """Open the confirmation step."""
-        return await self.async_step_confirm()
-
-    async def async_step_confirm(
-        self, user_input: dict[str, str] | None = None
-    ) -> RepairsFlowResult:
-        """Request the reinstall, then restart Home Assistant to run it."""
-        entry = self.hass.config_entries.async_get_entry(self._entry_id)
-        if entry is None:
-            return self.async_abort(reason="entry_removed")
-        if self.hass.config.skip_pip:
-            return self.async_abort(reason="externally_managed")
-        if user_input is not None:
-            self.hass.config_entries.async_update_entry(
-                entry, data={**entry.data, DATA_REINSTALL_REQUESTED: True}
-            )
-            # As in the legacy OAuth repair: a rejected restart raises, and
-            # the repair stays open.
-            await self.hass.services.async_call(
-                "homeassistant", "restart", {}, blocking=True
-            )
-            return self.async_create_entry(data={})
-        return self.async_show_form(
-            step_id="confirm",
-            data_schema=vol.Schema({}),
-            description_placeholders={"detail": self._detail},
-        )
-
-
 async def async_create_fix_flow(
     hass: HomeAssistant,
     issue_id: str,
@@ -208,10 +204,6 @@ async def async_create_fix_flow(
     if issue_id == ISSUE_TOKEN_NEEDED:
         return ServerTokenRepairFlow(
             str(data.get("entry_id", "")), str(data.get("reason", ""))
-        )
-    if issue_id == ISSUE_PACKAGE_FAILED:
-        return ServerPackageRepairFlow(
-            str(data.get("entry_id", "")), str(data.get("detail", ""))
         )
     if issue_id == ISSUE_LEGACY_OAUTH_RESTART:
         return RestartRepairFlow()

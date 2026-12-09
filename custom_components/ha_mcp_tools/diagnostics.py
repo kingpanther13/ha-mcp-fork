@@ -26,9 +26,10 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers import issue_registry as ir
-from packaging.version import Version
 
+from ._bundled.packaging.version import Version
 from .const import (
+    BUNDLED_SERVER_VERSION,
     CONF_ENTRY_TYPE,
     DATA_ACCESS_TOKEN,
     DATA_DCR_SIGNING_KEY,
@@ -60,7 +61,6 @@ from .const import (
     WEBHOOK_AUTH_NONE,
 )
 from .embedded_entry import access_enabled, bring_up_in_progress, server_running
-from .spec_dist import async_effective_pip_spec, pip_spec_override, version_dist
 from .websocket_api.registry import _enum_value
 
 if TYPE_CHECKING:
@@ -142,18 +142,9 @@ async def _async_server_summary(
     Option defaults are read exactly as bring-up reads them, so the file shows
     what the server was started with.
     """
-    # Lazy import, the embedded chain's convention (embedded_entry.py): only a
-    # server-entry install needs the embedded server module.
-    from .embedded_server import installed_ha_mcp_version
-
     options = entry.options
-    spec = await async_effective_pip_spec(hass, options)
     return {
-        # Blocking dist-info read; the spec's distribution first, as bring-up.
-        "installed_server_version": await hass.async_add_executor_job(
-            installed_ha_mcp_version, version_dist(spec)
-        ),
-        "package_override_set": bool(pip_spec_override(options)),
+        "installed_server_version": BUNDLED_SERVER_VERSION,
         "access_enabled": access_enabled(entry),
         "running": server_running(hass),
         "bring_up_in_progress": bring_up_in_progress(hass),
@@ -169,8 +160,8 @@ def _startup_error(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str] | 
 
     Bring-up tears the manager down on failure, so the repair issue's
     ``detail`` is the only copy of the error outside the log: in the issue's
-    ``data`` for a package failure, whose fix flow reads it, and in its
-    translation placeholders for a start failure. HA's own ``issues`` field
+    translation placeholders for an import or start failure, or in its
+    data for a restart repair. HA's own ``issues`` field
     omits both for non-persistent issues, so they are read here. Bring-up
     clears both issues at its start, so a hit belongs to the latest attempt.
     After a restart Core restores a non-persistent issue as inactive and

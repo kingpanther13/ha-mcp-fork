@@ -1,0 +1,220 @@
+"""Load the shipped wheels into the integration's private package path."""
+
+from __future__ import annotations
+
+import json
+import platform
+import subprocess
+import sys
+import sysconfig
+import tempfile
+import threading
+from functools import cache
+from importlib import import_module
+from importlib.metadata import (
+    Distribution,
+    EntryPoint,
+    EntryPoints,
+    PackageNotFoundError,
+    distributions,
+    entry_points,
+)
+from pathlib import Path
+from types import ModuleType
+from zipfile import BadZipFile, ZipFile
+
+from . import _bundled
+
+BUNDLE = Path(__file__).parent / "bundle"
+_LOCK = threading.Lock()
+
+
+def _extract(wheels: list[Path], destination: Path) -> None:
+    """Overlay rewritten imports only for members of the selected wheels."""
+    try:
+        path = BUNDLE / "private-imports.zip"
+        with ZipFile(path) as changes:
+            rewritten = set(changes.namelist())
+            for path in wheels:
+                with ZipFile(path) as wheel:
+                    for member in wheel.namelist():
+                        archive = changes if member in rewritten else wheel
+                        archive.extract(member, destination)
+    except (OSError, BadZipFile) as err:
+        raise ImportError(f"Could not read {path.name}: {err}") from err
+
+
+def private_distribution(name: str) -> Distribution:
+    """Look up metadata in the bundle without advertising it to Core's installer."""
+    for directory in _bundled.__path__:
+        for path in Path(directory).glob(f"{name.replace('-', '_')}-*.dist-info"):
+            return Distribution.at(path)
+    raise PackageNotFoundError(name)
+
+
+def private_entry_points() -> EntryPoints:
+    """Resolve bundled providers privately and preserve explicit external plugins."""
+    private = {dist.name: dist for dist in distributions(path=_bundled.__path__)}
+    external = [ep for ep in entry_points() if ep.dist and ep.dist.name not in private]
+    bundled = (
+        EntryPoint(
+            name=ep.name, group=ep.group, value=f"{_bundled.__name__}.{ep.value}"
+        )
+        for dist in private.values()
+        for ep in dist.entry_points
+    )
+    return EntryPoints([*external, *bundled])
+
+
+def bundled_module(name: str) -> ModuleType:
+    """Import a dependency from the fully extracted private runtime."""
+    prepare_server()
+    return import_module(f"{_bundled.__name__}.{name}")
+
+
+def server_module(name: str) -> ModuleType:
+    """Load an embedded server module from the integration's private package."""
+    return bundled_module(f"ha_mcp.{name}")
+
+
+@cache
+def _publish(group: str, wheels: tuple[Path, ...]) -> tempfile.TemporaryDirectory[str]:
+    """Keep this process's complete extraction alive until interpreter shutdown."""
+    stage = tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
+    try:
+        _extract(list(wheels), Path(stage.name))
+    except BaseException:
+        stage.cleanup()
+        raise
+    _bundled.__path__.append(stage.name)
+    return stage
+
+
+def prepare_component() -> None:
+    """Load the small runtime used by the component without a server entry."""
+    wheels = []
+    for name in ("ruamel_yaml", "voluptuous_openapi", "packaging"):
+        matches = list((BUNDLE / "common").glob(f"{name}-*.whl"))
+        if len(matches) != 1:
+            raise ImportError(
+                f"Expected one bundled {name} wheel, found {len(matches)}"
+            )
+        wheels.extend(matches)
+    with _LOCK:
+        _publish("component", tuple(wheels))
+
+
+def verify_private_modules() -> None:
+    """Refuse to serve when a loaded private module came from outside our bundle."""
+    prefix = f"{_bundled.__name__}."
+    roots = tuple(Path(path) for path in _bundled.__path__)
+    for name, module in sys.modules.copy().items():
+        if not name.startswith(prefix) or module is None:
+            continue
+        spec = getattr(module, "__spec__", None)
+        origin = getattr(spec, "origin", None)
+        if spec is not None and spec.name == name:
+            if origin is None and spec.submodule_search_locations is not None:
+                if all(
+                    any(Path(loc).is_relative_to(root) for root in roots)
+                    for loc in spec.submodule_search_locations
+                ):
+                    continue
+            elif origin and any(Path(origin).is_relative_to(root) for root in roots):
+                continue
+        raise ImportError(
+            f"The bundled module {name} was shadowed by {origin or module!r}"
+        )
+
+
+@cache
+def _core_import_aliases() -> dict[str, tuple[str, str]]:
+    """Observe Core's imports before any custom integration can replace them."""
+    probe = """
+import json
+import sys
+before = set(sys.modules)
+import homeassistant
+aliases = {}
+for name in sys.modules.keys() - before:
+    module = sys.modules[name]
+    spec = getattr(module, "__spec__", None)
+    if ("." not in name and spec and spec.origin and spec.name != name
+            and sys.modules.get(spec.name) is module):
+        aliases[name] = (spec.name, spec.origin)
+print(json.dumps(aliases))
+"""
+    try:
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", probe],
+            capture_output=True,
+            check=True,
+            text=True,
+            timeout=30,
+        )
+        return {
+            name: (canonical, origin)
+            for name, (canonical, origin) in json.loads(result.stdout).items()
+        }
+    except (OSError, subprocess.SubprocessError, ValueError) as err:
+        raise ImportError(
+            f"Could not identify Home Assistant's import aliases: {err}"
+        ) from err
+
+
+def verify_shared_distribution(dist: Distribution) -> None:
+    """Check imports already loaded by Core against the distribution we will use."""
+    directory = Path(str(dist.locate_file("")))
+    if str(directory) in _bundled.__path__:
+        return
+    for member in dist.files or ():
+        if len(member.parts) == 2 and member.name == "__init__.py":
+            name = member.parts[0]
+        elif len(member.parts) == 1 and member.suffix == ".py":
+            name = member.stem
+        else:
+            continue
+        module = sys.modules.get(name)
+        if module is None:
+            continue
+        origin = getattr(module, "__file__", None)
+        expected = directory / member
+        if alias := _core_import_aliases().get(name):
+            canonical_name, file = alias
+            if sys.modules.get(canonical_name) is not module:
+                raise ImportError(f"{name} no longer refers to Core's {canonical_name}")
+            expected = Path(file)
+        if not origin or Path(origin).resolve() != expected.resolve():
+            raise ImportError(f"{name} was loaded from {origin}, expected {expected}")
+        loaded_version = vars(module).get("__version__")
+        if (
+            not alias
+            and name == dist.name.lower().replace("-", "_")
+            and isinstance(loaded_version, str)
+            and loaded_version != dist.version
+        ):
+            raise ImportError(
+                f"Core loaded {name} {loaded_version}, but {dist.version} is installed"
+            )
+
+
+def prepare_server() -> None:
+    """Publish a complete private runtime once, after all files are extracted."""
+    with _LOCK:
+        _server_runtime()
+
+
+@cache
+def _server_runtime() -> None:
+    """Load only this interpreter and architecture's native wheels."""
+    inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
+    groups = {"common"}
+    abi = sysconfig.get_config_var("SOABI") or ""
+    if abi.endswith("-linux-musl"):
+        native = f"cp{sys.version_info.major}{sys.version_info.minor}-musl-{platform.machine()}"
+        if not (BUNDLE / native).is_dir():
+            raise ImportError(f"The component has no native wheels for {abi}")
+        groups.add(native)
+    wheels = [BUNDLE / "server.whl"]
+    wheels.extend(BUNDLE / name for name in inventory if name.split("/")[0] in groups)
+    _publish("server", tuple(wheels))

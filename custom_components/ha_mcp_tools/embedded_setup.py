@@ -61,6 +61,7 @@ from .embedded_server import EmbeddedServerError, EmbeddedServerManager
 from .llm_api import async_register_llm_api, async_unregister_llm_api
 from .mcp_webhook import async_register_webhook, async_unregister_webhook
 from .oauth_legacy import legacy_credentials_active
+from .repairs import create_server_issue
 
 if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
@@ -194,12 +195,12 @@ async def async_bring_up_server(
         if err.kind == "token":
             _create_token_issue(hass, entry, str(err))
         else:
-            _create_issue(hass, entry, err.kind, str(err))
+            create_server_issue(hass, entry, err.kind, str(err))
     except Exception as err:
         _LOGGER.exception("HA-MCP in-process server: bring-up failed")
         with suppress(Exception):
             await async_teardown_server(hass)
-        _create_issue(hass, entry, "start", str(err))
+        create_server_issue(hass, entry, "start", str(err))
 
 
 async def async_teardown_server(hass: HomeAssistant) -> None:
@@ -508,46 +509,6 @@ def _async_update_legacy_oauth_issue(hass: HomeAssistant, restart_needed: bool) 
         ir.async_delete_issue(hass, DOMAIN, ISSUE_LEGACY_OAUTH_RESTART)
 
 
-_ISSUE_BY_KIND = {
-    "package": ISSUE_PACKAGE_FAILED,
-    "restart": ISSUE_RESTART_NEEDED,
-    "start": ISSUE_START_FAILED,
-}
-
-
-def _create_issue(
-    hass: HomeAssistant, entry: ConfigEntry, kind: str, detail: str
-) -> None:
-    """File the repair issue matching the failure ``kind`` (package / start).
-
-    Exhaustive lookup on purpose: an unknown kind is a coding error and must
-    raise here rather than silently filing the wrong user-facing repair issue.
-    A package failure is fixable: its fix flow reinstalls the server. A
-    restart failure's fix flow restarts Home Assistant.
-    """
-    issue_id = _ISSUE_BY_KIND[kind]
-    if kind in ("package", "restart"):
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            issue_id,
-            is_fixable=True,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key=issue_id,
-            data={"entry_id": entry.entry_id, "detail": detail},
-        )
-        return
-    ir.async_create_issue(
-        hass,
-        DOMAIN,
-        issue_id,
-        is_fixable=False,
-        severity=ir.IssueSeverity.ERROR,
-        translation_key=issue_id,
-        translation_placeholders={"detail": detail},
-    )
-
-
 def _create_token_issue(hass: HomeAssistant, entry: ConfigEntry, reason: str) -> None:
     """Ask for a replacement administrator token; its fix flow takes one.
 
@@ -584,7 +545,9 @@ def _read_min_component_version() -> str | None:
     server layouts that do not expose the constant by returning None (skip).
     """
     try:
-        from ha_mcp.tools.tools_filesystem import MIN_COMPONENT_VERSION
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.tools.tools_filesystem import (
+            MIN_COMPONENT_VERSION,
+        )
     except ImportError, AttributeError:
         return None
     return str(MIN_COMPONENT_VERSION)
@@ -596,10 +559,7 @@ async def _async_check_component_compat(
     """File/clear the component-outdated repair issue for the running server.
 
     The ha-mcp server declares the minimum custom-component version it needs
-    (``MIN_COMPONENT_VERSION``). Each component release pins the server it was
-    built with, so only a pip-spec override can install a server that expects
-    a newer component. When it does, surface a WARNING repair issue pointing
-    at the component update; clear it once the component is new enough.
+    (``MIN_COMPONENT_VERSION``). Surface a warning until the component meets it.
 
     Advisory only — it must never block or fail server startup, so an
     unexpected error is logged (visible, not silent) and swallowed rather than

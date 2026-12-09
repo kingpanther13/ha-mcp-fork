@@ -48,8 +48,7 @@ def test_a_staging_failure_after_the_token_is_written_still_removes_it(
 ) -> None:
     """The leaked directory is the one that matters: it holds an injected token.
 
-    The embedded lane's wheel build is the last staging step, after the token
-    is written; with no ``uv`` on the PATH it fails the way a broken build does.
+    An invalid component source fails during staging after the token is written.
     """
     token = "ghp_staged_token_must_not_survive"
     # Staging fails before the container starts, so nothing connects to it.
@@ -58,11 +57,11 @@ def test_a_staging_failure_after_the_token_is_written_still_removes_it(
     )
     monkeypatch.setenv("GITHUB_TOKEN", token)
     monkeypatch.setenv("E2E_BACKEND", "embedded")
-    no_tools = tmp_path / "no-tools"
-    no_tools.mkdir()
-    monkeypatch.setenv("PATH", str(no_tools))
+    source = tmp_path / "missing-component"
+    source.write_text("not a component directory")
+    monkeypatch.setenv("HA_MCP_TEST_COMPONENT", str(source))
 
-    with pytest.raises(FileNotFoundError, match="uv"):
+    with pytest.raises(NotADirectoryError, match="missing-component"):
         next(session.fixture())
 
     staged = session.staged_dir()

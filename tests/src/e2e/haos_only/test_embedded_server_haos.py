@@ -12,8 +12,7 @@ broken and that the container lane cannot reach —
   against a real Supervised Home Assistant with ``SUPERVISOR_TOKEN`` in the env
   — is the regression signal that the embedded-mode routing
   (``src/ha_mcp/_version.py`` / ``config.py``) takes its non-add-on branch.
-* Real-HAOS ``install_package`` behavior: enabling the entry runs HA's runtime
-  requirement install of the fastmcp tree inside the HAOS core container.
+* Load the bundled server and native libraries inside the HAOS Core container.
 * Host networking / webhook ingress: the request path is
   ``http://<vm>:8123/api/webhook/<id>`` → the mcp_webhook handler →
   ``127.0.0.1:9584`` (the in-process server), all inside HAOS.
@@ -23,12 +22,8 @@ broken and that the container lane cannot reach —
 
 How the entry gets here: the bake seeds a DISABLED in-process server config entry
 into the qcow2 (``build_image._stage_embedded_server_integration``) and the
-conftest HAOS branch delivers a wheel built from the checkout into ``/config`` +
-rewrites the entry's ``pip_spec`` to it
-(``haos_runtime.stage_embedded_server_wheel_in_qcow2``). The module fixture below
-enables the entry (``config_entries/disable`` with ``disabled_by=null``) so the
-multi-minute bring-up only runs on this test's session, then waits for the
-server to install itself, start, and register the webhook.
+conftest stages the component from the checkout. The fixture enables the entry
+and waits for the server to answer through the webhook.
 
 Every unit of the webhook / manager / flow logic is covered hermetically in
 ``tests/src/unit/test_{embedded_server,mcp_webhook,embedded_setup,...}.py``; this
@@ -51,7 +46,6 @@ from haos_runtime import (
     HA_MCP_SERVER_SECRET_PATH,
     HA_MCP_SERVER_WEBHOOK_ID,
     enable_config_entry,
-    read_embedded_staging_status,
     ssh_exec,
 )
 
@@ -177,19 +171,8 @@ def embedded_server(
             break
         time.sleep(_READY_POLL_S)
     if not ready:
-        # The pre-boot wheel staging logs to a session-fixture logger that CI
-        # does not capture, so read its recorded outcome and fold it in — this
-        # distinguishes "wheel delivery failed" from "delivery ok but the in-VM
-        # install/start failed" without digging through the diagnostics artifact.
-        staging = read_embedded_staging_status()
         raise AssertionError(
-            "The in-process in-process MCP server did not become reachable via its "
-            f"webhook within {_READY_TIMEOUT_S}s of enabling {HA_MCP_SERVER_ENTRY_ID}. "
-            f"Wheel-staging status for this worker: {staging}. "
-            "If staging ok=True, the runtime pip install of the fastmcp tree or "
-            "the server thread start failed (see <worker>/ha-core-runtime.log in the HAOS "
-            "diagnostics artifact); if ok=False or None, the checkout wheel never "
-            "reached the VM (haos_runtime.stage_embedded_server_wheel_in_qcow2)."
+            f"The bundled server did not answer within {_READY_TIMEOUT_S}s; see ha-core-runtime.log"
         )
     yield base_url, session_id, info
 
@@ -225,7 +208,7 @@ class TestEmbeddedServerOnHaos:
         path (Supervisor-direct routing) unless the integration set
         ``HA_MCP_EMBEDDED`` before the first ``ha_mcp`` import. The tool ran
         against the real HA instance and returned content, which means the whole
-        embedded chain — runtime install, server thread, loopback REST/WS client,
+        embedded chain — bundle import, server thread, loopback REST/WS client,
         webhook ingress — works end to end on real HAOS.
         """
         base_url, session_id, _ = embedded_server

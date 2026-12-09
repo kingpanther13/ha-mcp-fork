@@ -31,9 +31,9 @@ from custom_components.ha_mcp_tools import (
     SERVICE_SET_ALLOWED_PATHS,
     settings_transfer,
 )
+from custom_components.ha_mcp_tools.bundled_server import server_module
 from custom_components.ha_mcp_tools.config_flow import HaMcpToolsConfigFlow
 from custom_components.ha_mcp_tools.const import DOMAIN, SERVER_CONFIG_SUBDIR
-from ha_mcp import settings_transfer as server_transfer
 from ha_mcp.policy.model import Policy
 from ha_mcp.policy.persistence import load_policy
 from ha_mcp.utils.config_write_lock import config_file_lock
@@ -259,7 +259,9 @@ async def test_original_import_error_survives_undo_failure(
         raise TimeoutError("private undo detail")
 
     monkeypatch.setattr(type(hass.config_entries), "async_update_entry", fail_entry)
-    monkeypatch.setattr(server_transfer, "rollback_server_settings", fail_undo)
+    monkeypatch.setattr(
+        server_module("settings_transfer"), "rollback_server_settings", fail_undo
+    )
     with pytest.raises(FileNotFoundError) as caught:
         await settings_transfer.async_import(hass, candidate)
     assert caught.value is primary
@@ -632,11 +634,13 @@ async def test_broken_server_package_is_logged_not_hidden(
 
     class BrokenDependency(importlib.abc.MetaPathFinder):
         def find_spec(self, name: str, path: object, target: object = None) -> None:
-            if name == "ha_mcp.settings_transfer":
+            if name == module.__name__:
                 raise ImportError("a dependency of the package is broken")
 
-    monkeypatch.delitem(sys.modules, "ha_mcp.settings_transfer")
-    monkeypatch.delattr("ha_mcp.settings_transfer")
+    module = server_module("settings_transfer")
+    monkeypatch.delitem(sys.modules, module.__name__)
+    parent, _, name = module.__name__.rpartition(".")
+    monkeypatch.delattr(sys.modules[parent], name)
     monkeypatch.setattr(sys, "meta_path", [BrokenDependency(), *sys.meta_path])
     with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
         await settings_transfer.async_export(hass)
