@@ -1,0 +1,33 @@
+name: Audit 3308 Core vocabulary overlap
+on:
+  push:
+    branches: [audit/3308-core-overlap-20261209]
+    paths:
+      - 'audit/3308/scan.py'
+      - '.github/workflows/oneoff-3308.yml'
+permissions:
+  contents: read
+jobs:
+  scan:
+    if: github.repository == 'kingpanther13/ha-mcp-fork'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Read Core 2026.12.1 and scan both HA-MCP revisions
+        run: |
+          mkdir -p "$RUNNER_TEMP/core" "$RUNNER_TEMP/old" "$RUNNER_TEMP/results"
+          curl -fsSL --retry 3 https://codeload.github.com/home-assistant/core/tar.gz/75c9cebdc3bfc891520c653592443fd8d13ca88c | tar xz --strip-components=1 -C "$RUNNER_TEMP/core"
+          python audit/3308/scan.py "$RUNNER_TEMP/core" > "$RUNNER_TEMP/results/current.jsonl"
+          git archive 1b40fb879d72b13fd41fc695e1a681431718e4e5 src/ha_mcp custom_components/ha_mcp_tools | tar x -C "$RUNNER_TEMP/old"
+          cd "$RUNNER_TEMP/old"
+          python "$GITHUB_WORKSPACE/audit/3308/scan.py" "$RUNNER_TEMP/core" > "$RUNNER_TEMP/results/original-revision.jsonl"
+          wc -l "$RUNNER_TEMP/results/"*.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scan-findings
+          path: ${{ runner.temp }}/results
