@@ -7,7 +7,8 @@ registration (this component's own collaborators) are replaced.
 
 from __future__ import annotations
 
-import importlib
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -17,7 +18,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.ha_mcp_tools import async_setup_entry, bundled_server, yaml_rt
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools import embedded_setup as esetup
 from custom_components.ha_mcp_tools.const import (
     DATA_MANAGER,
@@ -52,20 +53,43 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> _Collaborators:
 class TestBringUpRepairs:
     """Each failure kind files the repair issue whose fix flow addresses it."""
 
-    async def test_incomplete_marketplace_download_can_report_its_own_import_error(
-        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    def test_incomplete_marketplace_download_can_report_its_own_import_error(
+        self, tmp_path: Path
     ) -> None:
-        entry = add_server_entry(hass)
-        try:
-            with monkeypatch.context() as patch:
-                patch.setattr(bundled_server, "BUNDLE", tmp_path)
-                await hass.async_add_executor_job(importlib.reload, yaml_rt)
-                assert not await async_setup_entry(hass, entry)
-                issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
-                assert issue and not issue.is_fixable and issue.translation_placeholders
-                assert "ruamel_yaml" in issue.translation_placeholders["detail"]
-        finally:
-            await hass.async_add_executor_job(importlib.reload, yaml_rt)
+        components = tmp_path / "custom_components"
+        components.mkdir()
+        (components / "__init__.py").touch()
+        shutil.copytree(
+            bundled_server.BUNDLE.parent,
+            components / DOMAIN,
+            ignore=shutil.ignore_patterns("bundle", "__pycache__"),
+        )
+        # A reload retains previously imported YAML types and masks a broken download.
+        probe = """
+import asyncio
+from pathlib import Path
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant.common import MockConfigEntry
+
+from custom_components.ha_mcp_tools import async_setup_entry
+from custom_components.ha_mcp_tools.const import CONF_ENTRY_TYPE, DOMAIN, ISSUE_PACKAGE_FAILED
+
+async def check():
+    hass = HomeAssistant(str(Path.cwd()))
+    await ir.async_load(hass, load_empty=True)
+    for kind in ("tools", "server"):
+        entry = MockConfigEntry(domain=DOMAIN, data={CONF_ENTRY_TYPE: kind})
+        assert not await async_setup_entry(hass, entry)
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
+        assert issue and not issue.is_fixable and issue.translation_placeholders
+        assert "ruamel_yaml" in issue.translation_placeholders["detail"]
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_PACKAGE_FAILED)
+
+asyncio.run(check())
+"""
+        subprocess.run([sys.executable, "-c", probe], cwd=tmp_path, check=True)
 
     async def test_shadowed_private_dependency_prevents_start_and_explains_why(
         self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch

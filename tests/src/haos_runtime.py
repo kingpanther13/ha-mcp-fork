@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import shutil
 import socket
 import ssl
 import subprocess
@@ -92,9 +93,9 @@ HA_MCP_TEST_SECRET_PATH = "/mcp_e2e_test_path"
 # HA-MCP Server config-entry constants (#1527). The in-process server is
 # a SECOND config entry of the ha_mcp_tools component (``entry_type="server"``);
 # the bake seeds it DISABLED into the qcow2's .storage/core.config_entries
-# (build_image._stage_embedded_server_integration); stage_embedded_server_wheel_in_qcow2
-# below delivers a checkout-built wheel and rewrites the entry's pip_spec to point
-# at it, and the HAOS embedded-server E2E
+# (build_image._stage_embedded_server_integration). Before boot the worker
+# refreshes the component from the checkout and stages the test credential.
+# The HAOS embedded-server E2E
 # (tests/src/e2e/haos_only/test_embedded_server_haos.py) enables the entry then
 # drives the webhook. These MUST stay in sync with the copies in
 # tests/haos_image_build/build_image.py (kept manually, like
@@ -591,41 +592,68 @@ def set_embedded_admin_token(doc: dict[str, Any], admin_token: str) -> bool:
     return False
 
 
-def stage_embedded_admin_token(image_path: Path, admin_token: str) -> None:
-    """Attach the test administrator's token to the baked embedded server entry."""
-    storage = "/supervisor/homeassistant/.storage"
+def stage_embedded_component_in_qcow2(
+    image_path: Path, admin_token: str, *, credential_required: bool
+) -> str | None:
+    """Replace the baked component and stage its server credential before boot.
+
+    A read failure can be reported to just the embedded smoke fixture on other
+    lanes. Once a write starts, any failure aborts the boot on every lane.
+    """
+    home = "/supervisor/homeassistant"
+    storage = f"{home}/.storage"
+    components = f"{home}/custom_components"
+    source = (
+        Path(__file__).resolve().parents[2] / "custom_components" / HA_MCP_SERVER_DOMAIN
+    )
+    mount = ["-a", str(image_path), "run", ":", "mount", "/dev/sda8", "/", ":"]
     with tempfile.TemporaryDirectory() as directory:
-        mount = [
+        local = Path(directory) / "core.config_entries"
+        payload = Path(directory) / HA_MCP_SERVER_DOMAIN
+        shutil.copytree(
+            source, payload, ignore=shutil.ignore_patterns("__pycache__", "*.py[co]")
+        )
+        write = [
             "guestfish",
             "--rw",
-            "-a",
-            str(image_path),
-            "run",
+            *mount,
+            "rm-rf",
+            f"{components}/{HA_MCP_SERVER_DOMAIN}",
             ":",
-            "mount",
-            "/dev/sda8",
-            "/",
-            ":",
+            "copy-in",
+            str(payload),
+            components,
         ]
-        subprocess.run(
-            [*mount, "copy-out", f"{storage}/core.config_entries", directory],
-            check=True,
-            capture_output=True,
-            timeout=180,
-        )
-        local = Path(directory) / "core.config_entries"
-        doc = json.loads(local.read_text(encoding="utf-8"))
-        if not set_embedded_admin_token(doc, admin_token):
-            raise ValueError(
-                "The baked Home Assistant image has no embedded server entry"
+        error = None
+        try:
+            subprocess.run(
+                [
+                    "guestfish",
+                    "--ro",
+                    *mount,
+                    "copy-out",
+                    f"{storage}/core.config_entries",
+                    directory,
+                ],
+                check=True,
+                capture_output=True,
+                timeout=180,
             )
-        local.write_text(json.dumps(doc), encoding="utf-8")
-        subprocess.run(
-            [*mount, "copy-in", str(local), storage],
-            check=True,
-            capture_output=True,
-            timeout=180,
-        )
+            doc = json.loads(local.read_text(encoding="utf-8"))
+            if not set_embedded_admin_token(doc, admin_token):
+                raise ValueError(
+                    "The baked Home Assistant image has no embedded server entry"
+                )
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
+            if credential_required:
+                raise
+            error = f"Could not read the embedded server entry from {image_path}: {exc}"
+        else:
+            local.write_text(json.dumps(doc), encoding="utf-8")
+            write.extend([":", "copy-in", str(local), storage])
+
+        subprocess.run(write, check=True, capture_output=True, timeout=180)
+        return error
 
 
 # HA config dir inside the qcow2 (``/config`` on HAOS) and the in-process
@@ -787,7 +815,7 @@ def stage_embedded_server_feature_flags_in_qcow2(
     short-circuited by Supervisor.
 
     Delivered pre-boot via guestfish (mkdir-p the data dir + copy-in the file),
-    the same offline-qcow2 mechanism as ``stage_embedded_server_wheel_in_qcow2``
+    the same offline-qcow2 mechanism as ``stage_embedded_component_in_qcow2``
     and the recorder / Marketplace-token refreshers — deterministic (present before HA
     boots and before the entry is enabled) with no post-boot service-availability
     or ordering dependency, which is why it's preferred over calling the baked

@@ -191,7 +191,7 @@ def ha_container_with_fresh_config(request, in_process_data_dir):  # noqa: PLR09
         inaddon = is_haos_inaddon_mode()
         haos_embedded = is_haos_embedded_mode()
         haos_stdio = is_haos_stdio_mode()
-        image_path = _prepare_haos_image(
+        image_path, token_error = _prepare_haos_image(
             base_image_path, inaddon, haos_embedded, haos_stdio
         )
         with boot_haos_qemu(image_path) as base_url:
@@ -233,6 +233,7 @@ def ha_container_with_fresh_config(request, in_process_data_dir):  # noqa: PLR09
                     # to match the container embedded backend's key so mcp_client's
                     # HTTP-transport branch is shared.
                     "embedded_webhook_url": embedded_webhook_url,
+                    "embedded_token_error": token_error,
                 }
             finally:
                 _dump_haos_session_logs(base_url, token, inaddon)

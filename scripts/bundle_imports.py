@@ -68,6 +68,19 @@ def write_relocations(wheels: list[Path], output: Path) -> None:
 
 def relocate_providers(member: str, source: str) -> str:
     """Resolve protocol classes and distribution entry points in the private runtime."""
+    if member in {
+        "pygments/lexers/_mapping.py",
+        "pygments/formatters/_mapping.py",
+        "pygments/styles/_mapping.py",
+        "pygments/styles/__init__.py",
+    }:
+        # Only relocate builtin targets. Third-party Pygments entry points
+        # resolve through their owning distributions.
+        source = re.sub(
+            r"""(['"])pygments\.(lexers|formatters|styles)\.""",
+            rf"\1{PREFIX}.pygments.\2.",
+            source,
+        )
     if member == "dns/rdata.py":
         source = source.replace('"dns.rdtypes"', f'"{PREFIX}.dns.rdtypes"')
     if member == "opentelemetry/util/_importlib_metadata.py":

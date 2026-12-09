@@ -258,7 +258,6 @@ Configure there just reports that.)
 | **Server port** | `9584` | Local TCP port the server listens on. `9584` avoids the app's `9583` so an existing app install does not conflict. |
 | **Network access** | this machine only (`127.0.0.1`) for new installs | `127.0.0.1` restricts direct access to the Home Assistant machine. Local network makes the port reachable on your LAN with the secret path as the credential, like the app: over IPv4, and over IPv6 from the local network only (extra IPv6 networks can be allowed under **Extra IPv6 networks allowed** in the settings panel). The webhook and panel work either way. Entries created before setup asked for it keep local network unless you change it. |
 | **Authentication mode** | as chosen at setup (`ha_auth` when remote access was left disabled) | `none`: the secret webhook URL is the credential. `ha_auth`: clients sign in with your Home Assistant account. `legacy`: self-hosted OAuth with a static Client ID + Secret, for clients that need a credential to paste. See [Security](#security). |
-
 | **Home Assistant URL for the server (advanced)** | empty (derived from your HA's http config) | How the in-process server reaches Home Assistant. Empty derives the URL from your instance's real port, SSL setting and listen address: loopback by default, or the first listen address when you restricted them under HTTP server settings. An SSL-enabled HA is reached with certificate verification off, since its certificate is issued for its hostname rather than this address. The `ha_auth` sign-in always uses the derived route for its token exchange. Only set a value when the server must take a different route entirely. |
 | **Remote access via webhook** | off for new installs (as chosen at setup) | Turn off for local-only mode: the webhook is never registered, so Home Assistant (including Nabu Casa) cannot reach the server at all. Direct port access and the sidebar panel keep working. |
 | **Turn access off after a restart** | off | Start with the **Access** switch off after every Home Assistant restart, instead of keeping its last state. Enable the switch first: while it is disabled, nothing can turn access back on. See [Turning access on and off](#turning-access-on-and-off). |
@@ -512,9 +511,12 @@ version you must **restart Home Assistant** for the update to take effect.
 working MCP session. Without one, open the **HA-MCP integration**
 page, open the **⋮** menu of either entry and choose **Download
 diagnostics** (the item appears only while the entry is loaded), then attach the
-file to your issue. It lists the component version and the installed server
-version, each entry's state, whether the server is running, the last startup
-error, and the webhook auth mode. Secrets such as the webhook ID, the access
+file to your issue. It lists each entry's state, whether the server is running,
+the last startup error, and the webhook auth mode. It also reports the server
+version the component expects and the distribution version read from the installed
+server wheel. A Marketplace dev snapshot can have a newer release stamp than
+the wheel it ships. An unreadable or missing wheel reports no installed version.
+Secrets such as the webhook ID, the access
 token or OAuth credentials are left out, and any that appear in the startup
 error are replaced with `**REDACTED**`. The file only reports whether an external URL is set.
 

@@ -25,6 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
+from custom_components.ha_mcp_tools import embedded_read_only
 from custom_components.ha_mcp_tools import switch as switch_platform
 from custom_components.ha_mcp_tools.const import (
     DATA_ACCESS_ENABLED,
@@ -112,6 +113,23 @@ def test_read_only_write_never_cold_imports_the_server_package(
     assert json.loads((tmp_path / "feature_flags.json").read_text()) == {
         "read_only_mode": True
     }
+
+
+def test_read_only_switch_reports_an_unreadable_bundle_inventory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def missing_inventory():
+        raise FileNotFoundError("wheels.json")
+
+    monkeypatch.delitem(
+        sys.modules,
+        "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
+        raising=False,
+    )
+    monkeypatch.setattr(embedded_read_only, "prepare_server", missing_inventory)
+    with pytest.raises(embedded_read_only.ReadOnlyStateError) as caught:
+        embedded_read_only.read_only_mode(tmp_path)
+    assert isinstance(caught.value.__cause__, FileNotFoundError)
 
 
 def test_an_older_server_without_runtime_config_can_still_start(

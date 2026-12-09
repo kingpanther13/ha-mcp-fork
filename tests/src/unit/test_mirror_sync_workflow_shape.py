@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -577,6 +578,17 @@ class TestStampComponentVersion:
             'BUNDLED_SERVER_VERSION = "9.0.0.dev2"'
             in (component / "const.py").read_text()
         )
+
+    def test_stable_stamp_replaces_a_dev_build(self, component: Path) -> None:
+        dev = _stamp(component, "9.0.0", "9.0.0.dev1", dist="ha-mcp-dev")
+        assert dev.returncode == 0, dev.stderr
+
+        stable = _stamp(component, "9.0.0", "9.0.0")
+
+        assert stable.returncode == 0, stable.stderr
+        constants = runpy.run_path(str(component / "const.py"))
+        assert constants["COMPONENT_VERSION"] == "9.0.0"
+        assert constants["BUNDLED_SERVER_VERSION"] == "9.0.0"
 
     def test_keeps_the_other_requirements(self, component: Path) -> None:
         before = json.loads((component / "manifest.json").read_text())["requirements"]

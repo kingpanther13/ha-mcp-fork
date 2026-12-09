@@ -98,7 +98,7 @@ def _wait_for_embedded(base: str) -> str | None:
     while time.monotonic() < deadline:
         try:
             ready, session = _initialize(base)
-        except requests.ConnectionError:
+        except requests.ConnectionError, requests.Timeout:
             ready = False
         if ready:
             return session
@@ -110,10 +110,14 @@ def _foreign_state(base: str) -> dict:
     url = f"{base}/api/states/{_ENTITY}"
     deadline = time.monotonic() + 90
     while time.monotonic() < deadline:
-        response = requests.get(url, headers=_HEADERS, timeout=5)
-        if response.ok:
-            return response.json()
-        assert response.status_code == 404, response.text
+        try:
+            response = requests.get(url, headers=_HEADERS, timeout=5)
+        except requests.ConnectionError, requests.Timeout:
+            pass  # Core can restart or stall while the integration is loading.
+        else:
+            if response.ok:
+                return response.json()
+            assert response.status_code == 404, response.text
         time.sleep(1)
     raise AssertionError(
         "Core did not set up the integration requiring uncalled-for 0.2.0"

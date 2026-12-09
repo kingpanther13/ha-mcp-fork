@@ -164,8 +164,7 @@ def _build_yaml() -> ruamel_yaml.YAML:
 class _YAMLStorage(threading.local):
     """Thread-local storage for ruamel.yaml instances."""
 
-    def __init__(self) -> None:
-        self.yaml = _build_yaml()
+    yaml: ruamel_yaml.YAML
 
 
 _STORAGE = _YAMLStorage()
@@ -181,6 +180,8 @@ def make_yaml() -> ruamel_yaml.YAML:
     Thread-local storage is used because ruamel.yaml instances are not
     thread-safe.
     """
+    if BUNDLE_ERROR is not None:
+        raise BUNDLE_ERROR
     try:
         return _STORAGE.yaml
     except AttributeError:

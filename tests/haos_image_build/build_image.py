@@ -2182,9 +2182,8 @@ def _stage_embedded_server_integration(staging: Path) -> None:
     server config entry with the webhook id / secret / options the HAOS
     embedded-server E2E addresses. The entry is ``disabled_by="user"`` so the
     multi-minute server bring-up only fires when the test enables it — every
-    other HAOS session boots with the entry present but inert. The ``pip_spec``
-    is a placeholder; the _conftest_haos.py HAOS branch rewrites it to a ``file://`` wheel
-    built from the checkout before boot.
+    other HAOS session boots with the entry present but inert. Before boot the
+    worker refreshes the component from the checkout and sets the test credential.
     """
     ce_path = staging / ".storage" / "core.config_entries"
     ce_data = json.loads(ce_path.read_text())

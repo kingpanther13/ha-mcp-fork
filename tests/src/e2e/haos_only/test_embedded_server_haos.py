@@ -53,9 +53,7 @@ from ..utilities.streamable_http import parse_mcp_response
 
 LOG = logging.getLogger(__name__)
 
-# Enabling the entry kicks off a runtime pip install of the whole fastmcp tree
-# inside HAOS — minutes on the resource-constrained QEMU guest — before the
-# webhook answers. Poll the webhook, never sleep-then-assert.
+# Allow a cold QEMU guest to load the bundled server and bind its listener.
 _READY_TIMEOUT_S = 600
 _READY_POLL_S = 5
 
@@ -143,9 +141,11 @@ def embedded_server(
     """Enable the baked in-process server entry and wait for its webhook to answer.
 
     Yields ``(base_url, session_id, container_info)`` once the in-process server
-    has installed itself, started, and registered its ingress webhook.
+    has started and registered its ingress webhook.
     """
     info = ha_container_with_fresh_config
+    if error := info["embedded_token_error"]:
+        pytest.fail(error)
     base_url = info["base_url"]
     token = info["token"]
 
@@ -164,7 +164,7 @@ def embedded_server(
         try:
             ready, session_id = _initialize(base_url)
         except requests.exceptions.RequestException:
-            # Bring-up still installing/starting — the webhook 404s / connection
+            # During bring-up the webhook 404s / connection
             # resets until mcp_webhook registers. Retry until the deadline.
             ready = False
         if ready:
