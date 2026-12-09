@@ -360,10 +360,9 @@ manifests, then `uv lock`, which takes the new Core's requirement pins, then
 `scripts/check_ha_constraint_alignment.py --sync-lock`, which moves the
 runtime packages Core pins only in `package_constraints.txt` (pydantic,
 httpx). Fast Checks compare the lock with that file on every pull request
-(they warn instead when the file is unreachable). Dependabot ignores the
-runtime dependencies Core pins exactly, the capped packages and the
-integration pins, since a bump of one would only fail that check, the caps
-or the unit tests.
+(they warn instead when the file is unreachable). Dependabot leaves Core's
+exact runtime and integration pins to the Core update. Renovate also owns
+the bundled dependencies so that each lock update ships its regenerated wheels.
 
 The dev webhook proxy's Python base digest update runs
 `python3 -I scripts/webhook_proxy_sync.py --direction bump --bump dev --base-image-refresh`,
