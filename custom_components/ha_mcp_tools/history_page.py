@@ -6,9 +6,10 @@ import importlib.util
 from collections.abc import Callable
 from datetime import datetime
 from functools import cache, partial
-from pathlib import Path
 from typing import TYPE_CHECKING, Any
+from zipimport import zipimporter
 
+from .bundled_server import BUNDLE
 from .core_contract import validate_request
 
 if TYPE_CHECKING:
@@ -21,21 +22,13 @@ CAPABILITY = "history_page"
 
 @cache
 def _summarize_states() -> Callable[..., dict[str, Any]]:
-    """The server's summary, loaded from its file so its package is not imported."""
-    package = importlib.util.find_spec("ha_mcp")
-    if package is None or not package.submodule_search_locations:
-        raise ImportError("the ha-mcp server package is not installed")
-    path = Path(next(iter(package.submodule_search_locations))) / "history_summary.py"
-    spec = importlib.util.spec_from_file_location("ha_mcp_tools_history_summary", path)
-    if not path.is_file() or spec is None or spec.loader is None:
-        # A server wheel from before the file existed: remove once the
-        # manifest pins a release that has it.
-        legacy: Callable[..., dict[str, Any]] = importlib.import_module(
-            "ha_mcp.tools.history_response"
-        ).summarize_states
-        return legacy
+    """Read the stdlib-only helper without unpacking the embedded server."""
+    loader = zipimporter(str(BUNDLE / "server.whl" / "ha_mcp"))
+    spec = loader.find_spec(f"{__package__}._bundled.ha_mcp.history_summary")
+    if spec is None:
+        raise ImportError("The bundled server wheel is missing history_summary.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    loader.exec_module(module)
     summarize: Callable[..., dict[str, Any]] = module.summarize_states
     return summarize
 

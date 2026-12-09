@@ -7,6 +7,7 @@ recorded after the tool's ``now`` comes back from Core as it would when Core's
 clock runs ahead of the reading the tool took before its query.
 """
 
+import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta, tzinfo
 from typing import Any, Self
@@ -29,6 +30,24 @@ _START = 1_700_000_000.0
 _BEFORE = -100.0
 # After every window: no recorded time lies in the tool's future.
 _LATER = 10 * 86400.0
+
+
+def test_component_summary_without_a_public_server(monkeypatch):
+    from custom_components.ha_mcp_tools import _bundled
+    from custom_components.ha_mcp_tools.history_page import _page, _summarize_states
+
+    monkeypatch.setitem(sys.modules, "ha_mcp", None)
+    before = list(_bundled.__path__)
+    _summarize_states.cache_clear()
+    _, page = _page(
+        "sensor.example",
+        [{"s": "on", "lu": 5}],
+        msg={"summary_until": 10, "limit": 1},
+        start=5,
+    )
+
+    assert page["summary"]["states"]["on"]["duration_s"] == 5
+    assert list(_bundled.__path__) == before
 
 
 @pytest.fixture
