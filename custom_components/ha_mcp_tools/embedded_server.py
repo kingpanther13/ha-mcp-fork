@@ -84,6 +84,7 @@ from .embedded_listen import (
     DirectListener,
     async_probe_loopback,
     default_host_origin_guard_off,
+    unanswered_failure,
 )
 from .embedded_read_only import prepare_runtime_config
 from .embedded_worker_teardown import (
@@ -129,6 +130,10 @@ READY_STALL_TIMEOUT_SECONDS = 90.0
 # the HAOS e2e lane's own 600s readiness deadline.
 READY_TOTAL_CAP_SECONDS = 600.0
 READY_POLL_INTERVAL_SECONDS = 0.5
+READY_PROBE_TIMEOUT_SECONDS = 5.0
+# A started server that accepts connections but answers no request for this
+# long runs on a package replaced under it (#3335): only a restart helps.
+READY_UNANSWERED_SECONDS = 30.0
 
 # How long to wait for the worker thread to exit on stop before giving up and
 # leaking it rather than blocking HA shutdown.
@@ -169,12 +174,15 @@ class EmbeddedServerError(Exception):
     ``kind`` classifies the failure so the caller can file the matching repair
     issue: ``"package"`` for a pip install / import failure, ``"token"`` when
     there is no usable Home Assistant credential (the message is the reason's
-    translation key), ``"start"`` for everything else (thread crash,
-    readiness timeout).
+    translation key), ``"restart"`` when the started server answers no request
+    (#3335), ``"start"`` for everything else (thread crash, readiness timeout).
     """
 
     def __init__(
-        self, message: str, *, kind: Literal["package", "start", "token"] = "start"
+        self,
+        message: str,
+        *,
+        kind: Literal["package", "restart", "start", "token"] = "start",
     ) -> None:
         """Store the message and the failure ``kind``."""
         super().__init__(message)
@@ -293,6 +301,7 @@ class EmbeddedServerManager:
         self._stop_event: asyncio.Event | None = None
         self._stop_requested = threading.Event()
         self._thread_exc: BaseException | None = None
+        self._unanswered_since: float | None = None
         # A worker that refused to die within the stop-join timeout (e.g.
         # wedged in a slow cold import). Tracked so the next start can skip
         # the module purge while it might still be importing.
@@ -1671,6 +1680,7 @@ class EmbeddedServerManager:
         start = self._hass.loop.time()
         last_progress = start
         last_signature = self._progress_signature()
+        self._unanswered_since = None
         while True:
             if self._thread_exc is not None:
                 raise _worker_startup_failure(self._thread_exc)
@@ -1713,17 +1723,30 @@ class EmbeddedServerManager:
         raise EmbeddedServerError(failure)
 
     async def _async_server_ready(self) -> bool:
-        """Return True once this worker's uvicorn serves and loopback reaches it.
+        """Return True once this worker's uvicorn answers a request on loopback.
 
         A loopback connect alone also succeeds when another process already
-        holds the port, which reported a dead server as running (#2915).
+        holds the port, which reported a dead server as running (#2915), and
+        when the server drops every request (#3335): that one asks for a
+        restart once it has lasted ``READY_UNANSWERED_SECONDS``.
         """
         server = self._uv_server
-        return bool(server and server.started) and await self._async_probe_port()
-
-    async def _async_probe_port(self) -> bool:
-        """Return True if a loopback TCP connection to the server port succeeds."""
-        return await async_probe_loopback(self._port, READY_POLL_INTERVAL_SECONDS)
+        if not (server and server.started):
+            return False
+        answered = await async_probe_loopback(self._port, READY_PROBE_TIMEOUT_SECONDS)
+        if answered is not False:
+            self._unanswered_since = None
+            return bool(answered)
+        now = self._hass.loop.time()
+        if self._unanswered_since is None:
+            self._unanswered_since = now
+        elif now - self._unanswered_since >= READY_UNANSWERED_SECONDS:
+            await self.async_stop()
+            raise EmbeddedServerError(
+                await self._hass.async_add_executor_job(unanswered_failure, self._port),
+                kind="restart",
+            )
+        return False
 
 
 # Worker threads that may still be executing their ha_mcp imports. Purging
