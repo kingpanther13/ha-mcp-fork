@@ -594,10 +594,10 @@ class EmbeddedServerManager:
         self._register_embedded_connection(access_token)
 
         # Imported here, in the worker thread, after the connection is registered.
+        import pydantic
         from custom_components.ha_mcp_tools._bundled.ha_mcp.server import (
             HomeAssistantSmartMCPServer,
         )
-        import pydantic
 
         fastmcp = server_module("_vendor.fastmcp")
         server_module("_vendor.fastmcp.utilities.logging").configure_logging(
