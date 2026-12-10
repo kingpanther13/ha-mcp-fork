@@ -43,6 +43,7 @@ async def check():
             else:
                 raise AssertionError("the audit completed without identifying Core's aliases")
             run.assert_called_once()
+        await manager.async_check_dependency_conflicts()
         verify_shared_distribution(distribution("httpx"))
 
 asyncio.run(check())
@@ -51,4 +52,5 @@ asyncio.run(check())
         [sys.executable, "-c", probe, str(tmp_path)],
         cwd=Path(__file__).resolve().parents[3],
         check=True,
+        timeout=300,
     )

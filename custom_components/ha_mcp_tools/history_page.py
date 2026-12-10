@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import zlib
 from collections.abc import Callable
 from datetime import datetime
 from functools import cache, partial
@@ -45,7 +46,7 @@ def _page(
         rows = [row for row in rows if row["lu"] < until]
         try:
             summarize = _summarize_states()
-        except (ImportError, OSError, SyntaxError) as err:
+        except (ImportError, OSError, SyntaxError, zlib.error) as err:
             raise _HistoryBundleError(
                 f"Cannot load the history summary from server.whl: {err}"
             ) from err

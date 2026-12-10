@@ -508,8 +508,12 @@ def describe_dependency_failure(
         sentences.append(
             "Restart Home Assistant to load the installed package version."
         )
-    elif loaded_errors or root_exc or pinners or any(not v.bundled for v in violations):
+    elif root_exc or pinners or any(not v.bundled for v in violations):
         sentences.append(_action_sentence(pinners))
+    elif loaded_errors:  # beside a bundle fault, whose Repair asks for a redownload
+        sentences.append(
+            "Restart Home Assistant to load the installed package version."
+        )
     return " ".join(sentences)
 
 

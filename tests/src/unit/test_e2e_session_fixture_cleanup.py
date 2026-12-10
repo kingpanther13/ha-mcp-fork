@@ -111,21 +111,25 @@ async def test_a_successful_session_removes_the_staged_config_after_the_containe
     async with running_home_assistant(hass):
         info = await hass.async_add_executor_job(next, generator)
     staged = Path(info["config_path"])
-    assert (staged / "custom_components/ha_mcp_tools/manifest.json").is_file()
-    assert await hass.async_add_executor_job(staged.is_dir), (
-        "the session needs its staged config while it runs"
-    )
-    assert session.request.finalizers, (
-        "cleanup must be registered for a successful session too"
-    )
+    try:
+        assert (staged / "custom_components/ha_mcp_tools/manifest.json").is_file()
+        assert await hass.async_add_executor_job(staged.is_dir), (
+            "the session needs its staged config while it runs"
+        )
+        assert session.request.finalizers, (
+            "cleanup must be registered for a successful session too"
+        )
 
-    generator.close()
+        generator.close()
 
-    assert await hass.async_add_executor_job(staged.is_dir), (
-        "the finalizer runs after the container block releases the bind mount; "
-        "removing the directory earlier would pull it out from under Home Assistant"
-    )
-    await hass.async_add_executor_job(session.request.finalize)
+        assert await hass.async_add_executor_job(staged.is_dir), (
+            "the finalizer runs after the container block releases the bind mount; "
+            "removing the directory earlier would pull it out from under Home Assistant"
+        )
+    finally:
+        # The helper's own SessionRequest: pytest never runs these finalizers.
+        generator.close()
+        await hass.async_add_executor_job(session.request.finalize)
     assert not await hass.async_add_executor_job(staged.exists), (
         "the finalizer must remove the staged config"
     )

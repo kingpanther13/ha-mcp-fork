@@ -60,12 +60,6 @@ def _assert_checkout_credentials_are_not_persisted(
     return checked
 
 
-def test_dev_environment_cannot_write_action_caches() -> None:
-    workflow = _workflow(_WORKFLOW_DIR / "dev-ha-env.yml")
-    for job in workflow["jobs"].values():
-        assert job.get("cache-mode", workflow.get("cache-mode")) in {"read", "none"}
-
-
 def test_pr_workflows_do_not_persist_checkout_credentials() -> None:
     checked_workflows = 0
     checked_checkouts = 0

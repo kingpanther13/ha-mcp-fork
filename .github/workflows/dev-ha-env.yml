@@ -53,10 +53,6 @@ on:
 permissions:
   contents: read
 
-# A manual dispatch can run a fork contributor's preview in the default
-# branch's cache scope. Limit the runner's cache token before checking it out.
-cache-mode: read
-
 concurrency:
   group: dev-ha-env-${{ inputs.track_ref }}-${{ inputs.platform }}-${{ inputs.server }}-${{ inputs.no_component }}
   cancel-in-progress: true
@@ -155,7 +151,11 @@ jobs:
         id: key
         working-directory: src
         run: |
-          # Use the same image key as the trusted HAOS cache-prime workflow.
+          # The exact key is the e2e lanes' (an image primed on master is
+          # reused as is). The component is baked into the image but the
+          # holder can replace it live, so a component-only change falls back
+          # to any image with the same base inputs (prefix) and the holder
+          # applies the branch's component at boot instead of a rebuild.
           hash=$(git ls-tree -r HEAD \
             tests/haos_image_build \
             tests/initial_test_state \
@@ -164,6 +164,11 @@ jobs:
             homeassistant-addon/app_options.json \
             | grep -v '\.md$' | sha256sum | cut -d' ' -f1 | head -c16)
           echo "cache-key=haos-image-$hash" >> "$GITHUB_OUTPUT"
+          tree() { git ls-tree -r HEAD "$@" | grep -v '\.md$' | sha256sum | cut -d' ' -f1 | head -c16; }
+          base=$(tree tests/haos_image_build tests/initial_test_state homeassistant-addon-webhook-proxy)
+          component=$(tree custom_components/ha_mcp_tools)
+          echo "base-prefix=haos-image-devenv-$base-" >> "$GITHUB_OUTPUT"
+          echo "devenv-key=haos-image-devenv-$base-$component" >> "$GITHUB_OUTPUT"
       - name: Restore HAOS image from cache
         if: inputs.platform == 'haos'
         id: restore-cache
@@ -171,6 +176,9 @@ jobs:
         with:
           path: /tmp/haos-test-image.qcow2
           key: ${{ steps.key.outputs.cache-key }}
+          restore-keys: |
+            ${{ steps.key.outputs.devenv-key }}
+            ${{ steps.key.outputs.base-prefix }}
       - name: Install QEMU + OVMF + libguestfs
         if: inputs.platform == 'haos'
         run: |
@@ -193,11 +201,26 @@ jobs:
           pip install -r tests/haos_image_build/requirements.txt
           python3 tests/haos_image_build/build_image.py --verbose \
             --output /tmp/haos-test-image.qcow2
+      - name: Save HAOS image to this fork's cache
+        if: inputs.platform == 'haos' && steps.restore-cache.outputs.cache-matched-key == ''
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/haos-test-image.qcow2
+          key: ${{ steps.key.outputs.cache-key }}
+      - name: Save HAOS image under its base key too
+        # Also after an exact hit, so the image an e2e prime left is reachable
+        # by prefix once this branch's component changes. Never after a prefix
+        # hit: that image carries another commit's component.
+        if: inputs.platform == 'haos' && (steps.restore-cache.outputs.cache-matched-key == '' || steps.restore-cache.outputs.cache-matched-key == steps.key.outputs.cache-key)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: /tmp/haos-test-image.qcow2
+          key: ${{ steps.key.outputs.devenv-key }}
+
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # renovate: datasource=github-releases depName=astral-sh/uv
           version: "0.13.11"
-          save-cache: false
       # setup-python's 3.14 links ubuntu-22.04's SQLite (3.37), older than Core's
       # recorder accepts, and that recorder writes the session's database. uv's
       # Python carries a current one.
@@ -233,7 +256,9 @@ jobs:
           DEVENV_MINUTES: ${{ inputs.minutes }}
           CPU_MAX: ${{ inputs.cpu_max }}
           DEVENV_TARGETS: ${{ github.workspace }}/targets.json
-          # Install the working tree's freshly built or published component.
+          # A prefix cache hit restored an image baked with another commit's
+          # component (neither the exact nor the current devenv key matched);
+          # the holder applies the branch's copy at boot.
           DEVENV_COMPONENT_STALE: ${{ inputs.platform == 'haos' && '1' || '' }}
         run: |
           [ "$DEVENV_MINUTES" -le 330 ] 2>/dev/null || DEVENV_MINUTES=330

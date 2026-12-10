@@ -425,9 +425,9 @@ def test_hold_dev_ha_env(ha_container_with_fresh_config: dict[str, Any]) -> None
     inst.start_server()
     Path(os.environ["DEVENV_TARGETS"]).write_text(json.dumps(inst.targets()))
     sha = git("rev-parse", "HEAD")
-    if inst.haos and os.environ.get("DEVENV_COMPONENT_STALE") == "1":
-        apply_stale_component(inst, sha)
     try:
+        if inst.haos and os.environ.get("DEVENV_COMPONENT_STALE") == "1":
+            apply_stale_component(inst, sha)
         inst.wait_server()
         log(sha=sha, backend=inst.backend, ready=True)
     except Exception as err:  # noqa: BLE001

@@ -286,13 +286,53 @@ def process_info(
     monkeypatch.setattr(bundled_server, "bundled_module", native_dependency)
 
 
-@pytest.mark.usefixtures("process_info")
-def test_a_package_gone_mid_scan_keeps_the_restart_message(
+CHANGED = "Loaded packages changed since Home Assistant started:"
+
+
+def _process_started_at_epoch(monkeypatch: pytest.MonkeyPatch, *, loads: bool) -> None:
+    """Every installed package then looks replaced after Home Assistant started."""
+    from custom_components.ha_mcp_tools import bundled_server
+
+    resolve = bundled_server.bundled_module
+    psutil = SimpleNamespace(Process=lambda: SimpleNamespace(create_time=lambda: 0.0))
+
+    def module(name: str) -> Any:
+        if name != "psutil":
+            return resolve(name)
+        if not loads:
+            raise ImportError("missing psutil native extension")
+        return psutil
+
+    monkeypatch.setattr(bundled_server, "bundled_module", module)
+
+
+@pytest.mark.parametrize("loads", [True, False])
+def test_the_restart_message_lists_changed_packages_only_when_psutil_loads(
+    monkeypatch: pytest.MonkeyPatch, loads: bool
+) -> None:
+    _process_started_at_epoch(monkeypatch, loads=loads)
+
+    message = embedded_listen.unanswered_failure(9584)
+
+    assert "Restart Home Assistant" in message
+    assert (CHANGED in message) is loads
+
+
+def test_a_package_gone_mid_scan_keeps_the_other_changed_packages(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    def gone(name: str) -> Any:
-        raise embedded_listen.importlib.metadata.PackageNotFoundError(name)
+    _process_started_at_epoch(monkeypatch, loads=True)
+    real = embedded_listen.importlib.metadata.distribution
 
-    monkeypatch.setattr(embedded_listen.importlib.metadata, "distribution", gone)
+    def distribution(name: str) -> Any:
+        if name == "pytest":
+            raise embedded_listen.importlib.metadata.PackageNotFoundError(name)
+        return real(name)
 
-    assert "Restart Home Assistant" in embedded_listen.unanswered_failure(9584)
+    monkeypatch.setattr(
+        embedded_listen.importlib.metadata, "distribution", distribution
+    )
+
+    listed = embedded_listen.unanswered_failure(9584).partition(CHANGED)[2]
+    assert listed.strip()
+    assert "pytest " not in listed

@@ -995,3 +995,24 @@ class TestDescribeDependencyFailure:
             describe_dependency_failure(None, [], [])
             == "No dependency conflict was detected."
         )
+
+
+def test_a_bundle_fault_beside_a_stale_shared_module_never_asks_for_an_image_update():
+    """A bundled package's violation is a redownload; a stale shared module is a restart."""
+    from custom_components.ha_mcp_tools.bundled_server import LoadedVersionMismatch
+
+    bundled = DependencyViolation(
+        package="pygments",
+        installed="2.10.0",
+        requirement="pygments>=2.13",
+        required_by="rich 15.0.0",
+        bundled=True,
+    )
+    stale = LoadedVersionMismatch(
+        "certifi 2026.1.1 is loaded but 2026.10.19 is installed"
+    )
+
+    message = describe_dependency_failure(None, [bundled], [], loaded_errors=(stale,))
+
+    assert "official image" not in message
+    assert "Restart Home Assistant to load the installed package version." in message

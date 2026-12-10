@@ -360,8 +360,9 @@ def _build_ha_testcontainer(config_path: Path, embedded: bool) -> DockerContaine
     # ``no-cache-dir = false`` pip.conf (see ``pip_cache_flags``).
     cache_flags = pip_cache_flags()
 
-    # Embedded lanes let Core process the component manifest during startup.
-    manifest_reqs = [] if embedded else _collect_manifest_requirements(config_path)
+    # Embedded lanes supply the server; a released component's other
+    # requirements still need installing (Core skips seeded entries).
+    manifest_reqs = _collect_manifest_requirements(config_path, skip_server=embedded)
     if manifest_reqs:
         quoted = " ".join(shlex.quote(r) for r in manifest_reqs)
         # PyPI-first with wheels-index fallback. The image env pins

@@ -342,6 +342,6 @@ def _server_runtime() -> None:
                 raise ImportError(
                     "Bundled wheels.json does not match private-imports.zip"
                 )
-    except (OSError, BadZipFile) as err:
+    except (OSError, BadZipFile, UnicodeDecodeError) as err:
         raise ImportError(f"Could not read private-imports.zip: {err}") from err
     _publish("server", wheels, native_wheels)
