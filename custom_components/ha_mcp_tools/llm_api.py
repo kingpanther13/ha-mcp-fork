@@ -118,12 +118,9 @@ def _schema_converter() -> Callable[[Any], Any]:
             raise
         probatio = importlib.import_module("probatio")
         _LOGGER.warning(
-            "voluptuous-openapi is not importable; converting tool schemas "
-            "with probatio instead. The manifest declares it, so this is "
-            "Home Assistant running with skip_pip, or a deps tree that lost "
-            "the package after setup. A requirement that genuinely failed to "
-            "install never reaches this line -- Home Assistant reports that "
-            "itself and abandons the integration before importing it. "
+            "The bundled voluptuous-openapi module is missing. Using probatio "
+            "to convert tool schemas. Redownload the installed HA-MCP version "
+            "from the Marketplace and restart Home Assistant to restore it. "
             "Probatio's OpenAPI codec cannot express the node it builds for "
             "an integer, so a numeric parameter can reach the conversation "
             "agent as a string, an empty schema or a plain number."

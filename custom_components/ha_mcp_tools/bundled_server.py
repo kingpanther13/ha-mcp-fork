@@ -44,7 +44,7 @@ def _extract(wheels: list[Path], destination: Path) -> None:
                     for member in wheel.namelist():
                         archive = changes if member in rewritten else wheel
                         archive.extract(member, destination)
-    except (OSError, BadZipFile, zlib.error) as err:
+    except (OSError, BadZipFile, RuntimeError, zlib.error) as err:
         raise ImportError(f"Could not read {path.name}: {err}") from err
 
 
@@ -101,7 +101,10 @@ def _publish(
             # Core installs the component at <config>/custom_components/ha_mcp_tools.
             # HAOS mounts the system temporary directory noexec.
             root = BUNDLE.parents[2] / ".cache" / "ha_mcp_tools"
-            stage = lifetime.enter_context(native_directory(root))
+            try:
+                stage = lifetime.enter_context(native_directory(root))
+            except OSError as err:
+                raise ImportError(f"Could not open native bundle directory {root}: {err}") from err
             _extract(list(native), Path(stage))
             paths.append(stage)
         _bundled.__path__.extend(paths)
