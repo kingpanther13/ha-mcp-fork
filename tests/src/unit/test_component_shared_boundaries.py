@@ -64,6 +64,8 @@ async def test_embedded_http_client_uses_cores_certificate_authorities(monkeypat
         load(context, *args, **kwargs)
         observed.append(set(context.get_ca_certs(binary_form=True)))
 
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    monkeypatch.delenv("SSL_CERT_DIR", raising=False)
     monkeypatch.setattr(CertifiSSLContext, "load_verify_locations", record)
     client = module.HomeAssistantClient(
         base_url="https://localhost", token="offline-probe", verify_ssl=True
