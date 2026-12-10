@@ -15,12 +15,9 @@ one that must leave Home Assistant's own logging configuration untouched
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
-from contextlib import contextmanager
 
 import anyio
 
-from ._vendor.fastmcp.server import server as fastmcp_server
 from ._vendor.mcp.server import streamable_http, streamable_http_manager
 
 
@@ -161,30 +158,6 @@ def _add_filter_once(logger: logging.Logger, filter_cls: type[logging.Filter]) -
         if (type(f).__module__, type(f).__qualname__) != identity
     ]
     logger.addFilter(filter_cls())
-
-
-@contextmanager
-def embedded_sdk_log_level(level: str | None) -> Iterator[None]:
-    """Apply an explicit SDK verbosity for the lifetime of one server entry."""
-    if level is None:
-        yield
-        return
-
-    roots = (
-        logging.getLogger(fastmcp_server.logger.name.removesuffix(".server.server")),
-        logging.getLogger(
-            streamable_http.logger.name.removesuffix(".server.streamable_http")
-        ),
-    )
-    previous = [logger.level for logger in roots]
-    for logger in roots:
-        logger.setLevel(level)
-    try:
-        yield
-    finally:
-        for logger, prior in zip(roots, previous, strict=True):
-            if logger.level == logging.getLevelNamesMapping()[level]:
-                logger.setLevel(prior)
 
 
 def install_sdk_log_filters() -> None:

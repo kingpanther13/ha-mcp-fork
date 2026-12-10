@@ -4,10 +4,13 @@ import logging
 
 import pytest
 
+from custom_components.ha_mcp_tools.bundled_server import (
+    embedded_sdk_log_level,
+    server_module,
+)
 from ha_mcp.log_filters import (
     SessionDisconnectLogFilter,
     StatelessSessionLogFilter,
-    embedded_sdk_log_level,
     install_sdk_log_filters,
 )
 
@@ -111,8 +114,8 @@ class TestInstallSdkLogFiltersReplacesStaleGeneration:
 
 @pytest.mark.parametrize("level", [None, "DEBUG"])
 def test_embedded_sdk_level_restores_the_prior_thresholds(level):
-    http = logging.getLogger("mcp.server.streamable_http")
-    fast = logging.getLogger("fastmcp.server.server")
+    http = server_module("_vendor.mcp.server.streamable_http").logger
+    fast = server_module("_vendor.fastmcp.server.server").logger
     before = [logger.getEffectiveLevel() for logger in (http, fast)]
     with embedded_sdk_log_level(level):
         expected = [logging.DEBUG, logging.DEBUG] if level else before

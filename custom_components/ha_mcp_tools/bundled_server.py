@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import platform
 import subprocess
@@ -13,7 +14,8 @@ import tempfile
 import threading
 import zlib
 from atexit import register as register_exit_callback
-from contextlib import ExitStack
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from functools import cache
 from importlib import import_module
 from importlib.metadata import (
@@ -98,6 +100,32 @@ def import_embedded_fastmcp() -> None:
             del os.environ[key]
         else:
             os.environ[key] = previous
+
+
+@contextmanager
+def embedded_sdk_log_level(level: str | None) -> Iterator[None]:
+    """Apply an explicit SDK verbosity for the lifetime of one server entry."""
+    if level is None:
+        yield
+        return
+
+    fastmcp_server = server_module("_vendor.fastmcp.server.server")
+    streamable_http = server_module("_vendor.mcp.server.streamable_http")
+    roots = (
+        logging.getLogger(fastmcp_server.logger.name.removesuffix(".server.server")),
+        logging.getLogger(
+            streamable_http.logger.name.removesuffix(".server.streamable_http")
+        ),
+    )
+    previous = [logger.level for logger in roots]
+    for logger in roots:
+        logger.setLevel(level)
+    try:
+        yield
+    finally:
+        for logger, prior in zip(roots, previous, strict=True):
+            if logger.level == logging.getLevelNamesMapping()[level]:
+                logger.setLevel(prior)
 
 
 @cache
@@ -198,6 +226,7 @@ def _core_import_aliases() -> dict[str, tuple[str, str]]:
     """Observe Core's imports before any custom integration can replace them."""
     probe = """
 import json
+import logging
 import sys
 before = set(sys.modules)
 import homeassistant

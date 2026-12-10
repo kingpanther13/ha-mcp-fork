@@ -533,6 +533,8 @@ jobs:
     - name: Install Python dependencies
       run: |
         uv sync --all-extras --dev
+        # The checkout belongs to the host runner; the unit job runs in a container.
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Install JS test dependencies (jsdom, esbuild)
@@ -741,7 +743,9 @@ jobs:
     # would quietly test the stable Core again.
     - name: Build the component for the beta Core tests
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
-      run: uv run --no-sync python scripts/bundle_component.py --check --archives build
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Run unit tests on the beta Core
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'

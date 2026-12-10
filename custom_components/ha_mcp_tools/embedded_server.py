@@ -41,6 +41,7 @@ from .bundled_server import (
     CoreAliasProbeError,
     LoadedVersionMismatch,
     bundled_module,
+    embedded_sdk_log_level,
     prepare_server,
     private_distribution,
     server_module,
@@ -594,9 +595,6 @@ class EmbeddedServerManager:
         self._register_embedded_connection(access_token)
 
         # Imported here, in the worker thread, after the connection is registered.
-        from custom_components.ha_mcp_tools._bundled.ha_mcp.log_filters import (
-            embedded_sdk_log_level,
-        )
         from custom_components.ha_mcp_tools._bundled.ha_mcp.server import (
             HomeAssistantSmartMCPServer,
         )

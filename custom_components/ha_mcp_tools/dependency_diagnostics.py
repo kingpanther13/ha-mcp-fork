@@ -176,24 +176,9 @@ def audit_dependency_graph(
                 ] = None
                 continue
             version = _dist_version(child_dist)
-            # A direct reference has no specifier to judge, but an installed
-            # dist with NO PEP 610 origin record was definitively installed
-            # from an index, not the referenced artifact — a sound origin
-            # mismatch with no fragile URL comparison (Codex on #2245; a
-            # present-but-different origin stays unjudged, since pip
-            # normalizes URLs and a re-hosted identical artifact is fine).
-            if requirement.url is not None:
-                # version non-None on this branch too: a dist whose METADATA
-                # yields no version would otherwise render as "not installed"
-                # in the violation sentence (Patch76 review on #2245).
-                unsatisfied = version is not None and not _dist_has_direct_url(
-                    child_dist
-                )
-            else:
-                unsatisfied = version is not None and not _specifier_allows(
-                    requirement, version
-                )
-            if unsatisfied:
+            if version is not None and not _installed_requirement_matches(
+                child_dist, requirement, version
+            ):
                 found[
                     DependencyViolation(
                         package=child,
@@ -211,6 +196,16 @@ def audit_dependency_graph(
             queue.append((child, active_extras, child_is_private))
 
     return sorted(found, key=lambda v: (v.package, v.required_by, v.requirement))
+
+
+def _installed_requirement_matches(
+    dist: Distribution, requirement: Requirement, version: str
+) -> bool:
+    if requirement.url is not None:
+        # A distribution with no PEP 610 record came from an index.
+        # Pip may normalize direct URLs or rehost identical artifacts.
+        return _dist_has_direct_url(dist)
+    return _specifier_allows(requirement, version)
 
 
 def find_pinning_integrations(
