@@ -19,7 +19,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.ha_mcp_tools import bundled_server
+from custom_components.ha_mcp_tools import bundled_server, embedded_server
 from custom_components.ha_mcp_tools import embedded_setup as esetup
 from custom_components.ha_mcp_tools.const import (
     DATA_MANAGER,
@@ -161,18 +161,21 @@ asyncio.run(check())
         self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         _, entry = await new_manager(hass, token=True)
-        monkeypatch.setattr(bundled_server, "BUNDLED_SERVER_VERSION", "0.0.1.dev123")
-        # The server entry was disabled at boot, so neither cache has a result.
-        for name in ("_server_runtime", "_publish"):
-            cached = getattr(bundled_server, name)
-            monkeypatch.setattr(bundled_server, name, cached.__wrapped__)
+        detail = (
+            "The running component and the downloaded wheel have different versions."
+        )
+
+        def downloaded_update() -> None:
+            raise bundled_server.LoadedVersionMismatch(detail)
+
+        monkeypatch.setattr(embedded_server, "prepare_server", downloaded_update)
 
         await esetup.async_bring_up_server(hass, entry)
 
         issues = ir.async_get(hass)
         issue = issues.async_get_issue(DOMAIN, ISSUE_RESTART_NEEDED)
         assert issue and issue.is_fixable and issue.data
-        assert "0.0.1.dev123" in issue.data["detail"]
+        assert issue.data["detail"] == detail
         assert issues.async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED) is None
         assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
 

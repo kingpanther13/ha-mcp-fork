@@ -24,7 +24,9 @@ def test_marketplace_download_before_restart_cannot_publish_a_different_build(
     monkeypatch.setattr(const, "BUNDLED_SERVER_VERSION", "0.0.1.dev123")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     loader = cold_bundle(bundled_server.BUNDLE, monkeypatch)
-    with pytest.raises(ImportError, match=r"0\.0\.1\.dev123.*Restart Home Assistant"):
+    with pytest.raises(
+        loader.LoadedVersionMismatch, match=r"0\.0\.1\.dev123.*Restart Home Assistant"
+    ):
         loader.prepare_server()
     assert not list(tmp_path.iterdir())
 
