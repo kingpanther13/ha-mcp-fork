@@ -687,6 +687,8 @@ class EmbeddedServerManager:
         # noise (routine stateless teardown, benign tool-validation
         # tracebacks, disconnect-caused "session crashed" tracebacks) that
         # every other HTTP launcher already filters.
+        from .approved_observe import observe
+        await observe(self._hass, 'built', 'custom_components.ha_mcp_tools._bundled.ha_mcp._vendor')
         _install_log_filters_if_available()
 
         # Own the uvicorn server instead of calling mcp.run_async(): cancelling
