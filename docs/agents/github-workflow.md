@@ -363,6 +363,9 @@ httpx). Fast Checks compare the lock with that file on every pull request
 (they warn instead when the file is unreachable). Dependabot leaves Core's
 exact runtime and integration pins to the Core update. Renovate also owns
 the bundled dependencies so that each lock update ships its regenerated wheels.
+HA-MCP pins `pydantic-monty` for the API used by `ha_manage_custom_tool`. Renovate
+and Dependabot skip this package. Changing the pin requires updating the tool
+for the target API and regenerating the bundle.
 
 The dev webhook proxy's Python base digest update runs
 `python3 -I scripts/webhook_proxy_sync.py --direction bump --bump dev --base-image-refresh`,

@@ -56,7 +56,7 @@ def _load_wheel() -> ModuleType:
     """Load the shipped settings transfer code on the executor."""
     try:
         settings_transfer = server_module("settings_transfer")
-    except ImportError as err:
+    except (ImportError, SyntaxError) as err:
         if not (isinstance(err, ModuleNotFoundError) and err.name in _WHEEL_MODULES):
             _LOGGER.exception("The HA-MCP server package failed to import")
         raise TransferRefused(RefusalCode.SERVER_UNAVAILABLE) from err

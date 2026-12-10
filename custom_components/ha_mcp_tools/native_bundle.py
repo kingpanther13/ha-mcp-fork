@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 import shutil
 import tempfile
@@ -9,6 +10,8 @@ import time
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class NativeCacheBusy(ImportError):
@@ -53,7 +56,12 @@ def native_directory(root: Path) -> Iterator[str]:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     continue
-                shutil.rmtree(previous)
+                try:
+                    shutil.rmtree(previous)
+                except OSError as err:
+                    _LOGGER.warning(
+                        "Could not remove stale native directory %s: %s", previous, err
+                    )
         temporary = tempfile.TemporaryDirectory(prefix="native-", dir=root)
         with temporary as stage, _directory_fd(Path(stage)) as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)

@@ -47,7 +47,7 @@ def _extract(wheels: list[Path], destination: Path) -> None:
                     for member in wheel.namelist():
                         archive = changes if member in rewritten else wheel
                         archive.extract(member, destination)
-    except (OSError, BadZipFile, RuntimeError, zlib.error) as err:
+    except (OSError, BadZipFile, RuntimeError, UnicodeDecodeError, zlib.error) as err:
         raise ImportError(f"Could not read {path.name}: {err}") from err
 
 
@@ -160,6 +160,10 @@ def verify_private_modules() -> None:
         )
 
 
+class CoreAliasProbeError(RuntimeError):
+    """Core's import aliases could not be checked on this startup attempt."""
+
+
 @cache
 def _core_import_aliases() -> dict[str, tuple[str, str]]:
     """Observe Core's imports before any custom integration can replace them."""
@@ -190,8 +194,9 @@ print(json.dumps(aliases))
             for name, (canonical, origin) in json.loads(result.stdout).items()
         }
     except (OSError, subprocess.SubprocessError, ValueError) as err:
-        raise ImportError(
-            f"Could not identify Home Assistant's import aliases: {err}"
+        raise CoreAliasProbeError(
+            f"Could not identify Home Assistant's import aliases ({type(err).__name__}). "
+            "Reload the integration to retry the check."
         ) from err
 
 

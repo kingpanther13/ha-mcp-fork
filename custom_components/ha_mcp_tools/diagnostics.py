@@ -32,7 +32,6 @@ from zipfile import BadZipFile, ZipFile
 from homeassistant.helpers import issue_registry as ir
 
 from . import bundled_server
-from ._bundled.packaging.version import Version
 from .const import (
     BUNDLED_SERVER_VERSION,
     CONF_ENTRY_TYPE,
@@ -246,7 +245,10 @@ def _is_server_pin(value: str) -> bool:
     if not pinned:
         return True
     try:
+        from ._bundled.packaging.version import Version
+
         parsed = Version(version)
-    except ValueError:  # InvalidVersion, or a digit run past int()'s limit
+    except ImportError, ValueError:
+        # If packaging is missing, redact the value like any other unverified pin.
         return False
     return parsed.local is None

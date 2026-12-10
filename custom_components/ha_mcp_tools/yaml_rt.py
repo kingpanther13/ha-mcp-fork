@@ -32,6 +32,9 @@ try:
     from custom_components.ha_mcp_tools._bundled.ruamel.yaml.tokens import CommentToken
 except ImportError as err:
     BUNDLE_ERROR = err
+except SyntaxError as err:
+    BUNDLE_ERROR = ImportError(f"Could not import the bundled YAML library: {err}")
+    BUNDLE_ERROR.__cause__ = err
 
 
 class _TaggedScalar:

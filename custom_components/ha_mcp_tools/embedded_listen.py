@@ -37,21 +37,15 @@ class DirectListener:
         self._announce: Callable[[list[Any], str, int], None] | None = None
         if bind_host != BIND_HOST_ALL:
             return
-        try:
-            from custom_components.ha_mcp_tools._bundled.ha_mcp.ipv6_lan_guard import (
-                IPv6LanGuard,
-                configured_allowed_networks,
-            )
-            from custom_components.ha_mcp_tools._bundled.ha_mcp.listen_sockets import (
-                announce_when_listening,
-                wildcard_listen_sockets,
-            )
-        except ImportError:
-            _LOGGER.info(
-                "The bundled ha-mcp predates IPv6 listening: Local network "
-                "accepts IPv4 clients only"
-            )
-            return
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.ipv6_lan_guard import (
+            IPv6LanGuard,
+            configured_allowed_networks,
+        )
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.listen_sockets import (
+            announce_when_listening,
+            wildcard_listen_sockets,
+        )
+
         allowed = configured_allowed_networks()
         self._guard = lambda app: IPv6LanGuard(app, allowed_networks=allowed)
         self._bind_sockets = wildcard_listen_sockets
@@ -175,6 +169,22 @@ class LoopbackProbe:
 def unanswered_failure(port: int) -> str:
     """Say the server on ``port`` answers nothing, naming the loaded packages
     changed on disk since Home Assistant started (blocking: reads metadata)."""
+    message = (
+        f"The HA-MCP in-process server accepts connections on port {port} but "
+        "answers no request: a package it uses was replaced on disk after Home "
+        "Assistant loaded it. Restart Home Assistant."
+    )
+    try:
+        changed = _changed_packages()
+    except Exception:
+        _LOGGER.warning(
+            "Could not collect changed packages for the restart Repair", exc_info=True
+        )
+        return message
+    return f"{message} Loaded packages changed since Home Assistant started: {', '.join(changed) or 'none found'}."
+
+
+def _changed_packages() -> list[str]:
     from .bundled_server import bundled_module
 
     started = bundled_module("psutil").Process().create_time()
@@ -194,9 +204,4 @@ def unanswered_failure(port: int) -> str:
                 changed.append(f"{name} {dist.version}")
         except importlib.metadata.PackageNotFoundError, OSError:
             continue
-    return (
-        f"The HA-MCP in-process server accepts connections on port {port} but "
-        "answers no request: a package it uses was replaced on disk after Home "
-        "Assistant loaded it. Restart Home Assistant. Loaded packages changed "
-        f"since Home Assistant started: {', '.join(changed) or 'none found'}."
-    )
+    return changed

@@ -216,21 +216,20 @@ def main() -> None:
     )
     args = parser.parse_args()
     refresh_dependencies(check=args.check, inspect_image=args.inspect_image)
+    subprocess.run(
+        [
+            "git",
+            "submodule",
+            "update",
+            "--init",
+            "--",
+            "src/ha_mcp/resources/skills-vendor",
+        ],
+        cwd=ROOT,
+        check=True,
+    )
     if not (ROOT / "src/ha_mcp/resources/skills-vendor/skills").is_dir():
-        subprocess.run(
-            [
-                "git",
-                "submodule",
-                "update",
-                "--init",
-                "--",
-                "src/ha_mcp/resources/skills-vendor",
-            ],
-            cwd=ROOT,
-            check=True,
-        )
-        if not (ROOT / "src/ha_mcp/resources/skills-vendor/skills").is_dir():
-            raise SystemExit("The checkout has no skills submodule to include")
+        raise SystemExit("The checkout has no skills submodule to include")
     with tempfile.TemporaryDirectory() as staging:
         subprocess.run(
             ["uv", "build", "--wheel", "--out-dir", staging],

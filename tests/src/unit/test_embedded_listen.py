@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import errno
-import logging
 import os
 import socket
 import sys
@@ -54,17 +53,20 @@ def test_loopback_choice_is_unchanged() -> None:
     assert listener.bind() == {}
 
 
-def test_older_bundled_server_keeps_ipv4_bind_and_says_so(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+@pytest.mark.usefixtures("embedded_server_env")
+async def test_local_network_requires_its_bundled_dual_stack_helper(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    options = {OPT_BIND_HOST: BIND_HOST_ALL, OPT_SERVER_PORT: free_port()}
+    manager, _ = await _worker(hass, monkeypatch, options)
     monkeypatch.setitem(sys.modules, f"{PRIVATE_SERVER}.listen_sockets", None)
-    monkeypatch.setitem(sys.modules, f"{PRIVATE_SERVER}.ipv6_lan_guard", None)
-    caplog.set_level(logging.INFO, logger=embedded_listen.__name__)
-    listener = embedded_listen.DirectListener(BIND_HOST_ALL, free_port())
-    app = object()
-    assert listener.wrap(app) == (app, True)
-    assert listener.bind() == {}
-    assert "IPv4 clients only" in caplog.text
+    try:
+        with pytest.raises(es.EmbeddedServerError, match="listen_sockets") as error:
+            await manager.async_start()
+        assert error.value.kind == "package"
+    finally:
+        await manager.async_stop()
 
 
 async def _answer_http(
@@ -225,9 +227,9 @@ async def test_readiness_ignores_another_process_on_the_port(
 
 
 @pytest.mark.usefixtures("embedded_server_env")
-@pytest.mark.usefixtures("process_info")
+@pytest.mark.parametrize("process_info", [True, False], indirect=True)
 async def test_a_server_that_answers_no_request_asks_for_a_restart(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, process_info: None
 ) -> None:
     """#3335: started and accepting connections, but every request dropped
     because a package was replaced under the loaded server. The TCP probe
@@ -265,7 +267,9 @@ async def test_a_response_that_arrives_in_pieces_counts_as_an_answer() -> None:
 
 
 @pytest.fixture
-def process_info(monkeypatch: pytest.MonkeyPatch) -> None:
+def process_info(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> None:
     # Unit runners use their native psutil. The official-image E2E loads the wheel.
     import psutil
 
@@ -274,6 +278,8 @@ def process_info(monkeypatch: pytest.MonkeyPatch) -> None:
     resolve = bundled_server.bundled_module
 
     def native_dependency(name: str):
+        if name == "psutil" and not getattr(request, "param", True):
+            raise ImportError("missing psutil native extension")
         return psutil if name == "psutil" else resolve(name)
 
     monkeypatch.setattr(bundled_server, "bundled_module", native_dependency)

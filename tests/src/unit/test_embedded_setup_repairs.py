@@ -54,7 +54,10 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> _Collaborators:
 class TestBringUpRepairs:
     """Each failure kind files the repair issue whose fix flow addresses it."""
 
-    @pytest.mark.parametrize("fault", ["missing-wheel", "no-temp", "encrypted"])
+    @pytest.mark.parametrize(
+        "fault",
+        ["missing-wheel", "no-temp", "encrypted", "invalid-name", "invalid-source"],
+    )
     def test_incomplete_marketplace_download_can_report_its_own_import_error(
         self, tmp_path: Path, fault: str
     ) -> None:
@@ -69,22 +72,32 @@ class TestBringUpRepairs:
         bundle = components / DOMAIN / "bundle"
         if fault == "no-temp":
             bundle.symlink_to(bundled_server.BUNDLE, target_is_directory=True)
-        if fault == "encrypted":
+        if fault in {"encrypted", "invalid-name", "invalid-source"}:
             common = bundle / "common"
             common.mkdir(parents=True)
             for name in ("voluptuous_openapi", "packaging"):
                 wheel = next((bundled_server.BUNDLE / "common").glob(f"{name}-*.whl"))
                 (common / wheel.name).symlink_to(wheel)
-            (bundle / "private-imports.zip").symlink_to(
-                bundled_server.BUNDLE / "private-imports.zip"
-            )
+            overlay = bundle / "private-imports.zip"
+            if fault == "invalid-source":
+                with ZipFile(overlay, "w") as archive:
+                    archive.writestr("ruamel/yaml/__init__.py", "from ")
+            else:
+                overlay.symlink_to(bundled_server.BUNDLE / "private-imports.zip")
             wheel = common / "ruamel_yaml-test.whl"
             with ZipFile(wheel, "w") as archive:
                 archive.writestr("METADATA", "example")
+                if fault == "invalid-source":
+                    archive.writestr("ruamel/yaml/__init__.py", "")
             data = bytearray(wheel.read_bytes())
-            # Set the encryption flag in the local header and central directory.
-            data[6] |= 1
-            data[data.index(b"PK\x01\x02") + 8] |= 1
+            directory = data.index(b"PK\x01\x02")
+            if fault == "encrypted":
+                # Set the encryption flag in the local header and central directory.
+                data[6] |= 1
+                data[directory + 8] |= 1
+            elif fault == "invalid-name":
+                data[directory + 9] |= 8  # UTF-8 filename
+                data[directory + 46] = 255
             wheel.write_bytes(data)
         # A reload retains previously imported YAML types and masks a broken download.
         probe = """
@@ -94,30 +107,45 @@ import sys
 import tempfile
 from pathlib import Path
 
-from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant.common import MockConfigEntry
+from homeassistant import loader
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.helpers import frame, issue_registry as ir
+from pytest_homeassistant.common import MockConfigEntry, async_test_home_assistant
 
 if sys.argv[1] == "no-temp":
     tempfile.tempdir = str(Path.cwd() / "unavailable-temp-dir")
 
-from custom_components.ha_mcp_tools import async_setup_entry
 from custom_components.ha_mcp_tools.const import CONF_ENTRY_TYPE, DOMAIN, ISSUE_PACKAGE_FAILED
+from custom_components.ha_mcp_tools.config_flow import HaMcpToolsConfigFlow
 
 async def check():
-    hass = HomeAssistant(str(Path.cwd()))
-    await ir.async_load(hass, load_empty=True)
+    async with async_test_home_assistant(config_dir=str(Path.cwd())) as hass:
+        frame.async_setup(hass)
+        hass.data.pop(loader.DATA_CUSTOM_COMPONENTS)
+        await check_entries(hass)
+
+async def check_entries(hass):
     for kind in ("tools", "server"):
-        entry = MockConfigEntry(domain=DOMAIN, data={CONF_ENTRY_TYPE: kind})
-        assert not await async_setup_entry(hass, entry)
+        entry = MockConfigEntry(domain=DOMAIN, data={CONF_ENTRY_TYPE: kind},
+            version=HaMcpToolsConfigFlow.VERSION, minor_version=HaMcpToolsConfigFlow.MINOR_VERSION)
+        entry.add_to_hass(hass)
+        await hass.config_entries.async_setup(entry.entry_id)
+        assert entry.state is ConfigEntryState.SETUP_ERROR, entry.state
         issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
         assert issue and not issue.is_fixable and issue.translation_placeholders
         detail = issue.translation_placeholders["detail"]
-        expected = {"no-temp": "unavailable-temp-dir", "missing-wheel": "ruamel_yaml", "encrypted": "encrypted"}
-        assert expected[sys.argv[1]] in detail
+        expected = {"no-temp": "unavailable-temp-dir", "missing-wheel": "ruamel_yaml", "encrypted": "encrypted",
+                    "invalid-name": "utf-8", "invalid-source": "invalid syntax"}
+        assert expected[sys.argv[1]] in detail, detail
         catalog = json.loads(Path("custom_components/ha_mcp_tools/strings.json").read_text())
         if kind == "tools":
             assert "server" not in catalog["issues"][issue.translation_key]["title"].lower()
+        elif sys.argv[1] == "missing-wheel":
+            integration = await loader.async_get_integration(hass, DOMAIN)
+            diagnostics = await integration.async_get_platform("diagnostics")
+            summary = (await diagnostics.async_get_config_entry_diagnostics(hass, entry))["server"]
+            assert summary["running"] is False
+            assert summary["startup_error"]["issue_id"] == ISSUE_PACKAGE_FAILED
         ir.async_delete_issue(hass, DOMAIN, ISSUE_PACKAGE_FAILED)
 
 asyncio.run(check())

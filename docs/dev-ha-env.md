@@ -111,7 +111,8 @@ Run it **from your fork only**. The job refuses to run in
      dependencies, run `uv run python scripts/bundle_component.py`. Commit
      the regenerated files under `custom_components/ha_mcp_tools/bundle/`
      with the source changes. For dependency changes, also commit the updated
-     `uv.lock` and any changes the generator makes to `.github/dependabot.yml`.
+     `uv.lock` and any changes the generator makes to `.github/dependabot.yml`
+     or the Core image snapshot in `scripts/component-image-pins.json`.
      Push your commit, then:
      1. Download your branch through the Marketplace. On a new run, the
         Marketplace refuses this until its first-run warning is accepted for

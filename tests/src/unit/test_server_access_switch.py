@@ -6,12 +6,10 @@ entity platform; only the server bring-up / teardown are replaced.
 
 from __future__ import annotations
 
-import builtins
 import json
 import logging
 import subprocess
 import sys
-from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,7 +32,6 @@ from custom_components.ha_mcp_tools.const import (
 )
 from custom_components.ha_mcp_tools.embedded_read_only import (
     prepare_runtime_config,
-    set_read_only_mode,
 )
 from ha_mcp.read_only import read_only_remedy_hint
 
@@ -86,31 +83,26 @@ def _shown(hass: HomeAssistant, entity_id: str) -> str:
     return state.state
 
 
-def test_read_only_write_never_cold_imports_the_server_package(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_read_only_write_never_cold_imports_the_server_package(tmp_path: Path) -> None:
     """The HA executor must not join a worker's in-progress ha_mcp import."""
-    real_import = builtins.__import__
-
-    def reject_server_import(
-        name: str,
-        globals_: Mapping[str, object] | None = None,
-        locals_: Mapping[str, object] | None = None,
-        fromlist: Sequence[str] | None = (),
-        level: int = 0,
-    ):
-        if name == "ha_mcp" or name.startswith("ha_mcp."):
-            raise AssertionError(f"component write imported {name}")
-        return real_import(name, globals_, locals_, fromlist, level)
-
-    with monkeypatch.context() as import_guard:
-        import_guard.delitem(
-            sys.modules,
-            "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
-            raising=False,
-        )
-        import_guard.setattr(builtins, "__import__", reject_server_import)
-        set_read_only_mode(tmp_path, True)
+    probe = """
+import sys
+from pathlib import Path
+from custom_components.ha_mcp_tools.embedded_read_only import set_read_only_mode
+packages = ("ha_mcp", "custom_components.ha_mcp_tools._bundled.ha_mcp")
+assert not any(name in sys.modules for name in packages)
+class RejectServer:
+    def find_spec(self, fullname, path, target=None):
+        if fullname in packages:
+            raise AssertionError(f"component write imported {fullname}")
+sys.meta_path.insert(0, RejectServer())
+set_read_only_mode(Path(sys.argv[1]), True)
+"""
+    subprocess.run(
+        [sys.executable, "-c", probe, str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+    )
     assert json.loads((tmp_path / "feature_flags.json").read_text()) == {
         "read_only_mode": True
     }

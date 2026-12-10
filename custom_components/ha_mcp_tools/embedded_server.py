@@ -38,6 +38,7 @@ from homeassistant.core import HomeAssistant
 from . import _bundled
 from ._bundled.packaging.version import InvalidVersion, Version
 from .bundled_server import (
+    CoreAliasProbeError,
     bundled_module,
     prepare_server,
     private_distribution,
@@ -357,6 +358,8 @@ class EmbeddedServerManager:
         """Refuse startup when the effective dependency tree violates a requirement."""
         try:
             await self._hass.async_add_executor_job(self._check_dependency_conflicts)
+        except CoreAliasProbeError as err:
+            raise EmbeddedServerError(str(err), kind="start") from err
         except PackageNotFoundError as err:
             raise EmbeddedServerError(str(err), kind="package") from err
         except ImportError as err:

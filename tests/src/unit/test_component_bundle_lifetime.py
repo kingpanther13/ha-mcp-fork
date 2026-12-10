@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -34,6 +35,26 @@ def test_native_parent_lock_reports_a_busy_cache(tmp_path):
         release.cancel()
         release.join()
         os.close(peer)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Official Core images run Linux")
+def test_unremovable_stale_directory_allows_fresh_extraction(
+    tmp_path, caplog, monkeypatch
+):
+    stale = tmp_path / "native-stale"
+    stale.mkdir()
+    remove = shutil.rmtree
+
+    def remove_except_stale(path, **kwargs):
+        if path == stale:
+            raise PermissionError("stale directory")
+        return remove(path, **kwargs)
+
+    monkeypatch.setattr(shutil, "rmtree", remove_except_stale)
+    with native_directory(tmp_path) as fresh:
+        assert Path(fresh).is_dir() and Path(fresh) != stale
+    assert not Path(fresh).exists()
+    assert str(stale) in caplog.text
 
 
 def test_native_inventory_cannot_omit_an_installed_wheel(tmp_path, monkeypatch):

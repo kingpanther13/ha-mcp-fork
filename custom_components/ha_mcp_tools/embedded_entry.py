@@ -220,9 +220,11 @@ def bring_up_in_progress(hass: HomeAssistant) -> bool:
 
 
 def server_running(hass: HomeAssistant) -> bool:
+    manager = hass.data.get(DOMAIN, {}).get(DATA_MANAGER)
+    if manager is None:
+        return False
     from .embedded_server import EmbeddedServerManager  # lazy (see import note)
 
-    manager = hass.data.get(DOMAIN, {}).get(DATA_MANAGER)
     return isinstance(manager, EmbeddedServerManager) and manager.is_running
 
 

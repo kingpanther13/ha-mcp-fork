@@ -35,6 +35,14 @@ const bundleCommand = 'uv run --no-project --with packaging --with pyyaml python
 const pinFile = 'src/ha_mcp/_vendor/requirements.txt';
 const wheelFile = 'custom_components/ha_mcp_tools/bundle/wheels.json';
 const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' });
+const skillsPath = 'src/ha_mcp/resources/skills-vendor';
+const skillsCommit = git('/source', '-c', 'safe.directory=/source', 'rev-parse', `HEAD:${skillsPath}`).trim();
+function commitFixture(seed) {
+  git(seed, 'init', '-b', 'master');
+  git(seed, 'add', '.');
+  git(seed, 'update-index', '--add', '--cacheinfo', `160000,${skillsCommit},${skillsPath}`);
+  git(seed, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+}
 
 // Resolving a Python range uses GitHub GraphQL, which requires authentication.
 // Keep this fixture credential-free: install a published, compatible exact
@@ -90,6 +98,7 @@ async function exercise({
   cpSync('/source', seed, {
     recursive: true,
     filter: (path) => !/\/(\.git|node_modules)$/.test(path)
+      && path !== '/source/' + skillsPath
       && !vendorDirs.some((dir) => path === '/source/' + dir)
       && path !== '/source/custom_components/ha_mcp_tools/bundle/server.whl',
   });
@@ -106,9 +115,7 @@ async function exercise({
     writeFileSync(join(seed, dir, 'obsolete.py'), '# Must disappear when the tree is replaced.\n');
     writeFileSync(join(seed, dir, 'VENDORED'), 'stale\n');
   }
-  git(seed, 'init', '-b', 'master');
-  git(seed, 'add', '.');
-  git(seed, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture');
+  commitFixture(seed);
 
   GlobalConfig.set({
     ...getConfig(), localDir, baseDir: scratch, cacheDir: join(scratch, 'cache'),
@@ -139,8 +146,14 @@ async function exercise({
   }
   GlobalConfig.set({ ...GlobalConfig.get(), allowedCommands });
 
+  if (packageFile === wheelFile) {
+    git(localDir, 'submodule', 'update', '--init', '--', skillsPath);
+    git(join(localDir, skillsPath), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+      'commit', '--allow-empty', '-qm', 'previous Renovate branch');
+  }
   const result = await executePostUpgradeCommands(branch(bumped.pins));
   assert.deepEqual(result.artifactErrors, [], 'Tool installation and regeneration must succeed');
+  assert.equal(git(join(localDir, skillsPath), 'rev-parse', 'HEAD').trim(), skillsCommit);
   const artifacts = new Map(result.updatedArtifacts.map((file) => [file.path, file]));
   for (const dir of vendorDirs) {
     for (const name of ['VENDORED', 'LICENSE', 'MANIFEST.sha256', '__init__.py', ...(extraFiles[dir] || [])]) {
@@ -228,7 +241,7 @@ async function exerciseCoreBlock({ packageFile, block, script, label }) {
   const seed = join(scratch, 'seed');
   const localDir = join(scratch, 'checkout');
   cpSync('/source', seed, {
-    recursive: true, filter: (path) => !/\/(\.git|node_modules)$/.test(path),
+    recursive: true, filter: (path) => !/\/(\.git|node_modules)$/.test(path) && path !== '/source/' + skillsPath,
   });
   mkdirSync(localDir);
   const written = ['pyproject.toml', '.github/dependabot.yml'];
@@ -247,9 +260,7 @@ async function exerciseCoreBlock({ packageFile, block, script, label }) {
     writeFileSync(join(seed, snapshot), JSON.stringify(previous));
     written.push(snapshot);
   }
-  git(seed, 'init', '-b', 'master');
-  git(seed, 'add', '.');
-  git(seed, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture');
+  commitFixture(seed);
 
   GlobalConfig.set({
     ...getConfig(), localDir, baseDir: scratch, cacheDir: join(scratch, 'cache'),

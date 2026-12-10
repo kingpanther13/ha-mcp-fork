@@ -719,6 +719,19 @@ async def test_a_root_connection_path_saved_in_configure_exports(
     assert bundle["entries"]["server"]["data"]["secret_path"] == "/"
 
 
+async def test_export_refuses_an_uncompilable_server_module(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    add_server_entry(hass)
+
+    def damaged(name):
+        raise SyntaxError(f"truncated {name}.py")
+
+    monkeypatch.setattr(settings_transfer, "server_module", damaged)
+    with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
+        await settings_transfer.async_export(hass)
+
+
 @pytest.mark.parametrize("inventory", [None, "["], ids=["missing", "invalid"])
 async def test_cold_export_refuses_an_unreadable_inventory(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, inventory
