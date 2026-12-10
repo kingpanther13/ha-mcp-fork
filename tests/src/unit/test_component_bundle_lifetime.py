@@ -70,6 +70,23 @@ def test_unremovable_stale_directory_allows_fresh_extraction(
     assert str(stale) in caplog.text
 
 
+@pytest.mark.skipif(sys.platform != "linux", reason="Official Core images run Linux")
+def test_unreadable_stale_native_directory_is_preserved(tmp_path, monkeypatch, caplog):
+    stale = tmp_path / "native-stale"
+    stale.mkdir()
+    open_directory = os.open
+
+    def open_except_stale(path, *args, **kwargs):
+        if path == stale:
+            raise PermissionError("previous Core user owns this directory")
+        return open_directory(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "open", open_except_stale)
+    with native_directory(tmp_path) as fresh:
+        assert Path(fresh).is_dir() and Path(fresh) != stale
+    assert stale.is_dir() and str(stale) in caplog.text
+
+
 def test_native_inventory_cannot_omit_an_installed_wheel(tmp_path, monkeypatch):
     bundle = tmp_path / "config/custom_components/ha_mcp_tools/bundle"
     bundle.mkdir(parents=True)

@@ -12,7 +12,7 @@ import pytest
 import requests
 from test_constants import HA_TEST_IMAGE, TEST_TOKEN
 
-from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
 
 from .test_embedded_server import (
     _ENTRY_ID,
@@ -151,15 +151,16 @@ def _foreign_state(base: str) -> dict:
 
 
 async def _enable_server_entry(base: str) -> None:
-    async with HomeAssistantClient(base_url=base, token=TEST_TOKEN) as client:
-        result = await client.send_websocket_message(
-            {
-                "type": "config_entries/disable",
-                "entry_id": _ENTRY_ID,
-                "disabled_by": None,
-            }
+    client = HomeAssistantWebSocketClient(base, TEST_TOKEN)
+    try:
+        assert await client.connect(), (
+            "Could not connect to Core to enable the server entry"
         )
-    assert result["success"], result
+        await client.send_command(
+            "config_entries/disable", entry_id=_ENTRY_ID, disabled_by=None
+        )
+    finally:
+        await client.disconnect()
 
 
 @pytest.mark.parametrize(

@@ -7,6 +7,7 @@ import copy
 import importlib.abc
 import importlib.resources
 import json
+import platform
 import sys
 import sysconfig
 from pathlib import Path
@@ -757,10 +758,19 @@ async def test_cold_export_refuses_an_unusable_native_directory(
     installed.symlink_to(bundled_server.BUNDLE, target_is_directory=True)
     (tmp_path / ".cache").mkdir()
     (tmp_path / ".cache" / DOMAIN).touch()
+    monkeypatch.setattr(platform, "machine", lambda: "x86_64")
     monkeypatch.setattr(
         sysconfig, "get_config_var", lambda name: "cpython-314-linux-musl"
     )
     loader = cold_bundle(installed, monkeypatch)
     monkeypatch.setattr(settings_transfer, "server_module", loader.server_module)
-    with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
+    with pytest.raises(
+        settings_transfer.TransferRefused, match="server_unavailable"
+    ) as refused:
         await settings_transfer.async_export(hass)
+    cause = refused.value.__cause__
+    assert isinstance(cause, ImportError)
+    assert (
+        f"Could not open native bundle directory {tmp_path / '.cache' / DOMAIN}"
+        in str(cause)
+    )

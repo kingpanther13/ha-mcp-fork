@@ -8,7 +8,7 @@ import shutil
 import tempfile
 import time
 from collections.abc import Iterator
-from contextlib import contextmanager, suppress
+from contextlib import contextmanager
 from pathlib import Path
 
 _LOGGER = logging.getLogger(__name__)
@@ -51,17 +51,16 @@ def native_directory(root: Path) -> Iterator[str]:
         for previous in root.glob("native-*"):
             if not previous.is_dir() or previous.is_symlink():
                 continue
-            with suppress(FileNotFoundError), _directory_fd(previous) as fd:
-                try:
+            try:
+                with _directory_fd(previous) as fd:
                     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    continue
-                try:
                     shutil.rmtree(previous)
-                except OSError as err:
-                    _LOGGER.warning(
-                        "Could not remove stale native directory %s: %s", previous, err
-                    )
+            except FileNotFoundError, BlockingIOError:
+                continue
+            except OSError as err:
+                _LOGGER.warning(
+                    "Could not reclaim stale native directory %s: %s", previous, err
+                )
         temporary = tempfile.TemporaryDirectory(prefix="native-", dir=root)
         with temporary as stage, _directory_fd(Path(stage)) as owner:
             fcntl.flock(owner, fcntl.LOCK_EX)

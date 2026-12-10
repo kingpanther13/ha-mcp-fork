@@ -20,6 +20,10 @@ if TYPE_CHECKING:
 CAPABILITY = "history_page"
 
 
+class _HistoryBundleError(ImportError):
+    """The installed component cannot load its bundled history helper."""
+
+
 @cache
 def _summarize_states() -> Callable[..., dict[str, Any]]:
     """Read the stdlib-only helper without unpacking the embedded server."""
@@ -39,9 +43,13 @@ def _page(
     if (until := msg.get("summary_until")) is not None:
         # Core can answer past the clock reading the summary ends at.
         rows = [row for row in rows if row["lu"] < until]
-        data: dict[str, Any] = {
-            "summary": _summarize_states()(rows, start, until, msg["limit"])
-        }
+        try:
+            summarize = _summarize_states()
+        except (ImportError, OSError, SyntaxError) as err:
+            raise _HistoryBundleError(
+                f"Cannot load the history summary from server.whl: {err}"
+            ) from err
+        data: dict[str, Any] = {"summary": summarize(rows, start, until, msg["limit"])}
     else:
         offset, limit = msg["offset"], msg["limit"]
         if msg["order"] == "asc":
@@ -87,6 +95,7 @@ def _read(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
 
 async def _prepare(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     from homeassistant.core import valid_entity_id
+    from homeassistant.exceptions import HomeAssistantError
     from homeassistant.helpers.recorder import get_instance
 
     query = msg["query"]
@@ -97,11 +106,16 @@ async def _prepare(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     ):
         # No pages: the server then asks Core's own command, whose refusal it returns.
         return {"payload": _encoded(msg, {})}
-    return {
-        "payload": await get_instance(hass).async_add_executor_job(
+    try:
+        payload = await get_instance(hass).async_add_executor_job(
             _read_encoded, hass, msg
         )
-    }
+    except _HistoryBundleError as err:
+        from .repairs import create_informational_issue
+
+        create_informational_issue(hass, "package", str(err))
+        raise HomeAssistantError(str(err)) from err
+    return {"payload": payload}
 
 
 def _result(

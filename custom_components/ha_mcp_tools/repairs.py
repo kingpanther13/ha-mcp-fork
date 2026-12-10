@@ -29,7 +29,6 @@ _ADMIN_TOKEN = DATA_ADMIN_TOKEN
 _ISSUE_BY_KIND = {
     "package": ISSUE_PACKAGE_FAILED,
     "dependency": ISSUE_PACKAGE_FAILED,
-    "restart": ISSUE_RESTART_NEEDED,
     "start": ISSUE_START_FAILED,
 }
 
@@ -43,18 +42,23 @@ def create_server_issue(
     raise here rather than silently filing the wrong user-facing repair issue.
     A restart failure's fix flow restarts Home Assistant.
     """
-    issue_id = _ISSUE_BY_KIND[kind]
     if kind == "restart":
         ir.async_create_issue(
             hass,
             DOMAIN,
-            issue_id,
+            ISSUE_RESTART_NEEDED,
             is_fixable=True,
             severity=ir.IssueSeverity.ERROR,
-            translation_key=issue_id,
+            translation_key=ISSUE_RESTART_NEEDED,
             data={"entry_id": entry.entry_id, "detail": detail},
         )
         return
+    create_informational_issue(hass, kind, detail)
+
+
+def create_informational_issue(hass: HomeAssistant, kind: str, detail: str) -> None:
+    """Report the failure even when only File & YAML Tools is installed."""
+    issue_id = _ISSUE_BY_KIND[kind]
     ir.async_create_issue(
         hass,
         DOMAIN,

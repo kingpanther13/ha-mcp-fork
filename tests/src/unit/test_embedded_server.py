@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from datetime import timedelta
+from unittest.mock import Mock
 
 import pytest
 from homeassistant.auth.const import GROUP_ID_ADMIN
@@ -35,14 +36,23 @@ pytestmark = [pytest.mark.usefixtures("embedded_server_env"), pytest.mark.loop_d
 # -- what a start refuses before it touches anything, and the credential (#2427) --
 
 
+@pytest.fixture
+def prepare_server_spy(monkeypatch):
+    prepare = Mock(wraps=es.prepare_server)
+    monkeypatch.setattr(es, "prepare_server", prepare)
+    return prepare
+
+
 async def test_a_start_without_a_secret_path_fails_before_anything_else(
     hass: HomeAssistant,
+    prepare_server_spy: Mock,
 ) -> None:
     entry = MockConfigEntry(domain=DOMAIN, data={CONF_ENTRY_TYPE: ENTRY_TYPE_SERVER})
     entry.add_to_hass(hass)
 
     with pytest.raises(es.EmbeddedServerError, match="secret path missing"):
         await es.EmbeddedServerManager(hass, entry).async_start()
+    prepare_server_spy.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -61,6 +71,7 @@ async def test_an_unsupported_home_assistant_is_refused_before_the_install(
     monkeypatch: pytest.MonkeyPatch,
     version: str,
     message: str,
+    prepare_server_spy: Mock,
 ) -> None:
     monkeypatch.setattr(es, "HA_VERSION", version)
     mgr, _entry = await new_manager(hass)
@@ -70,6 +81,7 @@ async def test_an_unsupported_home_assistant_is_refused_before_the_install(
 
     # Not "package": that repair offers a reinstall, which cannot fix this.
     assert err.value.kind == "start"
+    prepare_server_spy.assert_not_called()
 
 
 async def test_a_missing_credential_asks_for_one_and_creates_no_account(
