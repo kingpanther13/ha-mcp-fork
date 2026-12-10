@@ -3,6 +3,7 @@
   "common/annotated_types-0.8.0-py3-none-any.whl",
   "common/authlib-1.9.11-py2.py3-none-any.whl",
   "common/beartype-0.22.6-py3-none-any.whl",
+  "common/boltons-25.0.0-py3-none-any.whl",
   "common/cachetools-7.3.6-py3-none-any.whl",
   "common/click-8.1.8-py3-none-any.whl",
   "common/cyclopts-5.6.0-py3-none-any.whl",
