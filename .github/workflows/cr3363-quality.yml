@@ -1,0 +1,37 @@
+name: Reviewer fixture checks
+on:
+  push:
+    branches: ['test/3353-pr3363-tests-quality*']
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - run: uv sync --locked --all-extras --dev
+      - name: Ruff
+        run: |
+          uv run ruff format --check --diff tests/src/e2e/_conftest_testcontainer.py tests/src/e2e/workflows/embedded/test_embedded_dependency_conflict.py tests/src/unit/_embedded_server_core.py tests/src/unit/test_bundled_state_store.py tests/src/unit/test_component_diagnostics.py tests/src/unit/test_e2e_session_fixture_cleanup.py tests/src/unit/test_haos_component_staging.py
+          uv run ruff check tests/src/e2e/_conftest_testcontainer.py tests/src/e2e/workflows/embedded/test_embedded_dependency_conflict.py tests/src/unit/_embedded_server_core.py tests/src/unit/test_bundled_state_store.py tests/src/unit/test_component_diagnostics.py tests/src/unit/test_e2e_session_fixture_cleanup.py tests/src/unit/test_haos_component_staging.py
+      - name: Changed unit files
+        if: always()
+        env:
+          HAMCP_ENV_FILE: tests/.env.test
+        run: uv run pytest -q tests/src/unit/test_bundled_state_store.py tests/src/unit/test_component_diagnostics.py tests/src/unit/test_e2e_session_fixture_cleanup.py tests/src/unit/test_haos_component_staging.py
+      - name: Disabled key-value runtime checking
+        if: always()
+        env:
+          HAMCP_ENV_FILE: tests/.env.test
+        run: |
+          set +e
+          PY_KEY_VALUE_DISABLE_BEARTYPE=true uv run pytest -q tests/src/unit/test_bundled_state_store.py -k beartype > /tmp/checks 2>&1
+          rc=$?
+          cat /tmp/checks
+          test "$rc" = 1 && grep -qiE 'did not warn|did not emit|2 failed' /tmp/checks
