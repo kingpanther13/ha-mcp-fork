@@ -303,9 +303,8 @@ class TestMirrorSyncShape:
         assert tagged["version"] == "99.0.0"
         assert tagged["requirements"] == []
         wheel = "custom_components/ha_mcp_tools/bundle/server.whl"
-        assert (
-            git("rev-parse", f"v99.0.0-dev.7:{wheel}", cwd=remote)
-            == git("hash-object", str(dev_build / "server.whl"), cwd=remote)
+        assert git("rev-parse", f"v99.0.0-dev.7:{wheel}", cwd=remote) == git(
+            "hash-object", str(dev_build / "server.whl"), cwd=remote
         )
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote

@@ -727,7 +727,9 @@ class HaMcpServerOptionsFlow(OptionsFlow):
 
     async def _versions_hint(self, common: dict[str, str]) -> str:
         """Show the version of the installed component and its server."""
-        return _fill(common, "component_version_line", component_version=COMPONENT_VERSION)
+        return _fill(
+            common, "component_version_line", component_version=COMPONENT_VERSION
+        )
 
     def _tools_module_hint(self, common: dict[str, str]) -> str | None:
         """Return the File & YAML tools entry status line, or None if unreadable.
