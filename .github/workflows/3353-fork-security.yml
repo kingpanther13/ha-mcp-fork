@@ -1,0 +1,71 @@
+name: CodeQL security comparison
+on:
+  push:
+    branches: [test/3353-research-security-1ca3e896f]
+permissions:
+  contents: read
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }}, ${{ matrix.source }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+        source: [wheel, before, fixed]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.source == 'fixed' && '1ca3e896ff6aeef84c698aa66cdd1730c8be4f8b' || matrix.source == 'before' && 'cebdc0d4ab859ddf649bf24151807648efe6b145' || 'a4e8088a562c0cd8b80d34731a36e79720e0be1a' }}
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          upload: never
+          output: ${{ runner.temp }}/sarif
+      - name: Record CodeQL results
+        env:
+          OUT: ${{ runner.temp }}/sarif
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          rows = []
+          for f in pathlib.Path(os.environ['OUT']).rglob('*.sarif'):
+              for run in json.loads(f.read_text())['runs']:
+                  for r in run.get('results', []):
+                      loc = r['locations'][0]['physicalLocation']
+                      rows.append([r['ruleId'], loc['artifactLocation']['uri'], loc.get('region', {}).get('startLine'), r['message']['text']])
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'findings.json').write_text(json.dumps(rows))
+          print(subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(), len(rows), 'results')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.source }}-${{ matrix.language }}
+          path: ${{ runner.temp }}/findings.json
+  compare:
+    needs: analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - name: Compare default security suites with the PR base
+        run: |
+          python - <<'PY'
+          import collections, json, pathlib
+          def load(ref, lang):
+              return json.loads(pathlib.Path(f'{ref}-{lang}/findings.json').read_text())
+          def signature(rows):
+              return collections.Counter((rule, path, msg) for rule, path, line, msg in rows)
+          for lang in ['actions', 'javascript-typescript']:
+              base, before, after = [load(ref, lang) for ref in ['wheel','before','fixed']]
+              def dev_alerts(rows):
+                  return [r[2] for r in rows if r[0]=='actions/cache-poisoning/poisonable-step' and r[1].endswith('/dev-ha-env.yml')]
+              added = signature(after) - signature(base)
+              print(lang, 'wheel/before/fixed totals:', len(base), len(before), len(after), 'new:', sum(added.values()))
+              print('dev-env cache alerts before:', sorted(dev_alerts(before)), 'after:', sorted(dev_alerts(after)))
+              for rule, path, msg in added: print(rule, path, msg)
+              if lang=='actions': assert len(dev_alerts(after))==6 and sorted(dev_alerts(before))==sorted(dev_alerts(after))
+              assert signature(after)==signature(before), 'Findings changed relative to the read-only dispatch head'
+          PY
