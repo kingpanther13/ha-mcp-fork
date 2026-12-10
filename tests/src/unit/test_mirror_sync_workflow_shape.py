@@ -14,8 +14,10 @@ import runpy
 import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 import yaml
@@ -37,6 +39,44 @@ def _workflow(path: Path) -> dict[Any, Any]:
 
 def _sync_step_names() -> list[str]:
     return [step.get("name") for step in _workflow(_MIRROR)["jobs"]["sync"]["steps"]]
+
+
+def test_embedded_wheel_uses_the_exact_configured_backend() -> None:
+    with ZipFile(_COMPONENT / "bundle/server.whl") as wheel:
+        metadata = next(
+            path for path in wheel.namelist() if path.endswith(".dist-info/WHEEL")
+        )
+        generator = next(
+            line
+            for line in wheel.read(metadata).decode().splitlines()
+            if line.startswith("Generator: uv ")
+        )
+    version = generator.removeprefix("Generator: uv ")
+    build = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text())["build-system"]
+    assert f"uv_build=={version}" in build["requires"]
+
+
+@pytest.mark.parametrize("failed", ["lock", "run"])
+def test_release_build_propagates_an_unsuccessful_uv_step(
+    tmp_path: Path, failed: str
+) -> None:
+    command = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text())["tool"][
+        "semantic_release"
+    ]["build_command"]
+    # Run PSR's shell command with an isolated PATH. The exit status must
+    # survive the successful git add that follows the generators.
+    for binary, body in {
+        "pip": "exit 0",
+        "uv": f'test "$1" != "{failed}"',
+        "git": "exit 0",
+    }.items():
+        path = tmp_path / binary
+        path.write_text(f"#!/bin/sh\n{body}\n")
+        path.chmod(0o755)
+    result = subprocess.run(
+        ["/bin/sh", "-c", command], env={"PATH": str(tmp_path)}, check=False
+    )
+    assert result.returncode != 0
 
 
 class TestMirrorSyncShape:
@@ -213,7 +253,11 @@ class TestMirrorSyncShape:
             '#!/bin/sh\nfor last; do :; done\necho notes > "$last"\n'
         )
         (stub / "python3").chmod(0o755)
+        dev_build = tmp_path / "dev-version"
+        dev_build.mkdir()
+        (dev_build / "server.whl").write_bytes(b"wheel from the dev build")
         env = {
+            "RUNNER_TEMP": str(tmp_path),
             "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
             "HOME": str(tmp_path),
             "CHANNEL": "dev",
@@ -258,6 +302,11 @@ class TestMirrorSyncShape:
         assert on_main == json.loads((_COMPONENT / "manifest.json").read_text())
         assert tagged["version"] == "99.0.0"
         assert tagged["requirements"] == []
+        wheel = "custom_components/ha_mcp_tools/bundle/server.whl"
+        assert (
+            git("show", f"v99.0.0-dev.7:{wheel}", cwd=remote)
+            == "wheel from the dev build"
+        )
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote
         )

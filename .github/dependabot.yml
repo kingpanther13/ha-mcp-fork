@@ -41,6 +41,8 @@ updates:
       prefix: "deps"
       include: "scope"
     ignore:
+      # Renovate updates the build backend with the uv tools and rebuilds the wheel.
+      - dependency-name: "uv-build"
       # Renovate updates these locked wheels, including transitives, and
       # regenerates the embedded component in the same pull request.
       # component-wheels:start
