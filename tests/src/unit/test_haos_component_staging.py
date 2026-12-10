@@ -6,6 +6,13 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from homeassistant.config_entries import (
+    STORAGE_KEY,
+    STORAGE_VERSION,
+    STORAGE_VERSION_MINOR,
+)
+from homeassistant.helpers.json import json_bytes
+from pytest_homeassistant.common import MockConfigEntry
 
 from tests.src.e2e import _conftest_haos
 from tests.src.e2e._conftest_haos import _prepare_haos_image
@@ -18,9 +25,20 @@ def guest_disk(tmp_path, monkeypatch):
     home = guest / "supervisor/homeassistant"
     storage = home / ".storage"
     storage.mkdir(parents=True)
-    entry = {"entry_id": _conftest_haos.HA_MCP_SERVER_ENTRY_ID, "data": {}}
-    (storage / "core.config_entries").write_text(
-        json.dumps({"data": {"entries": [entry]}})
+    entry = MockConfigEntry(
+        domain="ha_mcp_tools",
+        entry_id=_conftest_haos.HA_MCP_SERVER_ENTRY_ID,
+        data={"entry_type": "server"},
+    )
+    (storage / STORAGE_KEY).write_bytes(
+        json_bytes(
+            {
+                "key": STORAGE_KEY,
+                "version": STORAGE_VERSION,
+                "minor_version": STORAGE_VERSION_MINOR,
+                "data": {"entries": [entry.as_storage_fragment]},
+            }
+        )
     )
     component = home / "custom_components/ha_mcp_tools"
     component.mkdir(parents=True)

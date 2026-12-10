@@ -8,6 +8,7 @@ import importlib.abc
 import importlib.resources
 import json
 import sys
+import sysconfig
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -29,6 +30,7 @@ from custom_components.ha_mcp_tools import (
     SERVICE_GET_ALLOWED_PATHS,
     SERVICE_GET_CALLER_TOKEN,
     SERVICE_SET_ALLOWED_PATHS,
+    bundled_server,
     settings_transfer,
 )
 from custom_components.ha_mcp_tools.bundled_server import server_module
@@ -729,5 +731,23 @@ async def test_cold_export_refuses_an_unreadable_inventory(
     )
     if inventory is not None:
         (tmp_path / "wheels.json").write_text(inventory)
+    with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
+        await settings_transfer.async_export(hass)
+
+
+async def test_cold_export_refuses_an_unusable_native_directory(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    add_server_entry(hass)
+    installed = tmp_path / "custom_components" / DOMAIN / "bundle"
+    installed.parent.mkdir(parents=True)
+    installed.symlink_to(bundled_server.BUNDLE, target_is_directory=True)
+    (tmp_path / ".cache").mkdir()
+    (tmp_path / ".cache" / DOMAIN).touch()
+    monkeypatch.setattr(
+        sysconfig, "get_config_var", lambda name: "cpython-314-linux-musl"
+    )
+    loader = cold_bundle(installed, monkeypatch)
+    monkeypatch.setattr(settings_transfer, "server_module", loader.server_module)
     with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
         await settings_transfer.async_export(hass)

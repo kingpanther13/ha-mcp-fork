@@ -283,13 +283,15 @@ class ImportHook(importlib.abc.MetaPathFinder):
 
 
 @pytest.fixture
-def import_hook(monkeypatch: pytest.MonkeyPatch) -> Iterator[ImportHook]:
+def import_hook(
+    embedded_server_env: list[str], monkeypatch: pytest.MonkeyPatch
+) -> Iterator[ImportHook]:
     """An ``ImportHook`` in front of every other import finder."""
     # Model a fresh Core process for the worker imports selected by this fixture.
-    # Restore the surrounding test process after the worker stops.
+    # embedded_server_env owns restoration after its worker joins.
     for name in tuple(sys.modules):
         if name == PRIVATE_SERVER or name.startswith(PRIVATE_SERVER + "."):
-            monkeypatch.delitem(sys.modules, name)
+            del sys.modules[name]
     hook = ImportHook()
     monkeypatch.setattr(sys, "meta_path", [hook, *sys.meta_path])
     yield hook

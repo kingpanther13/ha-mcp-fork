@@ -1,11 +1,61 @@
 """The embedded component unpacks once per process and releases its temporary files."""
 
+import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import pytest
+
+from custom_components.ha_mcp_tools import bundled_server
+from custom_components.ha_mcp_tools.native_bundle import native_directory
+
+from ._embedded_server_core import cold_bundle
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Official Core images run Linux")
+def test_native_parent_lock_reports_a_busy_cache(tmp_path):
+    import fcntl
+
+    peer = os.open(tmp_path, os.O_DIRECTORY)
+    fcntl.flock(peer, fcntl.LOCK_EX)
+    # Release even a blocking implementation so a regression cannot hang pytest.
+    release = threading.Timer(14, fcntl.flock, args=(peer, fcntl.LOCK_UN))
+    release.start()
+    try:
+        with (
+            pytest.raises(ImportError, match="native cache is busy"),
+            native_directory(tmp_path),
+        ):
+            pytest.fail("A busy cache must stop startup before the peer releases it")
+    finally:
+        release.cancel()
+        release.join()
+        os.close(peer)
+
+
+def test_native_inventory_cannot_omit_an_installed_wheel(tmp_path, monkeypatch):
+    bundle = tmp_path / "config/custom_components/ha_mcp_tools/bundle"
+    bundle.mkdir(parents=True)
+    for path in bundled_server.BUNDLE.iterdir():
+        if path.name != "wheels.json":
+            (bundle / path.name).symlink_to(path, target_is_directory=path.is_dir())
+    inventory = json.loads((bundled_server.BUNDLE / "wheels.json").read_text())
+    missing = next(
+        name for name in inventory if name.startswith("cp314-musl-x86_64/watchfiles-")
+    )
+    inventory.remove(missing)
+    (bundle / "wheels.json").write_text(json.dumps(inventory))
+    loader = cold_bundle(bundle, monkeypatch)
+    monkeypatch.setattr(loader.platform, "machine", lambda: "x86_64")
+    monkeypatch.setattr(
+        loader.sysconfig, "get_config_var", lambda key: "cpython-314-x86_64-linux-musl"
+    )
+
+    with pytest.raises(ImportError, match=r"wheels\.json.*watchfiles"):
+        loader.prepare_server()
 
 
 def test_each_process_extracts_and_cleans_up_its_bundle(tmp_path):

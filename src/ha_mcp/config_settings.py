@@ -470,9 +470,9 @@ class Settings(BaseSettings):
     # from the web settings UI (Developer section) or the env var ONLY —
     # the dev tools' own settings surfaces refuse to write this field, in
     # either direction, and it is not an app option, like
-    # enable_dev_mode. In app mode ha_manage_app can still reach the app’s
-    # own options and ingress — gate those tools with policy rules (or
-    # keep dev mode off) where that boundary matters.
+    # enable_dev_mode. The app refuses ha_manage_app configuration requests
+    # for itself. A separate server can configure it. Tool policies can
+    # restrict app management and ingress access.
     dev_tools_security_policy_access: Annotated[
         bool, Setting(surface="advanced", section="developer")
     ] = Field(False, alias="HAMCP_DEV_SECURITY_POLICY_ACCESS")

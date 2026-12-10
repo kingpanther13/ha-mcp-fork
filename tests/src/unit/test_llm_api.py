@@ -223,21 +223,15 @@ def test_a_core_without_voluptuous_openapi_converts_with_probatio(
 def test_the_fallback_announces_which_codec_is_converting(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Nothing else reports that the component runs on the other codec.
-
-    A requirement that failed to install never gets here: Home Assistant
-    logs that itself and abandons the integration before importing it. What
-    does get here -- skip_pip, or a deps tree that lost the package --
-    produces no message anywhere else, and the conversion then succeeds
-    quietly with a codec that retypes integers.
-    """
+    """Identify the missing private codec and the fallback's numeric limitation."""
     monkeypatch.setitem(sys.modules, BUNDLED_CODEC, None)
 
     with caplog.at_level(logging.DEBUG, logger=llm_api.__name__):
         llm_api.convert_to_voluptuous(_SCHEMA)
 
     [warning] = _warnings(caplog)
-    assert "voluptuous-openapi" in warning
+    assert "bundled voluptuous-openapi" in warning
+    assert "probatio" in warning and "integer" in warning
 
 
 @_FRESH_CONVERTER

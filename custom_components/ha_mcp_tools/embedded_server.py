@@ -79,6 +79,7 @@ from .embedded_worker_teardown import (
     teardown_worker_loop,
 )
 from .loopback_url import derive_loopback_url
+from .native_bundle import NativeCacheBusy
 from .server_credentials import (
     CredentialNeeded,
     async_release_credentials,
@@ -270,6 +271,8 @@ class EmbeddedServerManager:
             await self._hass.async_add_executor_job(prepare_server)
             await self._hass.async_add_executor_job(verify_private_modules)
             await self._hass.async_add_executor_job(prepare_runtime_config)
+        except NativeCacheBusy as err:
+            raise EmbeddedServerError(str(err), kind="start") from err
         except (ImportError, OSError, ValueError) as err:
             raise EmbeddedServerError(str(err), kind="package") from err
 

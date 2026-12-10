@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock
+from zipfile import ZipFile
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -53,9 +54,9 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> _Collaborators:
 class TestBringUpRepairs:
     """Each failure kind files the repair issue whose fix flow addresses it."""
 
-    @pytest.mark.parametrize("no_temp", [False, True], ids=["missing-wheel", "no-temp"])
+    @pytest.mark.parametrize("fault", ["missing-wheel", "no-temp", "encrypted"])
     def test_incomplete_marketplace_download_can_report_its_own_import_error(
-        self, tmp_path: Path, no_temp: bool
+        self, tmp_path: Path, fault: str
     ) -> None:
         components = tmp_path / "custom_components"
         components.mkdir()
@@ -65,10 +66,26 @@ class TestBringUpRepairs:
             components / DOMAIN,
             ignore=shutil.ignore_patterns("bundle", "__pycache__"),
         )
-        if no_temp:
-            (components / DOMAIN / "bundle").symlink_to(
-                bundled_server.BUNDLE, target_is_directory=True
+        bundle = components / DOMAIN / "bundle"
+        if fault == "no-temp":
+            bundle.symlink_to(bundled_server.BUNDLE, target_is_directory=True)
+        if fault == "encrypted":
+            common = bundle / "common"
+            common.mkdir(parents=True)
+            for name in ("voluptuous_openapi", "packaging"):
+                wheel = next((bundled_server.BUNDLE / "common").glob(f"{name}-*.whl"))
+                (common / wheel.name).symlink_to(wheel)
+            (bundle / "private-imports.zip").symlink_to(
+                bundled_server.BUNDLE / "private-imports.zip"
             )
+            wheel = common / "ruamel_yaml-test.whl"
+            with ZipFile(wheel, "w") as archive:
+                archive.writestr("METADATA", "example")
+            data = bytearray(wheel.read_bytes())
+            # Set the encryption flag in the local header and central directory.
+            data[6] |= 1
+            data[data.index(b"PK\x01\x02") + 8] |= 1
+            wheel.write_bytes(data)
         # A reload retains previously imported YAML types and masks a broken download.
         probe = """
 import asyncio
@@ -96,7 +113,8 @@ async def check():
         issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
         assert issue and not issue.is_fixable and issue.translation_placeholders
         detail = issue.translation_placeholders["detail"]
-        assert ("unavailable-temp-dir" if sys.argv[1] == "no-temp" else "ruamel_yaml") in detail
+        expected = {"no-temp": "unavailable-temp-dir", "missing-wheel": "ruamel_yaml", "encrypted": "encrypted"}
+        assert expected[sys.argv[1]] in detail
         catalog = json.loads(Path("custom_components/ha_mcp_tools/strings.json").read_text())
         if kind == "tools":
             assert "server" not in catalog["issues"][issue.translation_key]["title"].lower()
@@ -105,7 +123,7 @@ async def check():
 asyncio.run(check())
 """
         subprocess.run(
-            [sys.executable, "-c", probe, "no-temp" if no_temp else "missing-wheel"],
+            [sys.executable, "-c", probe, fault],
             cwd=tmp_path,
             check=True,
         )

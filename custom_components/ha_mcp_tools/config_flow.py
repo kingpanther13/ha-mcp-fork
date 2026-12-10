@@ -44,7 +44,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from . import server_credentials
+from . import server_credentials, yaml_rt
 from .config_flow_text import (
     _COMMON_FALLBACKS,
     _common_strings,
@@ -243,6 +243,11 @@ class HaMcpToolsConfigFlow(ConfigFlow, domain=DOMAIN):
         so entries created before these defaults keep the behaviour they
         inherit. The server runs with the administrator token entered here.
         """
+        if yaml_rt.BUNDLE_ERROR is not None:
+            return self.async_abort(
+                reason="bundle_unavailable",
+                description_placeholders={"detail": str(yaml_rt.BUNDLE_ERROR)},
+            )
         from ._bundled.packaging.version import InvalidVersion, Version
 
         try:

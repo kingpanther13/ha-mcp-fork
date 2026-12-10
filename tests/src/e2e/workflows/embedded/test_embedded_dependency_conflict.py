@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import time
 from pathlib import Path
 
@@ -32,6 +33,7 @@ pytestmark = [
 _DOMAIN = "foreign_dependency"
 _ENTITY = "sensor.foreign_dependency"
 _HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
+_LOGGER = logging.getLogger(__name__)
 
 # The same public import that was downgraded under HA-MCP in issue #2239.
 # Core installs this integration's manifest requirement and executes its setup.
@@ -44,24 +46,30 @@ def check_type():
     try:
         echo("invalid")
     except BeartypeCallHintParamViolation:
-        return "enforced"
-    return "unchecked"
+        result = "enforced"
+    else:
+        result = "unchecked"
+    installed, attributes = dependency_state()
+    return result, {"installed_version": installed, **attributes}
 
-def load_foreign_dependency():
+def dependency_state():
     import uncalled_for
-    from beartype.claw import beartype_package
-    beartype_package(__name__)
     return version("uncalled-for"), {
         "module": uncalled_for.__name__,
         "has_call_argument": hasattr(uncalled_for, "CallArgument"),
     }
 
+def load_foreign_dependency():
+    from beartype.claw import beartype_package
+    beartype_package(__name__)
+    return dependency_state()
+
 async def async_setup(hass, config):
     installed, attributes = await hass.async_add_executor_job(load_foreign_dependency)
 
     async def check(call):
-        result = await hass.async_add_executor_job(check_type)
-        hass.states.async_set("sensor.foreign_dependency_type_check", result, context=call.context)
+        result, attributes = await hass.async_add_executor_job(check_type)
+        hass.states.async_set("sensor.foreign_dependency_type_check", result, attributes, context=call.context)
 
     hass.services.async_register("foreign_dependency", "check_type", check)
     hass.states.async_set("sensor.foreign_dependency", installed, attributes)
@@ -109,7 +117,8 @@ def _wait_for_embedded(base: str) -> str | None:
     while time.monotonic() < deadline:
         try:
             ready, session = _initialize(base)
-        except requests.ConnectionError, requests.Timeout:
+        except (requests.ConnectionError, requests.Timeout) as err:
+            _LOGGER.debug("Embedded MCP initialization pending: %s", err)
             ready = False
         if ready:
             return session
@@ -125,8 +134,8 @@ def _foreign_state(base: str) -> dict:
     while time.monotonic() < deadline:
         try:
             response = requests.get(url, headers=_HEADERS, timeout=5)
-        except requests.ConnectionError, requests.Timeout:
-            pass  # Core can restart or stall while the integration is loading.
+        except (requests.ConnectionError, requests.Timeout) as err:
+            _LOGGER.debug("Foreign integration state unavailable: %s", err)
         else:
             if response.ok:
                 return response.json()
@@ -183,10 +192,7 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
             )
             response.raise_for_status()
             assert response.json()["type"] == "create_entry", response.text
-        state = _foreign_state(base)
-        assert state["state"] == "0.2.0"
-        assert state["attributes"]["module"] == "uncalled_for"
-        assert state["attributes"]["has_call_argument"] is False
+            _foreign_state(base)
 
         # The probe imports its annotated function only after both hooks are active.
         response = requests.post(
@@ -196,11 +202,15 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
             timeout=30,
         )
         response.raise_for_status()
-        assert any(
-            row["entity_id"] == "sensor.foreign_dependency_type_check"
-            and row["state"] == "enforced"
+        state = next(
+            row
             for row in response.json()
-        ), response.text
+            if row["entity_id"] == "sensor.foreign_dependency_type_check"
+        )
+        assert state["state"] == "enforced"
+        assert state["attributes"]["installed_version"] == "0.2.0"
+        assert state["attributes"]["module"] == "uncalled_for"
+        assert state["attributes"]["has_call_argument"] is False
 
         # FastMCP requires CallArgument. A successful tools/list proves both that
         # it loaded its own copy and that the server still works after the second setup.

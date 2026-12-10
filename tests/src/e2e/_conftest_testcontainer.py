@@ -225,14 +225,15 @@ def _prepare_testcontainer_config(
     # component. The mcp_proxy install above is untouched either way.
     no_tools_entry = _is_no_tools_entry_selected()
     if not no_tools_entry or embedded:
+        override = os.environ.get("HA_MCP_TEST_COMPONENT")
+        component = (
+            Path(override) if override else repo_root / "custom_components/ha_mcp_tools"
+        )
+        if override and not (component / "manifest.json").is_file():
+            raise ValueError(f"HA_MCP_TEST_COMPONENT has no manifest.json: {component}")
         _install_custom_component(
             config_path,
-            Path(
-                os.environ.get(
-                    "HA_MCP_TEST_COMPONENT",
-                    repo_root / "custom_components" / "ha_mcp_tools",
-                )
-            ),
+            component,
             "ha_mcp_tools",
             "HA-MCP File & YAML Tools",
             seed_entry=not no_tools_entry,
