@@ -1,0 +1,18 @@
+name: Regression tests for round-two release findings
+on:
+  push:
+    branches: ['test/3353-cr2-ci-regression-*']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - run: |
+          uv run --no-project --python 3.14 --with pytest --with pyyaml python -m pytest --noconftest -q -o addopts='' tests/src/unit/test_mirror_sync_workflow_shape.py -k 'exact_configured_backend or unsuccessful_uv_step or tags_its_stamp'
