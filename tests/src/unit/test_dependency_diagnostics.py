@@ -29,7 +29,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.ha_mcp_tools import _bundled, repairs
+from custom_components.ha_mcp_tools import repairs
 from custom_components.ha_mcp_tools.bundled_server import (
     prepare_server,
     private_distribution,
@@ -158,10 +158,9 @@ async def test_loaded_certifi_conflict_uses_the_on_disk_requirements(
 ) -> None:
     import certifi
 
+    await hass.async_add_executor_job(prepare_server)
     manager, _ = await new_manager(hass)
-    private = _site(tmp_path, "private")
     public = _site(tmp_path, "public")
-    _write_dist(private, "ha-mcp", "1", requires=["certifi>=2026.10.19"])
     _write_dist(public, "certifi", installed)
     package = public / "certifi"
     package.mkdir()
@@ -169,7 +168,6 @@ async def test_loaded_certifi_conflict_uses_the_on_disk_requirements(
     record = public / f"certifi-{installed}.dist-info" / "RECORD"
     record.write_text("certifi/__init__.py,,\n")
     monkeypatch.syspath_prepend(str(public))
-    monkeypatch.setattr(_bundled, "__path__", [str(private)])
     monkeypatch.setattr(certifi, "__file__", str(public / "certifi/__init__.py"))
     monkeypatch.setattr(certifi, "__version__", loaded)
     if installed == "2024.12.14":

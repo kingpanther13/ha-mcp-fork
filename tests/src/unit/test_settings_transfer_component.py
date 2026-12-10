@@ -723,7 +723,9 @@ async def test_cold_export_refuses_an_unreadable_inventory(
 ) -> None:
     add_server_entry(hass)
     monkeypatch.setattr(
-        settings_transfer, "server_module", cold_bundle(tmp_path).server_module
+        settings_transfer,
+        "server_module",
+        cold_bundle(tmp_path, monkeypatch).server_module,
     )
     if inventory is not None:
         (tmp_path / "wheels.json").write_text(inventory)

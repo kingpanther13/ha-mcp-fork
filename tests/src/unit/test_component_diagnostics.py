@@ -678,10 +678,10 @@ async def test_damaged_server_wheel_still_allows_diagnostics(
 
 
 def test_damaged_server_wheel_reports_an_import_error(
-    damaged_server_wheel: Path,
+    damaged_server_wheel: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     bundle = damaged_server_wheel.parent
     (bundle / "wheels.json").write_text("[]")
     (bundle / f"cp314-musl-{platform.machine()}").mkdir()
     with pytest.raises(ImportError, match=r"server\.whl"):
-        cold_bundle(bundle).prepare_server()
+        cold_bundle(bundle, monkeypatch).prepare_server()

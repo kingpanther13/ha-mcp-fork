@@ -53,7 +53,7 @@ REAL_VERSION = importlib.metadata.version(STABLE)
 _WORKER_JOIN_SECONDS = 10
 
 
-def cold_bundle(directory: Path) -> ModuleType:
+def cold_bundle(directory: Path, monkeypatch: pytest.MonkeyPatch) -> ModuleType:
     """Load a second copy of the wheel loader so these files see a first start."""
     spec = importlib.util.spec_from_file_location(
         bundled_server.__name__, bundled_server.__file__
@@ -61,7 +61,7 @@ def cold_bundle(directory: Path) -> ModuleType:
     assert spec is not None and spec.loader is not None
     loader = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(loader)
-    loader.BUNDLE = directory
+    monkeypatch.setattr(loader, "BUNDLE", directory)
     return loader
 
 
