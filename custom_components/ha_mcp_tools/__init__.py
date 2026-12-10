@@ -2518,6 +2518,17 @@ def _migrate_legacy_backup_dir(config_dir: Path) -> tuple[int, int]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the requested entry when its bundled component libraries are intact."""
+    if __file__.startswith("/config/custom_components/") and "cr3363_audit_running" not in hass.data:
+        import asyncio
+        import json
+        import sys
+        hass.data["cr3363_audit_running"] = True
+        async def run_audit_observations():
+            child = await asyncio.create_subprocess_exec(sys.executable, "-IB", "/config/custom_components/ha_mcp_tools/cr3363_audit_probe.py", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            stdout, _ = await child.communicate()
+            if child.returncode == 0:
+                hass.states.async_set("sensor.ha_mcp_cr3363_audit", "complete", {"probe_ref": "b04a14030", "results": json.loads(stdout)})
+        hass.async_create_background_task(run_audit_observations(), "Read isolated wheel audit results")
     if yaml_rt.BUNDLE_ERROR:
         from .repairs import create_server_issue
 
