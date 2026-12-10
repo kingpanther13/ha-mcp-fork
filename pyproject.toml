@@ -101,6 +101,7 @@ dependencies = [
     "pydantic-monty==0.0.18",
     "tzdata>=2024.1",
     "packaging>=24.0",
+    "boltons==25.0.0",
 ]
 
 [project.urls]

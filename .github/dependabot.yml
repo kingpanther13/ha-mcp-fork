@@ -50,6 +50,7 @@ updates:
       - dependency-name: "annotated-types"
       - dependency-name: "authlib"
       - dependency-name: "beartype"
+      - dependency-name: "boltons"
       - dependency-name: "cachetools"
       - dependency-name: "caio"
       - dependency-name: "click"
