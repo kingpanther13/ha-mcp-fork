@@ -1,5 +1,8 @@
 [build-system]
-requires = ["uv_build>=0.12.17,<0.14"]
+requires = [
+    # renovate: datasource=github-releases depName=astral-sh/uv
+    "uv_build==0.13.8",
+]
 build-backend = "uv_build"
 
 [project]
@@ -565,7 +568,7 @@ version_variables = [
     "src/ha_mcp/tools/tools_filesystem.py:MIN_COMPONENT_VERSION",
 ]
 build_command = """
-pip install uv && uv lock && uv run --no-project --with packaging --with pyyaml python scripts/bundle_component.py
+pip install uv && uv lock && uv run --no-project --with packaging --with pyyaml python scripts/bundle_component.py &&
 git add uv.lock custom_components/ha_mcp_tools/bundle
 """
 

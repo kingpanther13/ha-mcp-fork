@@ -53,8 +53,9 @@ def collaborators(monkeypatch: pytest.MonkeyPatch) -> _Collaborators:
 class TestBringUpRepairs:
     """Each failure kind files the repair issue whose fix flow addresses it."""
 
+    @pytest.mark.parametrize("no_temp", [False, True], ids=["missing-wheel", "no-temp"])
     def test_incomplete_marketplace_download_can_report_its_own_import_error(
-        self, tmp_path: Path
+        self, tmp_path: Path, no_temp: bool
     ) -> None:
         components = tmp_path / "custom_components"
         components.mkdir()
@@ -64,14 +65,24 @@ class TestBringUpRepairs:
             components / DOMAIN,
             ignore=shutil.ignore_patterns("bundle", "__pycache__"),
         )
+        if no_temp:
+            (components / DOMAIN / "bundle").symlink_to(
+                bundled_server.BUNDLE, target_is_directory=True
+            )
         # A reload retains previously imported YAML types and masks a broken download.
         probe = """
 import asyncio
+import json
+import sys
+import tempfile
 from pathlib import Path
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry
+
+if sys.argv[1] == "no-temp":
+    tempfile.tempdir = str(Path.cwd() / "unavailable-temp-dir")
 
 from custom_components.ha_mcp_tools import async_setup_entry
 from custom_components.ha_mcp_tools.const import CONF_ENTRY_TYPE, DOMAIN, ISSUE_PACKAGE_FAILED
@@ -84,12 +95,20 @@ async def check():
         assert not await async_setup_entry(hass, entry)
         issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
         assert issue and not issue.is_fixable and issue.translation_placeholders
-        assert "ruamel_yaml" in issue.translation_placeholders["detail"]
+        detail = issue.translation_placeholders["detail"]
+        assert ("unavailable-temp-dir" if sys.argv[1] == "no-temp" else "ruamel_yaml") in detail
+        catalog = json.loads(Path("custom_components/ha_mcp_tools/strings.json").read_text())
+        if kind == "tools":
+            assert "server" not in catalog["issues"][issue.translation_key]["title"].lower()
         ir.async_delete_issue(hass, DOMAIN, ISSUE_PACKAGE_FAILED)
 
 asyncio.run(check())
 """
-        subprocess.run([sys.executable, "-c", probe], cwd=tmp_path, check=True)
+        subprocess.run(
+            [sys.executable, "-c", probe, "no-temp" if no_temp else "missing-wheel"],
+            cwd=tmp_path,
+            check=True,
+        )
 
     async def test_shadowed_private_dependency_prevents_start_and_explains_why(
         self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch

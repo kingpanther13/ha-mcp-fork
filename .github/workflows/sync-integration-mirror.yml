@@ -321,6 +321,9 @@ jobs:
           DIST: ${{ steps.release.outputs.dist }}
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
+          if [ -f /tmp/mirror/custom_components/ha_mcp_tools/bundle/server.whl ]; then
+            cp "$RUNNER_TEMP/dev-version/server.whl" /tmp/mirror/custom_components/ha_mcp_tools/bundle/server.whl
+          fi
           python3 scripts/stamp_component_version.py \
             --component-dir /tmp/mirror/custom_components/ha_mcp_tools \
             --version "$VER" --pin "$PIN" --dist "$DIST"

@@ -28,7 +28,7 @@ import os
 import sys
 import threading
 from contextlib import suppress
-from importlib.metadata import PackageNotFoundError
+from importlib.metadata import Distribution, PackageNotFoundError
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.const import __version__ as HA_VERSION
@@ -148,25 +148,13 @@ def _worker_startup_failure(exc: BaseException) -> EmbeddedServerError:
 
 
 def _install_log_filters_if_available() -> None:
-    """Attach the shared MCP SDK/fastmcp log-noise filters, if this ha-mcp has them.
-
-    Some server versions omit the optional SDK log filters.
-
-    Only a ``ModuleNotFoundError`` for exactly ``ha_mcp.log_filters`` is that
-    "older ha-mcp" case and is swallowed silently. Anything else -- a version
-    mismatch in a third-party dependency this import touches (fastmcp,
-    pydantic), which ``purge_ha_mcp_modules`` deliberately does NOT
-    reinstall per config entry, so a stale one left over from a previous
-    install can break this import -- is logged instead of silently doing
-    nothing: log cosmetics must never block startup, but they also must
-    never fail invisibly.
-    """
+    """Install the optional SDK log filters, reporting broken dependencies."""
     try:
         from custom_components.ha_mcp_tools._bundled.ha_mcp.log_filters import (
             install_sdk_log_filters,
         )
     except ModuleNotFoundError as err:
-        if err.name != "ha_mcp.log_filters":
+        if err.name != f"{_bundled.__name__}.ha_mcp.log_filters":
             _LOGGER.warning(
                 "Could not install MCP SDK log-noise filters (missing "
                 "dependency %s); continuing without them: %s",
@@ -378,15 +366,27 @@ class EmbeddedServerManager:
         Blocking (metadata + manifest reads): call from an executor job or the
         worker thread, never from the event loop.
         """
+        loaded_errors: dict[str, ImportError] = {}
+
+        def verify_loaded(dist: Distribution) -> None:
+            try:
+                verify_shared_distribution(dist)
+            except ImportError as err:
+                # A stale import does not invalidate on-disk requirement or pin evidence.
+                loaded_errors[str(err)] = err
+
         violations = audit_dependency_graph(
             private_distribution("ha-mcp").metadata["Name"],
             private_path=list(_bundled.__path__),
-            verify_loaded=verify_shared_distribution,
+            verify_loaded=verify_loaded,
         )
-        if violations:
+        if violations or loaded_errors:
             shared = [violation for violation in violations if not violation.bundled]
             detail = describe_dependency_failure(
-                None, violations, self._pinning_integrations(shared)
+                None,
+                violations,
+                self._pinning_integrations(shared),
+                loaded_errors=tuple(loaded_errors.values()),
             )
             raise EmbeddedServerError(
                 detail,

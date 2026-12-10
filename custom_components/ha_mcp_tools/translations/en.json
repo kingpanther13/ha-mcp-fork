@@ -144,7 +144,7 @@
             "description": "{detail}"
         },
         "server_package_install_failed": {
-            "title": "The HA-MCP server could not be imported",
+            "title": "HA-MCP could not load its bundled files",
             "description": "```\n{detail}\n```\n\nRedownload the installed HA-MCP version from the Marketplace, then restart Home Assistant."
         },
         "component_outdated": {

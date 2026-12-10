@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from pathlib import Path
@@ -10,7 +11,11 @@ import pytest
 import requests
 from test_constants import HA_TEST_IMAGE, TEST_TOKEN
 
+from ha_mcp.client.rest_client import HomeAssistantClient
+
 from .test_embedded_server import (
+    _ENTRY_ID,
+    _READY_TIMEOUT_S,
     _docker_available,
     _initialize,
     _mcp_post,
@@ -19,7 +24,11 @@ from .test_embedded_server import (
     _wait_http_ok,
 )
 
-pytestmark = [pytest.mark.slow, pytest.mark.container_only, pytest.mark.timeout(720)]
+pytestmark = [
+    pytest.mark.slow,
+    pytest.mark.container_only,
+    pytest.mark.timeout(_READY_TIMEOUT_S + 480),
+]
 _DOMAIN = "foreign_dependency"
 _ENTITY = "sensor.foreign_dependency"
 _HEADERS = {"Authorization": f"Bearer {TEST_TOKEN}"}
@@ -38,21 +47,24 @@ def check_type():
         return "enforced"
     return "unchecked"
 
-async def async_setup(hass, config):
+def load_foreign_dependency():
     import uncalled_for
     from beartype.claw import beartype_package
-    await hass.async_add_executor_job(beartype_package, __name__)
+    beartype_package(__name__)
+    return version("uncalled-for"), {
+        "module": uncalled_for.__name__,
+        "has_call_argument": hasattr(uncalled_for, "CallArgument"),
+    }
+
+async def async_setup(hass, config):
+    installed, attributes = await hass.async_add_executor_job(load_foreign_dependency)
 
     async def check(call):
         result = await hass.async_add_executor_job(check_type)
         hass.states.async_set("sensor.foreign_dependency_type_check", result, context=call.context)
 
     hass.services.async_register("foreign_dependency", "check_type", check)
-    hass.states.async_set(
-        "sensor.foreign_dependency",
-        version("uncalled-for"),
-        {"module": uncalled_for.__name__, "has_call_argument": hasattr(uncalled_for, "CallArgument")},
-    )
+    hass.states.async_set("sensor.foreign_dependency", installed, attributes)
     return True
 
 async def async_setup_entry(hass, entry):
@@ -88,13 +100,12 @@ def _stage_other_integration(config: Path, *, first: bool) -> None:
         "def echo(value: int) -> int:\n    return value\n", encoding="utf-8"
     )
     if first:
-        # YAML integrations set up before the embedded worker starts at Core RUNNING.
         with (config / "configuration.yaml").open("a", encoding="utf-8") as stream:
             stream.write(f"\n{_DOMAIN}:\n")
 
 
 def _wait_for_embedded(base: str) -> str | None:
-    deadline = time.monotonic() + 300
+    deadline = time.monotonic() + _READY_TIMEOUT_S
     while time.monotonic() < deadline:
         try:
             ready, session = _initialize(base)
@@ -103,7 +114,9 @@ def _wait_for_embedded(base: str) -> str | None:
         if ready:
             return session
         time.sleep(2)
-    raise AssertionError("Embedded server did not initialize within 300s")
+    raise AssertionError(
+        f"Embedded server did not initialize within {_READY_TIMEOUT_S}s"
+    )
 
 
 def _foreign_state(base: str) -> dict:
@@ -124,6 +137,18 @@ def _foreign_state(base: str) -> dict:
     )
 
 
+async def _enable_server_entry(base: str) -> None:
+    async with HomeAssistantClient(base_url=base, token=TEST_TOKEN) as client:
+        result = await client.send_websocket_message(
+            {
+                "type": "config_entries/disable",
+                "entry_id": _ENTRY_ID,
+                "disabled_by": None,
+            }
+        )
+    assert result["success"], result
+
+
 @pytest.mark.parametrize(
     "other_first", [True, False], ids=["other-first", "embedded-first"]
 )
@@ -132,7 +157,7 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
         pytest.skip("Docker is required for the embedded integration conflict test")
     from testcontainers.core.container import DockerContainer
 
-    _seed_config(tmp_path)
+    _seed_config(tmp_path, server_disabled=other_first)
     _stage_other_integration(tmp_path, first=other_first)
     with (
         DockerContainer(HA_TEST_IMAGE)
@@ -143,6 +168,7 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
         _wait_http_ok(f"{base}/api/", headers=_HEADERS, timeout=240)
         if other_first:
             assert _foreign_state(base)["state"] == "0.2.0"
+            asyncio.run(_enable_server_entry(base))
         session = _wait_for_embedded(base)
         list_tools = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
         # Materialize the session store and activate its bundled hook.

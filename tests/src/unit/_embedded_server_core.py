@@ -20,6 +20,7 @@ import threading
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 from types import ModuleType
 from typing import Any
 
@@ -29,6 +30,7 @@ from homeassistant.auth.const import GROUP_ID_ADMIN
 from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools import embedded_server as es
 from custom_components.ha_mcp_tools.const import (
     BIND_HOST_LOOPBACK,
@@ -49,6 +51,18 @@ INDEX_VERSION = "8.6.0"
 # The version of the ha-mcp that is really installed here, and so really runs.
 REAL_VERSION = importlib.metadata.version(STABLE)
 _WORKER_JOIN_SECONDS = 10
+
+
+def cold_bundle(directory: Path) -> ModuleType:
+    """Load a second copy of the wheel loader so these files see a first start."""
+    spec = importlib.util.spec_from_file_location(
+        bundled_server.__name__, bundled_server.__file__
+    )
+    assert spec is not None and spec.loader is not None
+    loader = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loader)
+    loader.BUNDLE = directory
+    return loader
 
 
 @pytest.fixture

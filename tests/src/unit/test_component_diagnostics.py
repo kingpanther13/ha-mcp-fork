@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import asyncio
 import json
+import platform
 from datetime import timedelta
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Literal, get_args, get_type_hints
 from unittest.mock import AsyncMock
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -63,6 +64,7 @@ from custom_components.ha_mcp_tools.embedded_server import (
 # Bound before the autouse ``server`` fixture replaces the module attribute.
 from custom_components.ha_mcp_tools.embedded_setup import async_bring_up_server
 
+from ._embedded_server_core import cold_bundle
 from ._server_entry import add_server_entry, replace_server, set_up
 
 type FailureKind = Literal["package", "dependency", "restart", "start", "token"]
@@ -646,3 +648,40 @@ async def test_server_entry_listed_after_the_tools_entry_is_found(
 
     assert [e["entry_type"] for e in result["data"]["entries"]] == ["tools", "server"]
     assert result["data"]["server"] is not None
+
+
+@pytest.fixture
+def damaged_server_wheel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Corrupt a DEFLATE block while preserving the ZIP directory and metadata."""
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+    with ZipFile(tmp_path / "private-imports.zip", "w"):
+        pass
+    path = tmp_path / "server.whl"
+    with ZipFile(path, "w", compression=ZIP_DEFLATED) as wheel:
+        wheel.writestr("ha_mcp/server.py", "pass")
+        wheel.writestr(
+            "ha_mcp-1.2.3.dist-info/METADATA", "Name: ha-mcp\\nVersion: 1.2.3\\n"
+        )
+    # The first local header has a 30-byte fixed part, a filename, and no extra fields.
+    with path.open("r+b") as file:
+        file.seek(30 + len("ha_mcp/server.py"))
+        file.write(b"\\x07")  # Reserved block type.
+    return path
+
+
+async def test_damaged_server_wheel_still_allows_diagnostics(
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, damaged_server_wheel: Path
+) -> None:
+    entry = await _setup_server_entry(hass)
+    server = (await _download(hass, hass_client, entry))["data"]["server"]
+    assert server["installed_server_version"] is None
+
+
+def test_damaged_server_wheel_reports_an_import_error(
+    damaged_server_wheel: Path,
+) -> None:
+    bundle = damaged_server_wheel.parent
+    (bundle / "wheels.json").write_text("[]")
+    (bundle / f"cp314-musl-{platform.machine()}").mkdir()
+    with pytest.raises(ImportError, match=r"server\.whl"):
+        cold_bundle(bundle).prepare_server()

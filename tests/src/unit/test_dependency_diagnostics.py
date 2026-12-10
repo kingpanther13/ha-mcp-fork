@@ -29,7 +29,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 
-from custom_components.ha_mcp_tools import repairs
+from custom_components.ha_mcp_tools import _bundled, repairs
 from custom_components.ha_mcp_tools.bundled_server import (
     prepare_server,
     private_distribution,
@@ -143,6 +143,53 @@ async def test_shared_conflict_repair_addresses_the_image_dependency(
     assert "image" in message.lower()
     assert "redownload" not in message.lower()
     assert "reinstall the server" not in message.lower()
+
+
+@pytest.mark.parametrize(
+    ("loaded", "installed"),
+    [("2026.11.20", "2024.12.14"), ("2024.12.14", "2026.11.20")],
+)
+async def test_loaded_certifi_conflict_uses_the_on_disk_requirements(
+    hass: HomeAssistant,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    loaded: str,
+    installed: str,
+) -> None:
+    import certifi
+
+    manager, _ = await new_manager(hass)
+    private = _site(tmp_path, "private")
+    public = _site(tmp_path, "public")
+    _write_dist(private, "ha-mcp", "1", requires=["certifi>=2026.10.19"])
+    _write_dist(public, "certifi", installed)
+    package = public / "certifi"
+    package.mkdir()
+    (package / "__init__.py").touch()
+    record = public / f"certifi-{installed}.dist-info" / "RECORD"
+    record.write_text("certifi/__init__.py,,\n")
+    monkeypatch.syspath_prepend(str(public))
+    monkeypatch.setattr(_bundled, "__path__", [str(private)])
+    monkeypatch.setattr(certifi, "__file__", str(public / "certifi/__init__.py"))
+    monkeypatch.setattr(certifi, "__version__", loaded)
+    if installed == "2024.12.14":
+        _write_manifest(
+            Path(hass.config.config_dir),
+            "pinning_integration",
+            {"name": "Pinning integration", "requirements": ["certifi==2024.12.14"]},
+        )
+
+    with pytest.raises(EmbeddedServerError) as caught:
+        await manager.async_check_dependency_conflicts()
+    message = str(caught.value)
+    assert f"Core loaded certifi {loaded}, but {installed} is installed" in message
+    if installed == "2024.12.14":
+        assert "certifi>=2026.10.19" in message
+        assert "pinning_integration" in message
+        assert "official image" in message
+    else:
+        assert "Restart Home Assistant" in message
+        assert "official image" not in message
 
 
 async def test_private_version_conflict_keeps_the_bundle_redownload_repair(

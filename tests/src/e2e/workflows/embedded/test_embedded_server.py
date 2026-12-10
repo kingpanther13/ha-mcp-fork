@@ -68,7 +68,7 @@ def _docker_available() -> bool:
         return False
 
 
-def _seed_config(config_path: Path) -> None:
+def _seed_config(config_path: Path, *, server_disabled: bool = False) -> None:
     """Install the integration + seed a config entry into a fresh config dir."""
     shutil.copytree(_INITIAL_STATE, config_path, dirs_exist_ok=True)
 
@@ -89,7 +89,7 @@ def _seed_config(config_path: Path) -> None:
                 # The component no longer provisions an administrator (#2427).
                 "admin_token": TEST_TOKEN,
             },
-            "disabled_by": None,
+            "disabled_by": "user" if server_disabled else None,
             "discovery_keys": {},
             "domain": _DOMAIN,
             "entry_id": _ENTRY_ID,

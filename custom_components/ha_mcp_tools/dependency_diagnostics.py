@@ -50,6 +50,7 @@ from ._bundled.packaging.requirements import InvalidRequirement, Requirement
 from ._bundled.packaging.utils import canonicalize_name
 from ._bundled.packaging.version import InvalidVersion, Version
 from .bundle_requirements import STANDALONE_ONLY_EXTRAS
+from .bundled_server import LoadedVersionMismatch
 
 # ``required_by`` for the root distribution itself: nothing in the installed
 # graph declared it, the caller asked for it. Rendered without an attribution
@@ -475,6 +476,8 @@ def describe_dependency_failure(
     root_exc: BaseException | None,
     violations: list[DependencyViolation],
     pinners: list[PinningIntegration],
+    *,
+    loaded_errors: tuple[ImportError, ...] = (),
 ) -> str:
     """Compose one user-actionable message from the three diagnosis steps.
 
@@ -488,11 +491,20 @@ def describe_dependency_failure(
     sentences: list[str] = []
     if root_exc is not None:
         sentences.append(f"The underlying failure is: {_exception_text(root_exc)}.")
+    sentences.extend(f"{error}." for error in loaded_errors)
     sentences += [_violation_sentence(violation) for violation in violations]
     sentences += [_pinner_sentence(pinner) for pinner in pinners]
     if not sentences:
         return "No dependency conflict was detected."
-    if root_exc or pinners or any(not v.bundled for v in violations):
+    if (
+        loaded_errors
+        and not violations
+        and all(isinstance(error, LoadedVersionMismatch) for error in loaded_errors)
+    ):
+        sentences.append(
+            "Restart Home Assistant to load the installed package version."
+        )
+    elif loaded_errors or root_exc or pinners or any(not v.bundled for v in violations):
         sentences.append(_action_sentence(pinners))
     return " ".join(sentences)
 

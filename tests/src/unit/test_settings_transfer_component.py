@@ -44,6 +44,7 @@ from ._config_flow_core import (
     start_options_flow,
     submit_options_step,
 )
+from ._embedded_server_core import cold_bundle
 from ._file_services import make_file_service
 from ._server_entry import add_server_entry, replace_bring_up, replace_server, set_up
 
@@ -714,3 +715,17 @@ async def test_a_root_connection_path_saved_in_configure_exports(
     bundle = await settings_transfer.async_export(hass)
 
     assert bundle["entries"]["server"]["data"]["secret_path"] == "/"
+
+
+@pytest.mark.parametrize("inventory", [None, "["], ids=["missing", "invalid"])
+async def test_cold_export_refuses_an_unreadable_inventory(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, inventory
+) -> None:
+    add_server_entry(hass)
+    monkeypatch.setattr(
+        settings_transfer, "server_module", cold_bundle(tmp_path).server_module
+    )
+    if inventory is not None:
+        (tmp_path / "wheels.json").write_text(inventory)
+    with pytest.raises(settings_transfer.TransferRefused, match="server_unavailable"):
+        await settings_transfer.async_export(hass)

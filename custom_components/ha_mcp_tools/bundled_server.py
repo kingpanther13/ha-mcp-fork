@@ -9,6 +9,7 @@ import sys
 import sysconfig
 import tempfile
 import threading
+import zlib
 from atexit import register as register_exit_callback
 from contextlib import ExitStack
 from functools import cache
@@ -43,7 +44,7 @@ def _extract(wheels: list[Path], destination: Path) -> None:
                     for member in wheel.namelist():
                         archive = changes if member in rewritten else wheel
                         archive.extract(member, destination)
-    except (OSError, BadZipFile) as err:
+    except (OSError, BadZipFile, zlib.error) as err:
         raise ImportError(f"Could not read {path.name}: {err}") from err
 
 
@@ -86,9 +87,14 @@ def _publish(
 ) -> None:
     """Keep this process's complete extraction alive until interpreter shutdown."""
     with ExitStack() as lifetime:
-        pure = lifetime.enter_context(
-            tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
-        )
+        try:
+            pure = lifetime.enter_context(
+                tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
+            )
+        except OSError as err:
+            raise ImportError(
+                f"Could not create a temporary bundle directory: {err}"
+            ) from err
         _extract(list(wheels), Path(pure))
         paths = [pure]
         if native:
@@ -174,6 +180,10 @@ print(json.dumps(aliases))
         ) from err
 
 
+class LoadedVersionMismatch(ImportError):
+    """Core still holds a different version of the distribution installed on disk."""
+
+
 def verify_shared_distribution(dist: Distribution) -> None:
     """Check imports already loaded by Core against the distribution we will use."""
     directory = Path(str(dist.locate_file("")))
@@ -205,7 +215,7 @@ def verify_shared_distribution(dist: Distribution) -> None:
             and isinstance(loaded_version, str)
             and loaded_version != dist.version
         ):
-            raise ImportError(
+            raise LoadedVersionMismatch(
                 f"Core loaded {name} {loaded_version}, but {dist.version} is installed"
             )
 
@@ -219,7 +229,10 @@ def prepare_server() -> None:
 @cache
 def _server_runtime() -> None:
     """Load only this interpreter and architecture's native wheels."""
-    inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
+    try:
+        inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as err:
+        raise ImportError(f"Could not read bundled wheels.json: {err}") from err
     wheels = [BUNDLE / "server.whl"]
     wheels.extend(BUNDLE / name for name in inventory if name.startswith("common/"))
     native_wheels: tuple[Path, ...] = ()

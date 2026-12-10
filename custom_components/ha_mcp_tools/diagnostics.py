@@ -23,6 +23,7 @@ a loaded entry).
 from __future__ import annotations
 
 import re
+import zlib
 from email import policy
 from email.parser import BytesHeaderParser
 from typing import TYPE_CHECKING, Any
@@ -153,7 +154,7 @@ def _installed_server_version() -> str | None:
             headers = BytesHeaderParser(policy=policy.default).parsebytes(
                 wheel.read(metadata[0])
             )
-    except OSError, BadZipFile, KeyError, RuntimeError:
+    except OSError, BadZipFile, KeyError, RuntimeError, zlib.error:
         return None
     if headers.get("Name") not in (DIST_NAME_STABLE, DIST_NAME_DEV):
         return None

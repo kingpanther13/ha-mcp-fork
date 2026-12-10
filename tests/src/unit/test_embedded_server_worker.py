@@ -344,8 +344,9 @@ async def test_the_log_filters_never_block_a_start(
     caplog.set_level(logging.WARNING, logger=es.__name__)
     name = "ha_mcp.log_filters"
     if hook == "missing":
+        missing = f"custom_components.ha_mcp_tools._bundled.{name}"
         import_hook.fail(
-            name, ModuleNotFoundError(f"No module named {name!r}", name=name)
+            name, ModuleNotFoundError(f"No module named {missing!r}", name=missing)
         )
     elif hook == "without helper":
         import_hook.empty(name)
