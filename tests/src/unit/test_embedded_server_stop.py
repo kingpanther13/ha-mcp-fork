@@ -134,7 +134,9 @@ async def test_a_restart_after_a_stop_serves(hass: HomeAssistant) -> None:
         assert not is_closed(mgr.port)
 
 
-async def test_rejecting_a_constructed_server_closes_it(hass, monkeypatch):
+async def test_rejecting_a_constructed_server_closes_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
     verify = es.verify_private_modules
 
     def verify_origin():

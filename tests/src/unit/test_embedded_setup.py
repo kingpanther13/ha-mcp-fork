@@ -15,6 +15,7 @@ Core's own service raises and dismisses.
 from __future__ import annotations
 
 import asyncio
+import builtins
 import logging
 import sys
 from collections.abc import AsyncIterator, Callable, Mapping
@@ -746,12 +747,20 @@ class TestComponentCompat:
     """The component-outdated repair the bring-up files or clears."""
 
     async def test_broken_server_version_probe_keeps_the_server_running(
-        self, hass, collaborators, monkeypatch, caplog
-    ):
-        def unreadable():
-            raise SyntaxError("damaged tools_filesystem.py")
+        self,
+        hass: HomeAssistant,
+        collaborators: Collaborators,
+        monkeypatch: pytest.MonkeyPatch,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        original = builtins.__import__
 
-        monkeypatch.setattr(esetup, "_read_min_component_version", unreadable)
+        def broken_filesystem_import(name, *args, **kwargs):
+            if name == SERVER_MODULE:
+                raise SyntaxError("damaged tools_filesystem.py")
+            return original(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", broken_filesystem_import)
         await esetup.async_bring_up_server(hass, add_server_entry(hass))
 
         assert _issue(hass, ISSUE_START_FAILED) is None

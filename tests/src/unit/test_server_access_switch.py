@@ -9,6 +9,7 @@ from __future__ import annotations
 import builtins
 import json
 import logging
+import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from datetime import timedelta
@@ -25,7 +26,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.ha_mcp_tools import bundled_server, embedded_read_only
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools import switch as switch_platform
 from custom_components.ha_mcp_tools.const import (
     DATA_ACCESS_ENABLED,
@@ -115,24 +116,24 @@ def test_read_only_write_never_cold_imports_the_server_package(
     }
 
 
-def test_read_only_switch_uses_only_the_server_wheel(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
+def test_read_only_switch_uses_only_the_server_wheel(tmp_path: Path) -> None:
     (tmp_path / "server.whl").symlink_to(bundled_server.BUNDLE / "server.whl")
-    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
-
-    def no_server_runtime():
-        pytest.fail("The switch tried to prepare the full server")
-
-    monkeypatch.setattr(bundled_server, "_server_runtime", no_server_runtime)
-    monkeypatch.delitem(
-        sys.modules,
-        "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
-        raising=False,
+    # A fresh interpreter has neither the switch helper nor a warm server cache.
+    probe = """
+import sys
+from pathlib import Path
+from custom_components.ha_mcp_tools import bundled_server, embedded_read_only
+root = Path(sys.argv[1])
+bundled_server.BUNDLE = root
+embedded_read_only.set_read_only_mode(root, True)
+assert embedded_read_only.read_only_mode(root)
+bundled_server.verify_private_modules()
+"""
+    subprocess.run(
+        [sys.executable, "-c", probe, str(tmp_path)],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
     )
-    set_read_only_mode(tmp_path, True)
-    assert embedded_read_only.read_only_mode(tmp_path)
-    bundled_server.verify_private_modules()
 
 
 def test_an_older_server_without_runtime_config_can_still_start(
