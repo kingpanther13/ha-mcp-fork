@@ -1,0 +1,44 @@
+name: PR3363 dependency and locale probes
+on:
+  push:
+    branches: ['test/3353-pr3363-pipeline-*']
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: ${{ matrix.case }} ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [skills, locale, docs]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: harness
+          fetch-depth: 2
+          persist-credentials: false
+      - id: subject
+        run: echo "sha=$(git -C harness rev-parse HEAD^)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: source
+          ref: ${{ steps.subject.outputs.sha }}
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - working-directory: source
+        run: |
+          set -euxo pipefail
+          echo 'Subject: ${{ steps.subject.outputs.sha }}'
+          git -C src/ha_mcp/resources/skills-vendor fetch --unshallow || true
+          uv run --no-project --with pyyaml python ../harness/.github/probe/probe.py ${{ matrix.case }} after
+      - if: ${{ !cancelled() && matrix.case == 'docs' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: documented-dependency
+          path: ${{ runner.temp }}/documented.bundle
+
