@@ -107,8 +107,8 @@ jobs:
           else
             git commit -m "chore(internal): stamp Marketplace proof $tag from $GITHUB_SHA"
             out=$(git rev-parse HEAD)
-            git tag "$tag"
-            git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/$tag"
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+            gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/$tag" -f "sha=$out" --silent
             extra=()
             if [[ "$mode" = dev ]]; then extra+=(--prerelease); fi
             gh release create "$tag" --verify-tag --latest=false "${extra[@]}" --title "Disposable Marketplace proof $tag" --notes "Fork-only install proof from $GITHUB_SHA."
