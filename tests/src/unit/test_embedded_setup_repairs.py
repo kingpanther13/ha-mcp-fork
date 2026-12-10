@@ -25,6 +25,7 @@ from custom_components.ha_mcp_tools.const import (
     DATA_MANAGER,
     DOMAIN,
     ISSUE_PACKAGE_FAILED,
+    ISSUE_RESTART_NEEDED,
     ISSUE_START_FAILED,
 )
 
@@ -155,6 +156,25 @@ asyncio.run(check())
             cwd=tmp_path,
             check=True,
         )
+
+    async def test_complete_marketplace_update_before_cold_start_needs_only_restart(
+        self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        _, entry = await new_manager(hass, token=True)
+        monkeypatch.setattr(bundled_server, "BUNDLED_SERVER_VERSION", "0.0.1.dev123")
+        # The server entry was disabled at boot, so neither cache has a result.
+        for name in ("_server_runtime", "_publish"):
+            cached = getattr(bundled_server, name)
+            monkeypatch.setattr(bundled_server, name, cached.__wrapped__)
+
+        await esetup.async_bring_up_server(hass, entry)
+
+        issues = ir.async_get(hass)
+        issue = issues.async_get_issue(DOMAIN, ISSUE_RESTART_NEEDED)
+        assert issue and issue.is_fixable and issue.data
+        assert "0.0.1.dev123" in issue.data["detail"]
+        assert issues.async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED) is None
+        assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
 
     async def test_shadowed_private_dependency_prevents_start_and_explains_why(
         self, hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch

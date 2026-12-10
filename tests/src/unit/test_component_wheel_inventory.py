@@ -4,10 +4,23 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from zipfile import ZipFile
 
 import pytest
 
 from scripts import bundle_component as bundle
+from scripts import bundle_imports
+
+
+def test_upstream_module_without_version_lookup_stops_bundle_generation(tmp_path):
+    wheel = tmp_path / "aiofile.whl"
+    with ZipFile(wheel, "w") as archive:
+        archive.writestr("aiofile/version.py", "__version__ = '1.0'\n")
+
+    with pytest.raises(
+        ValueError, match=r"aiofile/version\.py: missing rewrite anchor .*metadata"
+    ):
+        bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
 
 
 def test_embedded_inventory_omits_the_client_email_extra():

@@ -33,6 +33,7 @@ async def test_enabling_entry_closes_its_websocket(
     monkeypatch: pytest.MonkeyPatch,
     entry_exists: bool,
 ) -> None:
+    monkeypatch.setenv("no_proxy", "127.0.0.1,localhost,::1")
     assert await async_setup_component(hass, "config", {})
     entry = MockConfigEntry(domain="light")
     if entry_exists:

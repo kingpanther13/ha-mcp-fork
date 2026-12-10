@@ -105,10 +105,12 @@ def _publish(
             # previous component loaded and has yet to start its server.
             server = next(iter(distributions(name="ha-mcp", path=[pure])), None)
             version = server.version if server else None
+            if not version:
+                raise ImportError("Bundled server wheel contains no version")
             if version != BUNDLED_SERVER_VERSION:
-                raise ImportError(
+                raise LoadedVersionMismatch(
                     f"The loaded component expects server {BUNDLED_SERVER_VERSION}, "
-                    f"but the bundled wheel contains {version or 'no version'}. "
+                    f"but the bundled wheel contains {version}. "
                     "Restart Home Assistant to load the installed component."
                 )
         paths = [pure]
