@@ -1,0 +1,61 @@
+name: Compare non-embedded logging
+on:
+  push:
+    branches: [test/3353-research-logging-controls-1ca3e896ffinalr7]
+permissions:
+  contents: read
+jobs:
+  launch:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        revision: ["e35118d8ed11657b34b9792bbfc4578a305375d0", "1ca3e896ff6aeef84c698aa66cdd1730c8be4f8b"]
+        mode: [standalone, docker, app]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {path: harness, persist-credentials: false}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with: {path: project, ref: '${{ matrix.revision }}', persist-credentials: false}
+      - uses: astral-sh/setup-uv@v7
+        if: matrix.mode == 'standalone'
+      - name: Install standalone package
+        if: matrix.mode == 'standalone'
+        working-directory: project
+        run: uv sync --frozen --no-dev --no-editable
+      - name: Build actual Docker or app image
+        if: matrix.mode != 'standalone'
+        working-directory: project
+        run: |
+          f=Dockerfile
+          if [[ "${{ matrix.mode }}" == app ]]; then f=homeassistant-addon/Dockerfile; fi
+          docker build --build-arg 'PYTHON_BASE=python:3.14-slim@sha256:f57c4c23b985d95deea5bc5249e2f9c8a512b4cc9d5d3fd31900cbd2f5f0a604' -f "$f" -t log-study .
+      - name: Start entry point and check its logging
+        working-directory: project
+        run: python ../harness/.github/option2-probe/launch.py ${{ matrix.mode }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: comparison-${{ matrix.mode }}-${{ matrix.revision }}
+          path: project/comparison.json
+          if-no-files-found: error
+  compare:
+    needs: launch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: results
+      - name: Compare all three launchers against upstream master
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          root=Path("results")
+          for mode in ("standalone","docker","app"):
+              base=json.loads((root/("comparison-"+mode+"-e35118d8ed11657b34b9792bbfc4578a305375d0")/"comparison.json").read_text())
+              for result in root.glob("comparison-"+mode+"-*/comparison.json"):
+                  seen=json.loads(result.read_text())
+                  assert base==seen,(mode,result,base,seen)
+              print(mode, json.dumps(base))
+          PY
