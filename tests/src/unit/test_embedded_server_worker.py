@@ -17,6 +17,7 @@ import os
 import socket
 from typing import Any
 
+import aiohttp
 import pytest
 from homeassistant.components.http import ApiConfig
 from homeassistant.core import HomeAssistant
@@ -300,6 +301,43 @@ async def test_a_server_that_did_not_take_the_connection_refuses_to_serve(
 
     assert "sentinel" in str(err.value).lower()
     assert await refuses(mgr.port)
+
+
+async def test_private_sdk_log_level_follows_core_until_saved_in_settings_ui(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("LOG_LEVEL", raising=False)
+
+    def effective_levels() -> list[int]:
+        return [
+            server_module(module).logger.getEffectiveLevel()
+            for module in (
+                "_vendor.fastmcp.server.server",
+                "_vendor.mcp.server.streamable_http",
+                "_vendor.mcp.server.streamable_http_manager",
+            )
+        ]
+
+    async with running_server(hass) as (mgr, entry):
+        for level in (logging.ERROR, logging.WARNING):
+            caplog.set_level(level, logger="fastmcp")
+            caplog.set_level(level, logger="custom_components.ha_mcp_tools")
+            assert effective_levels() == [level] * 3
+        path = entry.data[DATA_SECRET_PATH] + "/api/settings/advanced"
+        async with (
+            aiohttp.ClientSession() as session,
+            session.post(
+                f"http://127.0.0.1:{mgr.port}{path}", json={"log_level": "DEBUG"}
+            ) as response,
+        ):
+            assert response.status == 200
+            assert (await response.json())["restart_required"]
+
+    async with running_server(hass):
+        assert effective_levels() == [logging.DEBUG] * 3
+    assert effective_levels() == [logging.WARNING] * 3
 
 
 async def test_the_sdk_log_filters_are_installed(

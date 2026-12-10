@@ -1,13 +1,10 @@
-"""Unit tests for install_sdk_log_filters()'s idempotency."""
+"""SDK log filter installation and behavior under standalone and bundled names."""
 
 import logging
 
 import pytest
 
-from custom_components.ha_mcp_tools.bundled_server import (
-    embedded_sdk_log_level,
-    server_module,
-)
+from custom_components.ha_mcp_tools.bundled_server import server_module
 from ha_mcp.log_filters import (
     SessionDisconnectLogFilter,
     StatelessSessionLogFilter,
@@ -112,12 +109,42 @@ class TestInstallSdkLogFiltersReplacesStaleGeneration:
             )
 
 
-@pytest.mark.parametrize("level", [None, "DEBUG"])
-def test_embedded_sdk_level_restores_the_prior_thresholds(level):
+@pytest.fixture
+def private_sdk_loggers(monkeypatch):
     http = server_module("_vendor.mcp.server.streamable_http").logger
-    fast = server_module("_vendor.fastmcp.server.server").logger
-    before = [logger.getEffectiveLevel() for logger in (http, fast)]
-    with embedded_sdk_log_level(level):
-        expected = [logging.DEBUG, logging.DEBUG] if level else before
-        assert [logger.getEffectiveLevel() for logger in (http, fast)] == expected
-    assert [logger.getEffectiveLevel() for logger in (http, fast)] == before
+    manager = server_module("_vendor.mcp.server.streamable_http_manager").logger
+    for logger in (http, manager):
+        monkeypatch.setattr(logger, "filters", [])
+    server_module("log_filters").install_sdk_log_filters()
+    return http, manager
+
+
+def test_private_transport_filters_stateless_termination(private_sdk_loggers):
+    http, _ = private_sdk_loggers
+    for session, expected in [(None, False), ("real-session", True)]:
+        record = http.makeRecord(
+            http.name,
+            logging.INFO,
+            __file__,
+            0,
+            "Terminating session: %s",
+            (session,),
+            None,
+        )
+        assert bool(http.filter(record)) is expected
+
+
+def test_private_session_manager_filters_disconnect_tracebacks(private_sdk_loggers):
+    _, manager = private_sdk_loggers
+    filters = server_module("log_filters")
+    for error, level in [
+        (filters.anyio.ClosedResourceError(), logging.WARNING),
+        (ValueError(), logging.ERROR),
+    ]:
+        info = (type(error), error, None)
+        record = manager.makeRecord(
+            manager.name, logging.ERROR, __file__, 0, "Session crashed", (), info
+        )
+        assert manager.filter(record)
+        assert record.levelno == level
+        assert record.exc_info == (None if level == logging.WARNING else info)

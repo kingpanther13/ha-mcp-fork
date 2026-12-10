@@ -140,7 +140,6 @@ def test_damaged_inventory_is_a_bundle_error(tmp_path, monkeypatch, damage):
 
 def test_private_logging_uses_core_without_importing_the_public_server():
     probe = """
-import logging
 import os
 import sys
 from custom_components.ha_mcp_tools.bundled_server import server_module
@@ -151,17 +150,6 @@ fastmcp = server_module("_vendor.fastmcp")
 assert "ha_mcp" not in sys.modules
 assert not fastmcp.settings.log_enabled
 assert os.environ["FASTMCP_LOG_ENABLED"] == "true"
-filters = server_module("log_filters")
-filters.install_sdk_log_filters()
-http = server_module("_vendor.mcp.server.streamable_http").logger
-manager = server_module("_vendor.mcp.server.streamable_http_manager").logger
-record = http.makeRecord(http.name, logging.INFO, "", 0, "Terminating session: None", (), None)
-assert not http.filter(record)
-error = filters.anyio.BrokenResourceError()
-record = manager.makeRecord(manager.name, logging.ERROR, "", 0, "Session crashed", (),
-                            (type(error), error, None))
-assert manager.filter(record) and record.levelno == logging.WARNING
-assert record.exc_info is None
 """
     subprocess.run([sys.executable, "-c", probe], check=True, timeout=90)
 
