@@ -44,7 +44,7 @@ def _extract(wheels: list[Path], destination: Path) -> None:
                     for member in wheel.namelist():
                         archive = changes if member in rewritten else wheel
                         archive.extract(member, destination)
-    except (OSError, BadZipFile, zlib.error) as err:
+    except (OSError, BadZipFile, RuntimeError, zlib.error) as err:
         raise ImportError(f"Could not read {path.name}: {err}") from err
 
 
@@ -101,7 +101,12 @@ def _publish(
             # Core installs the component at <config>/custom_components/ha_mcp_tools.
             # HAOS mounts the system temporary directory noexec.
             root = BUNDLE.parents[2] / ".cache" / "ha_mcp_tools"
-            stage = lifetime.enter_context(native_directory(root))
+            try:
+                stage = lifetime.enter_context(native_directory(root))
+            except OSError as err:
+                raise ImportError(
+                    f"Could not open native bundle directory {root}: {err}"
+                ) from err
             _extract(list(native), Path(stage))
             paths.append(stage)
         _bundled.__path__.extend(paths)
@@ -226,6 +231,16 @@ def prepare_server() -> None:
         _server_runtime()
 
 
+def _wheel_group(directory: str, inventory: list[str]) -> tuple[Path, ...]:
+    wheels = tuple(
+        BUNDLE / name for name in inventory if name.startswith(f"{directory}/")
+    )
+    for path in (BUNDLE / directory).glob("*.whl"):
+        if path not in wheels:
+            raise ImportError(f"Bundled wheels.json omits {directory}/{path.name}")
+    return wheels
+
+
 @cache
 def _server_runtime() -> None:
     """Load only this interpreter and architecture's native wheels."""
@@ -233,15 +248,12 @@ def _server_runtime() -> None:
         inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as err:
         raise ImportError(f"Could not read bundled wheels.json: {err}") from err
-    wheels = [BUNDLE / "server.whl"]
-    wheels.extend(BUNDLE / name for name in inventory if name.startswith("common/"))
+    wheels = (BUNDLE / "server.whl", *_wheel_group("common", inventory))
     native_wheels: tuple[Path, ...] = ()
     abi = sysconfig.get_config_var("SOABI") or ""
     if abi.endswith("-linux-musl"):
         native = f"cp{sys.version_info.major}{sys.version_info.minor}-musl-{platform.machine()}"
         if not (BUNDLE / native).is_dir():
             raise ImportError(f"The component has no native wheels for {abi}")
-        native_wheels = tuple(
-            BUNDLE / name for name in inventory if name.startswith(f"{native}/")
-        )
-    _publish("server", tuple(wheels), native_wheels)
+        native_wheels = _wheel_group(native, inventory)
+    _publish("server", wheels, native_wheels)

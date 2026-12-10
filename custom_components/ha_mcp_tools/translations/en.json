@@ -34,6 +34,7 @@
         },
         "abort": {
             "already_configured": "This entry is already set up.",
+            "bundle_unavailable": "HA-MCP could not load its bundled files ({detail}). Redownload the installed HA-MCP version from the Marketplace, then restart Home Assistant.",
             "unsupported_home_assistant": "The in-process HA-MCP Server requires Home Assistant {required} or newer, but this instance is running {installed}. You can still use this component's HA-MCP File & YAML Tools entry with an external ha-mcp server running as an app (add-on) or Docker container."
         },
         "error": {
