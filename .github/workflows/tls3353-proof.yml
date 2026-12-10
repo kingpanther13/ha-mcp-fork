@@ -1,0 +1,54 @@
+name: Verify the TLS overrides in the Core CA unit test
+on:
+  push:
+    branches: [gate/p3353-tls-focused-proof]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { revision: '177e7b42d034ee03c917ead2f95f22a1b632be9c', phase: before }
+          - { revision: '7cae0365daf950fbf48b5468e6b6aa1384020e99', phase: after }
+    name: Core CA unit test (${{ matrix.phase }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.revision }}
+          submodules: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - run: uv sync --locked --all-extras --dev
+      - name: Exercise each override in its own pytest process
+        env:
+          PHASE: ${{ matrix.phase }}
+        run: |
+          set -eu
+          test -s /etc/ssl/certs/ca-certificates.crt
+          test -d /etc/ssl/certs
+          for mode in file dir unset; do
+            unset SSL_CERT_FILE SSL_CERT_DIR
+            case "$mode" in
+              file) export SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt ;;
+              dir) export SSL_CERT_DIR=/etc/ssl/certs ;;
+            esac
+            log="$RUNNER_TEMP/tls-$mode.log"
+            rc=0
+            uv run --no-sync python -m pytest -q -o addopts= -o log_cli=false --tb=short tests/src/unit/test_component_shared_boundaries.py::test_embedded_http_client_uses_cores_certificate_authorities >"$log" 2>&1 || rc=$?
+            echo "$PHASE $mode exit=$rc"
+            tail -3 "$log"
+            if [[ "$PHASE" == before && "$mode" != unset ]]; then
+              test "$rc" = 1
+              grep -Eq '^E .* in \[\]' "$log"
+              echo 'The certificate comparison failed with observed == [].'
+            else
+              test "$rc" = 0
+              grep -q '1 passed' "$log"
+            fi
+          done
