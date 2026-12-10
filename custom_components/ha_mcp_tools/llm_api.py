@@ -768,7 +768,7 @@ class HaMcpLlmApi(llm.API):
         ]
         if not stamped:
             _LOGGER.warning(
-                "The running server reported no LLM-API exposure metadata; "
+                "The running server does not stamp LLM-API exposure metadata; "
                 "applying the component's built-in conservative deny-list "
                 "instead of the per-tool settings."
             )
