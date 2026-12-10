@@ -11,6 +11,7 @@ import importlib
 import sys
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta, tzinfo
+from pathlib import Path
 from typing import Any, Self
 from unittest.mock import AsyncMock, patch
 
@@ -78,8 +79,11 @@ async def recorder(recorder_mock: Recorder, hass: HomeAssistant) -> None:
 
 @pytest.mark.usefixtures("recorder")
 async def test_missing_history_wheel_reports_a_repair_and_keeps_ordinary_pages(
-    hass, component_ws, monkeypatch, tmp_path
-):
+    hass: HomeAssistant,
+    component_ws: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
     from homeassistant.helpers import issue_registry as ir
 
     from custom_components.ha_mcp_tools import history_page
@@ -109,6 +113,7 @@ async def test_missing_history_wheel_reports_a_repair_and_keeps_ordinary_pages(
     assert not response["success"]
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
     assert issue is not None and not issue.is_fixable
+    assert issue.translation_placeholders is not None
     assert "server.whl" in issue.translation_placeholders["detail"]
     page = await ws_result(component_ws, command, **request)
     assert page["entities"]["switch.pump"]["total_count"] == 2

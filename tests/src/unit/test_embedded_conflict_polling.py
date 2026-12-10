@@ -10,6 +10,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 from requests_mock import ANY
 
+from ha_mcp._vendor.websockets.asyncio.client import ClientConnection
 from ha_mcp.client.exceptions import HomeAssistantCommandError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
@@ -30,20 +31,24 @@ from tests.src.e2e.workflows.embedded.test_embedded_dependency_conflict import (
 
 @pytest.mark.parametrize("entry_exists", [True, False])
 async def test_enabling_entry_closes_its_websocket(
-    hass, core_client, monkeypatch, entry_exists
-):
+    hass: HomeAssistant,
+    core_client: HomeAssistantClient,
+    monkeypatch: pytest.MonkeyPatch,
+    entry_exists: bool,
+) -> None:
     assert await async_setup_component(hass, "config", {})
     entry = MockConfigEntry(domain="light")
     if entry_exists:
         entry.add_to_hass(hass)
     monkeypatch.setattr(conflict, "_ENTRY_ID", entry.entry_id)
     monkeypatch.setattr(conflict, "TEST_TOKEN", core_client.token)
-    connections = []
+    connections: list[ClientConnection] = []
     connect = HomeAssistantWebSocketClient.connect
 
-    async def record_connection(client):
+    async def record_connection(client: HomeAssistantWebSocketClient) -> bool:
         connected = await connect(client)
         if connected:
+            assert client.websocket is not None
             connections.append(client.websocket)
         return connected
 
