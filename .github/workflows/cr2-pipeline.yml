@@ -1,0 +1,113 @@
+name: Round two release and builder reproductions
+on:
+  push:
+    branches: ['test/3353-cr2-ci-*']
+permissions:
+  contents: read
+jobs:
+  backend:
+    name: 1 - Caller-dependent bundle bytes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Generate and inspect with both supported callers
+        run: |
+          set -euxo pipefail
+          python -m pip install packaging pyyaml
+          for caller in 0.13.11 0.13.13; do
+            python -m pip install "uv==$caller"
+            python -I scripts/bundle_component.py
+            python -I -c "import zipfile;z=zipfile.ZipFile('custom_components/ha_mcp_tools/bundle/server.whl');print(z.read(next(n for n in z.namelist() if n.endswith('.dist-info/WHEEL'))).decode())"
+            sha256sum custom_components/ha_mcp_tools/bundle/server.whl
+          done
+          python -m pip install uv==0.13.11
+          python -I scripts/bundle_component.py --check
+      - name: Check the committed wheel with each caller
+        run: |
+          git restore custom_components/ha_mcp_tools/bundle
+          for caller in 0.13.11 0.13.13; do
+            python -m pip install "uv==$caller"
+            python -I scripts/bundle_component.py --check
+            echo "Committed bundle verified with uv $caller"
+          done
+  release:
+    name: 2 - Stable build failure propagation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - name: Run the pinned release engine's real build callback in disposable checkout
+        run: |
+          set -euxo pipefail
+          python -m pip install python-semantic-release==10.7.0
+          printf 'broken image snapshot' > scripts/component-image-pins.json
+          python - <<'PY'
+          from pathlib import Path
+          import tomllib
+          from semantic_release.cli.commands.version import build_distributions, BuildDistributionsError
+          cmd = tomllib.loads(Path("pyproject.toml").read_text())["tool"]["semantic_release"]["build_command"]
+          try:
+              build_distributions(cmd)
+          except BuildDistributionsError:
+              print("PASS: semantic-release stopped after the injected generator error")
+          else:
+              raise SystemExit("FAIL: semantic-release accepted the failed generator as a successful build")
+          PY
+  names:
+    name: 3 - Package names produced by Renovate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          docker run --rm -v "$PWD:/source:ro" "ghcr.io/renovatebot/renovate:$engine" node /source/cr2-names.mjs
+  dev:
+    name: 4 - Install the tagged component's bundled build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.14'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Reproduce prepare and create-prerelease through the stamp commit
+        run: |
+          set -euxo pipefail
+          python -m pip install pyyaml
+          cp cr2-dev.py "$RUNNER_TEMP/cr2-dev.py"
+          git switch --detach HEAD^
+          VERSION=$(scripts/dev_version.sh)
+          export VERSION
+          python "$RUNNER_TEMP/cr2-dev.py"
+          mkdir -p "$RUNNER_TEMP/install"
+          git archive HEAD custom_components | tar -x -C "$RUNNER_TEMP/install"
+          docker run --rm -i -v "$RUNNER_TEMP/install:/config" -w /config -e VERSION --entrypoint python ghcr.io/home-assistant/home-assistant:2026.12.1 - <<'PY'
+          import os
+          from custom_components.ha_mcp_tools.bundled_server import server_module
+          from custom_components.ha_mcp_tools.diagnostics import _installed_server_version
+          expected = os.environ['VERSION']
+          reported = server_module('_version').get_version()
+          installed = _installed_server_version()
+          print(f"tag version={expected}, imported embedded version={reported}, physical wheel version={installed}")
+          assert reported == expected
+          assert installed == expected, "stamped dev bundle contains a different physical build"
+          PY
