@@ -206,7 +206,9 @@ asyncio.run(check())
 
         issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_RESTART_NEEDED)
         assert issue and issue.is_fixable and issue.data
-        assert "Core loaded pydantic 0.0.1" in issue.data["detail"]
+        detail = issue.data["detail"]
+        assert isinstance(detail, str)
+        assert "Core loaded pydantic 0.0.1" in detail
         assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
 
     async def test_package_failure_files_package_issue_and_skips_webhook(
