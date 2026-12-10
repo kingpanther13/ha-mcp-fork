@@ -5,26 +5,28 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 from pathlib import Path
 
 import pytest
 
-from custom_components.ha_mcp_tools import _bundled, bundled_server, const
+from custom_components.ha_mcp_tools import bundled_server, const
 from custom_components.ha_mcp_tools.native_bundle import native_directory
 
 from ._embedded_server_core import cold_bundle
 
 
 def test_marketplace_download_before_restart_cannot_publish_a_different_build(
+    tmp_path,
     monkeypatch,
 ):
     monkeypatch.setattr(const, "BUNDLED_SERVER_VERSION", "0.0.1.dev123")
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     loader = cold_bundle(bundled_server.BUNDLE, monkeypatch)
-    original_paths = list(_bundled.__path__)
     with pytest.raises(ImportError, match=r"0\.0\.1\.dev123.*Restart Home Assistant"):
         loader.prepare_server()
-    assert list(_bundled.__path__) == original_paths
+    assert not list(tmp_path.iterdir())
 
 
 @pytest.mark.skipif(sys.platform != "linux", reason="Official Core images run Linux")
