@@ -289,6 +289,25 @@ def _remove_retired_update_entity(hass: HomeAssistant, entry: ConfigEntry) -> No
         registry.async_remove(entity_id)
 
 
+async def async_remove_component_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Clean up after a removed entry of either type."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from . import yaml_rt
+    from .const import CONF_ENTRY_TYPE, ENTRY_TYPE_SERVER, ISSUE_PACKAGE_FAILED
+
+    if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SERVER:
+        await async_remove_server_entry(hass, entry)
+    others = [
+        other
+        for other in hass.config_entries.async_entries(DOMAIN)
+        if other.entry_id != entry.entry_id
+    ]
+    if yaml_rt.BUNDLE_ERROR is not None and not others:
+        # Setup filed this card for the bundle; no entry is left to own it.
+        ir.async_delete_issue(hass, DOMAIN, ISSUE_PACKAGE_FAILED)
+
+
 async def async_remove_server_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Release the credentials an older release provisioned when the entry is removed."""
     from . import yaml_rt

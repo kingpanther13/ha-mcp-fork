@@ -21,7 +21,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from . import _apply_allowed_paths_locked
 from . import const as c
 from . import settings_transfer_schema as schema
-from .bundled_server import server_module
+from .bundled_server import server_module, stage_server_environment
 from .embedded_entry import _reload_relevant
 from .extra_yaml_keys import _apply_extra_yaml_keys_locked
 from .settings_transfer_schema import RefusalCode, TransferRefused
@@ -51,8 +51,9 @@ def _entries(hass: HomeAssistant) -> dict[str, ConfigEntry]:
     return entries
 
 
-def _load_wheel() -> ModuleType:
+def _load_wheel(config_dir: str) -> ModuleType:
     """Load the shipped settings transfer code on the executor."""
+    stage_server_environment(config_dir)
     try:
         settings_transfer = server_module("settings_transfer")
     except (ImportError, SyntaxError) as err:
@@ -110,7 +111,9 @@ async def _write_tools_setting(
 
 async def async_export(hass: HomeAssistant) -> dict[str, Any]:
     entries = _entries(hass)
-    wheel = await hass.async_add_executor_job(_load_wheel)
+    wheel = await hass.async_add_executor_job(
+        _load_wheel, hass.config.path(c.SERVER_CONFIG_SUBDIR)
+    )
     result = {c.ENTRY_TYPE_SERVER: schema.portable_server(entries[c.ENTRY_TYPE_SERVER])}
     if tools_entry := entries.get(c.ENTRY_TYPE_TOOLS):
         tools: dict[str, Any] = dict(await _tools_settings(hass))
@@ -328,7 +331,9 @@ def _restore_entry(
 
 async def async_import(hass: HomeAssistant, bundle: Any) -> bool:
     """Validate every section, retain target-local state and roll back on failure."""
-    wheel = await hass.async_add_executor_job(_load_wheel)
+    wheel = await hass.async_add_executor_job(
+        _load_wheel, hass.config.path(c.SERVER_CONFIG_SUBDIR)
+    )
     checked = await hass.async_add_executor_job(
         schema.validate, bundle, Path(hass.config.config_dir)
     )

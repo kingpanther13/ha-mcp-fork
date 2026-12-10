@@ -7,22 +7,29 @@ registration (this component's own collaborators) are replaced.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import sys
+from datetime import timedelta
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import AsyncMock
 from zipfile import ZipFile
 
 import pytest
+from homeassistant.auth.const import GROUP_ID_ADMIN
+from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
+from pytest_homeassistant.common import MockUser
 
 from custom_components.ha_mcp_tools import bundled_server, embedded_server
 from custom_components.ha_mcp_tools import embedded_setup as esetup
 from custom_components.ha_mcp_tools.const import (
     DATA_MANAGER,
+    DATA_REFRESH_TOKEN_ID,
+    DATA_SERVER_USER_ID,
     DOMAIN,
     ISSUE_PACKAGE_FAILED,
     ISSUE_RESTART_NEEDED,
@@ -298,26 +305,47 @@ def test_a_bundle_fault_beside_a_stale_shared_module_never_asks_for_an_image_upd
     assert "Restart Home Assistant to load the installed package version." in message
 
 
-async def test_removing_the_entry_with_a_broken_bundle_still_revokes_the_token(
+async def test_removing_the_last_entry_with_a_broken_bundle_cleans_up(
+    hass: HomeAssistant, hass_owner_user: MockUser, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Core's removal still revokes the old account and clears the bundle's card."""
+    from custom_components.ha_mcp_tools import repairs, yaml_rt
+
+    user = await hass.auth.async_create_user(
+        "HA-MCP server", group_ids=[GROUP_ID_ADMIN]
+    )
+    refresh_token = await hass.auth.async_create_refresh_token(
+        user,
+        client_name="HA-MCP",
+        token_type=TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN,
+        access_token_expiration=timedelta(days=365),
+    )
+    error = ImportError("damaged bundle")
+    monkeypatch.setattr(yaml_rt, "BUNDLE_ERROR", error)
+    # A damaged bundle leaves the server modules unimportable.
+    monkeypatch.setitem(sys.modules, esetup.__name__, None)
+    entry = add_server_entry(
+        hass,
+        data={DATA_SERVER_USER_ID: user.id, DATA_REFRESH_TOKEN_ID: refresh_token.id},
+    )
+    repairs.create_bundle_issue(hass, entry, error)  # as its failed setup did
+
+    await hass.config_entries.async_remove(entry.entry_id)
+
+    assert hass.auth.async_get_refresh_token(refresh_token.id) is None
+    assert await hass.auth.async_get_user(user.id) is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED) is None
+
+
+async def test_an_offline_export_stages_the_servers_data_directory(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from custom_components.ha_mcp_tools import (
-        embedded_entry,
-        server_credentials,
-        yaml_rt,
-    )
+    """The server caches its data directory the first time it is loaded."""
+    from custom_components.ha_mcp_tools import settings_transfer
 
-    released = AsyncMock()
-    monkeypatch.setattr(yaml_rt, "BUNDLE_ERROR", ImportError("damaged bundle"))
-    monkeypatch.setattr(server_credentials, "async_release_credentials", released)
-    # A damaged bundle leaves the server modules unimportable.
-    monkeypatch.setitem(sys.modules, f"{embedded_setup_name()}", None)
-    entry = add_server_entry(hass)
+    monkeypatch.setenv("HA_MCP_CONFIG_DIR", "/somewhere/else")
+    add_server_entry(hass)
 
-    await embedded_entry.async_remove_server_entry(hass, entry)
+    await settings_transfer.async_export(hass)
 
-    released.assert_awaited_once_with(hass, entry.data)
-
-
-def embedded_setup_name() -> str:
-    return esetup.__name__
+    assert os.environ["HA_MCP_CONFIG_DIR"] == hass.config.path(".ha_mcp")

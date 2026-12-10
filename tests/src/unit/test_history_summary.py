@@ -44,6 +44,8 @@ async def test_component_summary_without_a_public_server(
 
     await _record(hass, "switch.pump", ("off", _BEFORE), ("on", 5))
     monkeypatch.setitem(sys.modules, "ha_mcp", None)
+    # The cached public helper would still import with only its parent blocked.
+    monkeypatch.setitem(sys.modules, "ha_mcp.history_summary", None)
     # Start with a cold summary helper even when another history test ran first.
     importlib.reload(history_page)
     result = await ws_result(

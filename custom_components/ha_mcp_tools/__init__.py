@@ -2545,10 +2545,9 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     The server entry releases the credentials an older release provisioned; the
     tools entry has nothing to clean up beyond what unload already did.
     """
-    if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SERVER:
-        from .embedded_entry import async_remove_server_entry
+    from .embedded_entry import async_remove_component_entry
 
-        await async_remove_server_entry(hass, entry)
+    await async_remove_component_entry(hass, entry)
 
 
 def _current_extra_dirs(hass: HomeAssistant) -> list[str]:
