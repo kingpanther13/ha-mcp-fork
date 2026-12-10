@@ -39,6 +39,7 @@ from . import _bundled
 from ._bundled.packaging.version import InvalidVersion, Version
 from .bundled_server import (
     CoreAliasProbeError,
+    LoadedVersionMismatch,
     bundled_module,
     prepare_server,
     private_distribution,
@@ -275,6 +276,8 @@ class EmbeddedServerManager:
             await self._hass.async_add_executor_job(prepare_runtime_config)
         except NativeCacheBusy as err:
             raise EmbeddedServerError(str(err), kind="start") from err
+        except LoadedVersionMismatch as err:
+            raise EmbeddedServerError(str(err), kind="restart") from err
         except (ImportError, OSError, ValueError) as err:
             raise EmbeddedServerError(str(err), kind="package") from err
 
