@@ -1,5 +1,5 @@
 """
-Tools registry for Smart MCP Server - manages registration of all MCP tools.
+Marketplace preview B: tools registry for Smart MCP Server - manages registration of all MCP tools.
 
 This module uses lazy auto-discovery to find and register all tool modules.
 Tool modules are discovered at startup but only imported when first accessed,
