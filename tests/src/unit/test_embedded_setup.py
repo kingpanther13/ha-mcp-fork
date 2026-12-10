@@ -745,6 +745,19 @@ class TestAsyncGetLanHosts:
 class TestComponentCompat:
     """The component-outdated repair the bring-up files or clears."""
 
+    async def test_broken_server_version_probe_keeps_the_server_running(
+        self, hass, collaborators, monkeypatch, caplog
+    ):
+        def unreadable():
+            raise SyntaxError("damaged tools_filesystem.py")
+
+        monkeypatch.setattr(esetup, "_read_min_component_version", unreadable)
+        await esetup.async_bring_up_server(hass, add_server_entry(hass))
+
+        assert _issue(hass, ISSUE_START_FAILED) is None
+        assert "damaged tools_filesystem.py" in caplog.text
+        collaborators.register_webhook.assert_awaited_once()
+
     async def test_an_outdated_component_files_a_warning_with_both_versions(
         self,
         hass: HomeAssistant,

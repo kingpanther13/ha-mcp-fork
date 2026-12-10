@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
 import subprocess
@@ -25,11 +26,13 @@ from importlib.metadata import (
 from pathlib import Path
 from types import ModuleType
 from zipfile import BadZipFile, ZipFile
+from zipimport import zipimporter
 
 from . import _bundled
 from .native_bundle import native_directory
 
 BUNDLE = Path(__file__).parent / "bundle"
+RUNTIME_CONFIG_MODULE = f"{_bundled.__name__}.ha_mcp.runtime_config"
 _LOCK = threading.Lock()
 
 
@@ -137,6 +140,13 @@ def verify_private_modules() -> None:
         spec = getattr(module, "__spec__", None)
         origin = getattr(spec, "origin", None)
         if spec is not None and spec.name == name:
+            if (
+                name == RUNTIME_CONFIG_MODULE
+                and isinstance(spec.loader, zipimporter)
+                and origin
+                == str(BUNDLE / "server.whl" / "ha_mcp" / "runtime_config.py")
+            ):
+                continue
             if origin is None and spec.submodule_search_locations is not None:
                 if all(
                     any(Path(loc).is_relative_to(root) for root in roots)
@@ -245,9 +255,14 @@ def _wheel_group(directory: str, inventory: list[str]) -> tuple[Path, ...]:
 def _server_runtime() -> None:
     """Load only this interpreter and architecture's native wheels."""
     try:
-        inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
+        index = (BUNDLE / "wheels.json").read_text(encoding="utf-8")
+        inventory = json.loads(index)
     except (OSError, ValueError) as err:
         raise ImportError(f"Could not read bundled wheels.json: {err}") from err
+    if not isinstance(inventory, list) or not all(
+        isinstance(p, str) for p in inventory
+    ):
+        raise ImportError("Bundled wheels.json must contain a list of wheel paths")
     wheels = (BUNDLE / "server.whl", *_wheel_group("common", inventory))
     native_wheels: tuple[Path, ...] = ()
     abi = sysconfig.get_config_var("SOABI") or ""
@@ -256,4 +271,14 @@ def _server_runtime() -> None:
         if not (BUNDLE / native).is_dir():
             raise ImportError(f"The component has no native wheels for {abi}")
         native_wheels = _wheel_group(native, inventory)
+    # A partial download can omit both a wheel and its row. Check the index
+    # against the overlay before the dependency audit attributes it to Core.
+    try:
+        with ZipFile(BUNDLE / "private-imports.zip") as overlay:
+            if overlay.comment != hashlib.sha256(index.encode()).hexdigest().encode():
+                raise ImportError(
+                    "Bundled wheels.json does not match private-imports.zip"
+                )
+    except (OSError, BadZipFile) as err:
+        raise ImportError(f"Could not read private-imports.zip: {err}") from err
     _publish("server", wheels, native_wheels)

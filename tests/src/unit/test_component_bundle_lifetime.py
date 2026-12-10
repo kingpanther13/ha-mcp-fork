@@ -58,6 +58,33 @@ def test_native_inventory_cannot_omit_an_installed_wheel(tmp_path, monkeypatch):
         loader.prepare_server()
 
 
+@pytest.mark.parametrize("damage", ["null", "missing_wheel_and_row"])
+def test_damaged_inventory_is_a_bundle_error(tmp_path, monkeypatch, damage):
+    bundle = tmp_path / "bundle"
+    bundle.mkdir()
+    index = json.loads((bundled_server.BUNDLE / "wheels.json").read_text())
+    missing = next(
+        name for name in index if name.startswith("cp314-musl-x86_64/watchfiles-")
+    )
+    for path in bundled_server.BUNDLE.iterdir():
+        if path.name == "wheels.json":
+            continue
+        if path.name == "cp314-musl-x86_64":
+            (bundle / path.name).mkdir()
+            for wheel in path.glob("*.whl"):
+                if wheel.name != Path(missing).name:
+                    (bundle / path.name / wheel.name).symlink_to(wheel)
+        else:
+            (bundle / path.name).symlink_to(path, target_is_directory=path.is_dir())
+    index.remove(missing)
+    if damage == "null":
+        index.append(None)
+    (bundle / "wheels.json").write_text(json.dumps(index))
+    loader = cold_bundle(bundle, monkeypatch)
+    with pytest.raises(ImportError, match=r"wheels\.json"):
+        loader.prepare_server()
+
+
 def test_each_process_extracts_and_cleans_up_its_bundle(tmp_path):
     probe = """
 from pathlib import Path

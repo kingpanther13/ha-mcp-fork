@@ -15,6 +15,7 @@ import asyncio
 import logging
 import socket
 import threading
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -131,3 +132,20 @@ async def test_a_restart_after_a_stop_serves(hass: HomeAssistant) -> None:
 
         assert mgr.is_running
         assert not is_closed(mgr.port)
+
+
+async def test_rejecting_a_constructed_server_closes_it(hass, monkeypatch):
+    verify = es.verify_private_modules
+
+    def verify_origin():
+        if threading.current_thread().name == WORKER_THREAD:
+            raise ImportError("unexpected private origin")
+        verify()
+
+    closed = AsyncMock(wraps=es.shutdown_server_resources_bounded)
+    monkeypatch.setattr(es, "verify_private_modules", verify_origin)
+    monkeypatch.setattr(es, "shutdown_server_resources_bounded", closed)
+    manager, _ = await new_manager(hass, token=True, options=server_options())
+    with pytest.raises(es.EmbeddedServerError, match="unexpected private origin"):
+        await manager.async_start()
+    closed.assert_awaited_once()

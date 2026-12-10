@@ -7,7 +7,6 @@ entity platform; only the server bring-up / teardown are replaced.
 from __future__ import annotations
 
 import builtins
-import importlib.util
 import json
 import logging
 import sys
@@ -15,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import pytest
 from homeassistant.components.switch.const import DATA_COMPONENT
@@ -25,7 +25,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_fire_time_changed
 
-from custom_components.ha_mcp_tools import embedded_read_only
+from custom_components.ha_mcp_tools import bundled_server, embedded_read_only
 from custom_components.ha_mcp_tools import switch as switch_platform
 from custom_components.ha_mcp_tools.const import (
     DATA_ACCESS_ENABLED,
@@ -115,28 +115,32 @@ def test_read_only_write_never_cold_imports_the_server_package(
     }
 
 
-def test_read_only_switch_reports_an_unreadable_bundle_inventory(
+def test_read_only_switch_uses_only_the_server_wheel(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    def missing_inventory():
-        raise FileNotFoundError("wheels.json")
+    (tmp_path / "server.whl").symlink_to(bundled_server.BUNDLE / "server.whl")
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
 
+    def no_server_runtime():
+        pytest.fail("The switch tried to prepare the full server")
+
+    monkeypatch.setattr(bundled_server, "_server_runtime", no_server_runtime)
     monkeypatch.delitem(
         sys.modules,
         "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
         raising=False,
     )
-    monkeypatch.setattr(embedded_read_only, "prepare_server", missing_inventory)
-    with pytest.raises(embedded_read_only.ReadOnlyStateError) as caught:
-        embedded_read_only.read_only_mode(tmp_path)
-    assert isinstance(caught.value.__cause__, FileNotFoundError)
+    set_read_only_mode(tmp_path, True)
+    assert embedded_read_only.read_only_mode(tmp_path)
+    bundled_server.verify_private_modules()
 
 
 def test_an_older_server_without_runtime_config_can_still_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    package = SimpleNamespace(submodule_search_locations=[str(tmp_path)])
-    monkeypatch.setattr(importlib.util, "find_spec", lambda name: package)
+    with ZipFile(tmp_path / "server.whl", "w") as older:
+        older.writestr("ha_mcp/__init__.py", "")
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
     monkeypatch.delitem(
         sys.modules,
         "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",

@@ -13,8 +13,10 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
+from zipimport import zipimporter
 
-from .bundled_server import prepare_server
+from . import bundled_server
+from .bundled_server import RUNTIME_CONFIG_MODULE
 from .const import SERVER_CONFIG_SUBDIR
 
 __all__ = (
@@ -25,7 +27,6 @@ __all__ = (
     "set_read_only_mode",
 )
 
-_RUNTIME_MODULE = "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config"
 _SET_READ_ONLY_MODE = "set_read_only_mode"
 _RUNTIME_LOCK = threading.Lock()
 
@@ -41,42 +42,30 @@ class _RuntimeConfigUnavailable(ReadOnlyStateError):
 def _runtime_config() -> ModuleType:
     """Load the server's dependency-light helper without importing its package."""
     with _RUNTIME_LOCK:
-        loaded = sys.modules.get(_RUNTIME_MODULE)
+        loaded = sys.modules.get(RUNTIME_CONFIG_MODULE)
         if loaded is not None:
             return loaded
 
         try:
-            prepare_server()
-            package = importlib.util.find_spec(
-                "custom_components.ha_mcp_tools._bundled.ha_mcp"
-            )
+            package = bundled_server.BUNDLE / "server.whl" / "ha_mcp"
+            spec = zipimporter(str(package)).find_spec(RUNTIME_CONFIG_MODULE)
         except (ImportError, OSError, ValueError) as err:
             raise _RuntimeConfigUnavailable(
                 f"the ha-mcp server package is unavailable: {err}"
             ) from err
-        locations = None if package is None else package.submodule_search_locations
-        if not locations:
-            raise _RuntimeConfigUnavailable("the ha-mcp server package is unavailable")
-        path = Path(next(iter(locations))) / "runtime_config.py"
-        if not path.is_file():
+        if spec is None or spec.loader is None:
             raise _RuntimeConfigUnavailable(
                 "the installed ha-mcp server does not provide runtime configuration"
             )
-
-        spec = importlib.util.spec_from_file_location(_RUNTIME_MODULE, path)
-        if spec is None or spec.loader is None:
-            raise ReadOnlyStateError(
-                f"could not load runtime configuration from {path}"
-            )
         module = importlib.util.module_from_spec(spec)
-        sys.modules[_RUNTIME_MODULE] = module
+        sys.modules[RUNTIME_CONFIG_MODULE] = module
         try:
             spec.loader.exec_module(module)
         except Exception as err:
-            if sys.modules.get(_RUNTIME_MODULE) is module:
-                sys.modules.pop(_RUNTIME_MODULE, None)
+            if sys.modules.get(RUNTIME_CONFIG_MODULE) is module:
+                sys.modules.pop(RUNTIME_CONFIG_MODULE, None)
             raise ReadOnlyStateError(
-                f"could not load runtime configuration from {path}: {err}"
+                f"could not load runtime configuration from {spec.origin}: {err}"
             ) from err
         return module
 

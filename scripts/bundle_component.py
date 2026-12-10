@@ -20,6 +20,7 @@ import urllib.request
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
+from zipfile import ZipFile
 
 import yaml  # type: ignore[import-untyped]
 from packaging.tags import compatible_tags, cpython_tags
@@ -241,6 +242,9 @@ def main() -> None:
         build = runpy.run_path(str(ROOT / "scripts/bundle_imports.py"))
         changes = Path(staging) / "private-imports.zip"
         build["write_relocations"]([wheel, *sorted(BUNDLE.glob("*/*.whl"))], changes)
+        with ZipFile(changes, "a") as overlay:
+            index = (BUNDLE / "wheels.json").read_text(encoding="utf-8")
+            overlay.comment = hashlib.sha256(index.encode()).hexdigest().encode()
         for source, name in ((wheel, "server.whl"), (changes, "private-imports.zip")):
             target = BUNDLE / name
             if args.check:

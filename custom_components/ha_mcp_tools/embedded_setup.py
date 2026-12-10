@@ -565,7 +565,13 @@ async def _async_check_component_compat(
     unexpected error is logged (visible, not silent) and swallowed rather than
     propagated to the bring-up's failure handling.
     """
-    required = await hass.async_add_executor_job(_read_min_component_version)
+    try:
+        required = await hass.async_add_executor_job(_read_min_component_version)
+    except Exception:
+        _LOGGER.warning(
+            "Could not read the server's minimum component version", exc_info=True
+        )
+        return
     if required is None:
         # Server predates MIN_COMPONENT_VERSION, or a newer layout moved it —
         # nothing to enforce.

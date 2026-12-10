@@ -29,6 +29,7 @@ import sys
 import threading
 from contextlib import suppress
 from importlib.metadata import Distribution, PackageNotFoundError
+from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal
 
 from homeassistant.const import __version__ as HA_VERSION
@@ -548,7 +549,7 @@ class EmbeddedServerManager:
         finally:
             teardown_worker_loop(loop)
 
-    async def _serve(  # noqa: PLR0915
+    async def _serve(
         self,
         access_token: str,
         stop_event: asyncio.Event,
@@ -590,20 +591,34 @@ class EmbeddedServerManager:
         from custom_components.ha_mcp_tools._bundled.ha_mcp.server import (
             HomeAssistantSmartMCPServer,
         )
+
+        self._note_startup_phase("building the server")
+        server = HomeAssistantSmartMCPServer()
+        try:
+            await self._serve_http(server, _hamcp_config, stop_event, stop_requested)
+        finally:
+            await shutdown_server_resources_bounded(server)
+
+    async def _serve_http(
+        self,
+        server: Any,
+        server_config: ModuleType,
+        stop_event: asyncio.Event,
+        stop_requested: threading.Event,
+    ) -> None:
+        """Verify the constructed server and run its HTTP listener."""
         from custom_components.ha_mcp_tools._bundled.ha_mcp.settings_ui import (
             register_settings_routes,
         )
 
-        self._note_startup_phase("building the server")
-        server = HomeAssistantSmartMCPServer()
         verify_private_modules()
 
         # Startup observability (no secrets): confirm the in-memory connection
         # channel actually reached the settings singleton — a sentinel here means
         # the server cannot talk to HA core and every tool call will fail.
-        OAUTH_MODE_TOKEN = _hamcp_config.OAUTH_MODE_TOKEN
-        OAUTH_MODE_URL = _hamcp_config.OAUTH_MODE_URL
-        get_global_settings = _hamcp_config.get_global_settings
+        OAUTH_MODE_TOKEN = server_config.OAUTH_MODE_TOKEN
+        OAUTH_MODE_URL = server_config.OAUTH_MODE_URL
+        get_global_settings = server_config.get_global_settings
 
         resolved = get_global_settings()
         _LOGGER.info(
@@ -735,12 +750,6 @@ class EmbeddedServerManager:
                     serve_task.result()
         finally:
             listener.close()
-            # CLI parity: the HTTP runner's shutdown path releases the served
-            # stack's HA connections; this in-process runner must too, on this
-            # loop, while it still runs — otherwise the reader tasks are only
-            # cancelled by the thread's loop teardown and their sockets are
-            # abandoned to garbage collection (issue #2127).
-            await shutdown_server_resources_bounded(server)
 
     def _progress_signature(self) -> tuple[int, str]:
         """Snapshot the observable startup progress of the worker thread.
