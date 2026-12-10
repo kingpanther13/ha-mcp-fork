@@ -1,0 +1,39 @@
+name: PR3363 test reproductions
+on:
+  push:
+    branches: ['test/3353-pr3363-tests-*']
+permissions:
+  contents: read
+jobs:
+  finding:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    strategy:
+      fail-fast: false
+      matrix:
+        thread: ['0741','0747','0754','0763','0773','0778','0791']
+    name: Thread ${{ matrix.thread }}
+    env:
+      HA_IMAGE_GHCR: ghcr.io/home-assistant/home-assistant:2026.12.1
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      HAMCP_ENV_FILE: tests/.env.test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          submodules: true
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Exercise the actual test and its challenged behavior
+        env:
+          FINDING: ${{ matrix.thread }}
+        run: |
+          set -euo pipefail
+          echo "Review baseline or candidate $(git rev-parse HEAD^)"
+          uv python install 3.14
+          uv sync --locked --all-extras --dev
+          if [[ "$FINDING" == 0747 || "$FINDING" == 0754 ]]; then docker pull "$HA_IMAGE_GHCR"; fi
+          if [[ "$GITHUB_REF_NAME" == *before* ]]; then phase=before; else phase=after; fi
+          python cr3363-tests-probe.py "$FINDING" "$phase"
