@@ -23,6 +23,7 @@ from custom_components.ha_mcp_tools import (
     SERVICE_SET_EXTRA_YAML_KEYS,
     config_flow,
     server_credentials,
+    yaml_rt,
 )
 from custom_components.ha_mcp_tools.const import (
     BIND_HOST_ALL,
@@ -143,6 +144,20 @@ async def test_only_the_server_branch_needs_a_current_home_assistant(
     tools = await start_entry_type_flow(hass, ENTRY_TYPE_TOOLS)
     created = await submit_config_step(hass, tools["flow_id"], {})
     assert created["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_server_setup_explains_a_failed_component_bundle(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    error = ImportError("Expected one bundled packaging wheel, found 0")
+    monkeypatch.setattr(yaml_rt, "BUNDLE_ERROR", error)
+
+    result = await start_entry_type_flow(hass, ENTRY_TYPE_SERVER)
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "bundle_unavailable"
+    assert result["description_placeholders"] == {"detail": str(error)}
+    assert not hass.config_entries.async_entries(DOMAIN)
 
 
 async def test_tools_options_form_shows_the_stored_directories_and_keys(

@@ -1,0 +1,19 @@
+name: PR 3363 HAOS bundle regressions
+on:
+  push:
+    branches: ['test/3353-cr3363-audit-test-*']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - run: |
+          uv run --locked --python 3.14 python -m pytest -q -o addopts= -o log_cli=false --tb=short tests/src/unit/test_config_flow.py::test_server_setup_explains_a_failed_component_bundle tests/src/unit/test_component_bundle_lifetime.py
