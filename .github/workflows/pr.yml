@@ -533,6 +533,7 @@ jobs:
     - name: Install Python dependencies
       run: |
         uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --prepare-server
 
     - name: Install JS test dependencies (jsdom, esbuild)
@@ -701,6 +702,7 @@ jobs:
         BETA_CORE: ${{ steps.beta.outputs.version }}
       run: |
         uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --prepare-server
         # The lock holds the stable Core. Core's test plugin is built from the
         # same Core release, so both move to the beta together.
@@ -818,6 +820,7 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --prepare-server
 
     - name: Cache HA Docker image
@@ -924,6 +927,7 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --prepare-server
 
     - name: Cache HA Docker image
@@ -1038,6 +1042,7 @@ jobs:
     - name: Install dependencies
       run: |
         uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
         uv run --no-sync python scripts/bundle_component.py --prepare-server
 
     - name: Cache HA Docker image
