@@ -205,16 +205,8 @@ def refresh_wheel(relative: str, url: str, digest: str, *, check: bool) -> None:
     path.write_bytes(payload)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true")
-    parser.add_argument(
-        "--inspect-image",
-        action="store_true",
-        help="Compare the recorded pins with the official image",
-    )
-    args = parser.parse_args()
-    refresh_dependencies(check=args.check, inspect_image=args.inspect_image)
+def build_archives(*, verify: bool) -> None:
+    """Package this checkout, including the selected skills submodule."""
     subprocess.run(
         [
             "git",
@@ -245,11 +237,34 @@ def main() -> None:
             overlay.comment = hashlib.sha256(index.encode()).hexdigest().encode()
         for source, name in ((wheel, "server.whl"), (changes, "private-imports.zip")):
             target = BUNDLE / name
-            if args.check:
+            if verify:
                 if not target.exists() or source.read_bytes() != target.read_bytes():
-                    raise SystemExit(f"Stale {name}; run scripts/bundle_component.py")
+                    raise SystemExit(f"{name} does not match this checkout")
             else:
                 shutil.copyfile(source, target)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify locked dependency wheels and inventory",
+    )
+    parser.add_argument(
+        "--inspect-image",
+        action="store_true",
+        help="Compare the recorded pins with the official image",
+    )
+    parser.add_argument(
+        "--archives",
+        choices=("build", "verify"),
+        help="Build or verify the two source-derived archives",
+    )
+    args = parser.parse_args()
+    refresh_dependencies(check=args.check, inspect_image=args.inspect_image)
+    if args.archives:
+        build_archives(verify=args.archives == "verify")
 
 
 if __name__ == "__main__":

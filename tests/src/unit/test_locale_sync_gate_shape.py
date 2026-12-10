@@ -387,22 +387,6 @@ def test_the_push_allowlist_covers_exactly_the_pipeline_outputs() -> None:
     )
 
 
-def test_the_push_uses_the_wheel_from_the_read_only_build() -> None:
-    jobs = _workflow()["jobs"]
-    build, push = jobs["bundle"], jobs["push"]
-    assert "bundle" in push["needs"]
-    assert "needs.bundle.result == 'success'" in push["if"]
-    assert all("secrets." not in str(step) for step in build["steps"])
-    checkout = next(s for s in build["steps"] if "checkout@" in s.get("uses", ""))
-    assert checkout["with"]["submodules"] is True
-    assert checkout["with"]["persist-credentials"] is False
-    upload = next(s for s in build["steps"] if "upload-artifact@" in s.get("uses", ""))
-    assert ".outputs.artifact-id" in build["outputs"]["artifact_id"]
-    assert f"steps.{upload['id']}." in build["outputs"]["artifact_id"]
-    inputs = [s.get("with", {}).get("artifact-ids") for s in push["steps"]]
-    assert "${{ needs.bundle.outputs.artifact_id }}" in inputs
-
-
 def test_the_translate_checkout_persists_no_credential() -> None:
     """The translate job's no-credential claim is structural, so pin it.
 

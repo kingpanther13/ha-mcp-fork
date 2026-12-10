@@ -173,7 +173,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -265,7 +267,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -365,7 +369,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -458,7 +464,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -567,7 +575,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image

@@ -123,10 +123,12 @@ present in the image stay at Core's versions, including when another
 integration has already imported them. Keep the server compatible with the
 image versions when updating shared dependencies.
 
-Refresh the component with `python scripts/bundle_component.py` in the project
-environment with the skills submodule initialized. The generator builds the
-server wheel from the checkout and verifies the third-party wheels against
-`uv.lock`. Native wheels target CPython 3.14 on musl x86-64 and ARM64.
+Renovate regenerates the locked dependency wheels and inventory. PR checks
+build the server wheel and private-import overlay from the checkout, including
+the skills submodule. The Marketplace preview and master publishers commit
+these two archives. Stable and dev release jobs build and verify the archives
+after stamping their versions. Native wheels target CPython 3.14 on musl x86-64
+and ARM64.
 The scheduled compatibility workflow boots the released and master components
 on both the stable and beta images and checks every preinstalled distribution
 against its version before Core loaded the integration.

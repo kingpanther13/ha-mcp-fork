@@ -50,61 +50,6 @@ function commitFixture(seed) {
 // authenticated lookup; this fixture does not test that external lookup.
 const fixturePython = '3.14.2';
 
-// Renovate identifies a submodule by its checkout path, while its packageName
-// is the remote URL. Only the skills gitlink contributes files to the wheel.
-const submoduleRule = (depName) => applyPackageRules({
-  ...getConfig(), ...repository, manager: 'git-submodules', datasource: 'git-refs',
-  packageFile: '.gitmodules', depName, packageName: 'https://github.com/homeassistant-ai/skills.git',
-});
-for (const path of [skillsPath, 'other/submodule']) {
-  const matched = await submoduleRule(path);
-  if (path === 'other/submodule') {
-    assert.deepEqual(matched.postUpgradeTasks.commands, []);
-  } else {
-    assert.deepEqual(matched.postUpgradeTasks.commands, [`git add -- ${skillsPath}`, bundleCommand]);
-    assert.ok(matched.postUpgradeTasks.fileFilters.some((pattern) =>
-      matchesGlob('custom_components/ha_mcp_tools/bundle/server.whl', pattern)));
-  }
-}
-
-async function exerciseSkills(localDir) {
-  const manager = await load('modules/manager/git-submodules/index.js');
-  const matched = await submoduleRule(skillsPath);
-  const checkout = join(localDir, skillsPath);
-  const marker = 'skills/renovate-vendoring-fixture/SKILL.md';
-  mkdirSync(join(checkout, 'skills/renovate-vendoring-fixture'));
-  writeFileSync(join(checkout, marker), 'Renovate skills update fixture\n');
-  git(checkout, 'add', '--', marker);
-  git(checkout, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'new skill');
-  const newDigest = git(checkout, 'rev-parse', 'HEAD').trim();
-  git(checkout, 'checkout', '-q', skillsCommit);
-  const upgrade = {
-    ...matched, constraints: { ...matched.constraints, python: fixturePython },
-    currentValue: 'main', newValue: 'main', currentDigest: skillsCommit, newDigest,
-  };
-  const fileContent = readFileSync(join(localDir, '.gitmodules'), 'utf8');
-  const updated = await manager.updateDependency({ fileContent, upgrade });
-  assert.equal(updated?.updatedOutOfBand, true);
-  assert.equal(git(checkout, 'rev-parse', 'HEAD').trim(), newDigest);
-  const result = await executePostUpgradeCommands({
-    ...upgrade, branchName: 'renovate/skills', baseBranch: 'master', upgrades: [upgrade],
-    updatedPackageFiles: [], artifactErrors: [],
-    updatedArtifacts: manager.updateArtifacts({ updatedDeps: [upgrade] }).map(({ file }) => file),
-  });
-  assert.deepEqual(result.artifactErrors, []);
-  const wheel = 'custom_components/ha_mcp_tools/bundle/server.whl';
-  const artifact = result.updatedArtifacts.find((file) => file.path === wheel);
-  const member = Buffer.from('ha_mcp/resources/skills-vendor/' + marker);
-  const containsSkill = Boolean(artifact && Buffer.from(artifact.contents).includes(member));
-  const afterGeneration = git(checkout, 'rev-parse', 'HEAD').trim();
-  console.log('Renovate skills update:', {
-    previous: skillsCommit, target: newDigest, afterGeneration,
-    wheelContainsNewSkill: containsSkill,
-  });
-  assert.equal(afterGeneration, newDigest);
-  assert.ok(containsSkill, 'The regenerated server wheel must contain the new skill selected by the manager');
-}
-
 async function exercise({
   script, command = `python3 -I scripts/${script}`, depName, pins, bumped, vendorDirs, extraFiles,
   packageFile = pinFile, seedFiles = {}, followUp = [], check, invalidBump,
@@ -185,14 +130,8 @@ async function exercise({
   }
   GlobalConfig.set({ ...GlobalConfig.get(), allowedCommands });
 
-  if (packageFile === wheelFile) {
-    git(localDir, 'submodule', 'update', '--init', '--', skillsPath);
-    git(join(localDir, skillsPath), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
-      'commit', '--allow-empty', '-qm', 'previous Renovate branch');
-  }
   const result = await executePostUpgradeCommands(branch(bumped.pins));
   assert.deepEqual(result.artifactErrors, [], 'Tool installation and regeneration must succeed');
-  assert.equal(git(join(localDir, skillsPath), 'rev-parse', 'HEAD').trim(), skillsCommit);
   const artifacts = new Map(result.updatedArtifacts.map((file) => [file.path, file]));
   for (const dir of vendorDirs) {
     for (const name of ['VENDORED', 'LICENSE', 'MANIFEST.sha256', '__init__.py', ...(extraFiles[dir] || [])]) {
@@ -210,10 +149,10 @@ async function exercise({
   assert.ok([...artifacts.keys()].every((path) =>
     matched.postUpgradeTasks.fileFilters.some((filter) => matchesGlob(path, filter))),
     'Only vendored outputs and the files the rule names belong in the generated artifacts');
-  const wheel = 'custom_components/ha_mcp_tools/bundle/server.whl';
-  assert.deepEqual(Buffer.from(artifacts.get(wheel).contents), readFileSync(join(localDir, wheel)));
+  for (const name of ['server.whl', 'private-imports.zip']) {
+    assert.ok(!artifacts.has('custom_components/ha_mcp_tools/bundle/' + name));
+  }
   check(localDir, artifacts);
-  if (packageFile === wheelFile) await exerciseSkills(localDir);
 
   // A failed regeneration must stay visible, not silently accept a pin-only bump.
   const failed = await executePostUpgradeCommands(branch('not-a-valid-pin\n', invalidBump));

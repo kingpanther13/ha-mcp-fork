@@ -74,14 +74,22 @@ jobs:
           echo "Dev version: $DEV_VERSION (sha: $SHORT_SHA)"
           echo "$DEV_VERSION" > dev-version.txt
 
-      - name: Build the embedded wheel for this dev version
+      - name: Build and verify the stamped Marketplace component
         env:
           VERSION: ${{ steps.version.outputs.dev_version }}
-          SOURCE_DATE_EPOCH: "315532800"
         run: |
-          uv version --frozen "$VERSION"
-          uv build --wheel --out-dir "$RUNNER_TEMP/dev-wheel"
-          cp "$RUNNER_TEMP"/dev-wheel/*.whl server.whl
+          component=custom_components/ha_mcp_tools
+          # Mirror main also needs the unstamped archives for this exact source.
+          gen=(uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives)
+          "${gen[@]}" build
+          mkdir master-bundle
+          cp "$component"/bundle/{server.whl,private-imports.zip} master-bundle/
+          uv version --no-sync "$VERSION"
+          python3 scripts/stamp_component_version.py --component-dir "$component" \
+            --version "${VERSION%.dev*}" --pin "$VERSION" --dist ha-mcp-dev
+          "${gen[@]}" build
+          "${gen[@]}" verify
+          cp "$component"/bundle/{server.whl,private-imports.zip} .
 
       # Both Marketplace tags install the same wheel from this checkout.
       - name: Hand the dev version to the mirror sync
@@ -91,6 +99,10 @@ jobs:
           path: |
             dev-version.txt
             server.whl
+            private-imports.zip
+            master-bundle/
+            pyproject.toml
+            uv.lock
           retention-days: 7
 
   publish-pypi-dev:
@@ -217,7 +229,8 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          cp "$RUNNER_TEMP/dev-version/server.whl" custom_components/ha_mcp_tools/bundle/server.whl
+          cp "$RUNNER_TEMP"/dev-version/{pyproject.toml,uv.lock} .
+          cp "$RUNNER_TEMP"/dev-version/{server.whl,private-imports.zip} custom_components/ha_mcp_tools/bundle/
           python3 scripts/stamp_component_version.py \
             --component-dir custom_components/ha_mcp_tools \
             --version "${VERSION%.dev*}" --pin "$VERSION" --dist ha-mcp-dev

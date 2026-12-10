@@ -568,8 +568,10 @@ version_variables = [
     "src/ha_mcp/tools/tools_filesystem.py:MIN_COMPONENT_VERSION",
 ]
 build_command = """
-pip install uv && uv lock && uv run --no-project --with packaging --with pyyaml python scripts/bundle_component.py &&
-git add uv.lock custom_components/ha_mcp_tools/bundle
+pip install uv && uv lock &&
+uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives build &&
+uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives verify &&
+git add uv.lock custom_components/ha_mcp_tools/bundle/server.whl custom_components/ha_mcp_tools/bundle/private-imports.zip
 """
 
 # Commit message parsing

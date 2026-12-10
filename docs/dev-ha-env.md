@@ -107,30 +107,10 @@ Run it **from your fork only**. The job refuses to run in
 5. Iterate the way you would update ha-mcp on any Home Assistant. The run
    starts on `track_ref`'s commit; the standalone and embedded servers run in
    developer mode.
-   - Component and embedded server: after changing `src/ha_mcp` or its
-     dependencies, run `uv run python scripts/bundle_component.py`. Commit
-     the regenerated files under `custom_components/ha_mcp_tools/bundle/`
-     with the source changes. For dependency changes, also commit the updated
-     `uv.lock` and any changes the generator makes to `.github/dependabot.yml`
-     or the Core image snapshot in `scripts/component-image-pins.json`.
-     Push your commit, then:
-     1. Download your branch through the Marketplace. On a new run, the
-        Marketplace refuses this until its first-run warning is accepted for
-        the user the server connects as: read the warning in Settings >
-        Marketplace, and if you accept it, call
-        `ha_manage_hacs(action="accept_warning", confirm=True)`. Add your fork
-        once with
-        `ha_manage_hacs(action="add_repository", repository="<you>/ha-mcp",
-        category="integration")`, then redownload the branch with
-        `ha_manage_hacs(action="download", repository_id=<id>, version="<branch>")`.
-        Right after a push, the Marketplace can still fetch the previous
-        commit: wait a minute and read a changed `.py` file with
-        `ha_read_file` before going on. The component keeps its pending
-        version number across dev builds, so the Marketplace's installed
-        version (the branch) is what names the build.
-     2. Restart Core with `ha_restart`, then wait until
-        `ha_dev_manage_server(action="info")` answers.
-     3. Confirm a change from the new commit through the server. The branch download includes the server and its dependencies.
+   - Component and embedded server
+     1. Push the source change to your PR. The **Embedded component compatibility** workflow builds and tests the component from the PR head. **Publish Marketplace bundle** publishes it to the PR's base repository on `marketplace/pr-<number>`. The commit message identifies the source SHA. To start a dev environment on that snapshot, pass `track_ref=<base-owner>/<base-repository>#<number>`. An ordinary fork branch also builds from source when the environment starts.
+     2. In Settings > Marketplace, select the base repository and download `marketplace/pr-<number>`. For a fork used as the base, add it as a custom integration repository first. With the MCP tools, use `ha_manage_hacs(action="download", repository_id=<id>, version="marketplace/pr-<number>")`. On a new run, read and accept the Marketplace warning first.
+     3. Restart Core from the Marketplace Repairs card, then confirm the change through the server. For each subsequent push, wait for the preview to name its SHA and redownload the same branch.
    - App: install your branch's build as a second app and update it like
      any app. Stage the checkout as an app repository and push it to a
      branch of your fork:

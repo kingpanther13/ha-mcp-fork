@@ -338,7 +338,7 @@ jobs:
       if: success() || failure()
       run: |
         git submodule update --init -- src/ha_mcp/resources/skills-vendor
-        uv run --locked python scripts/bundle_component.py --check --inspect-image
+        uv run --locked python scripts/bundle_component.py --check --inspect-image --archives build
 
     - name: Run ruff check
       if: success() || failure()
@@ -531,7 +531,9 @@ jobs:
           tests/zwave_mock/package-lock.json
 
     - name: Install Python dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Install JS test dependencies (jsdom, esbuild)
       # `npm ci` enforces package-lock.json — same reproducibility
@@ -737,6 +739,10 @@ jobs:
 
     # --no-sync throughout: a plain `uv run` re-syncs the venv to the lock and
     # would quietly test the stable Core again.
+    - name: Build the component for the beta Core tests
+      if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
+      run: uv run --no-sync python scripts/bundle_component.py --check --archives build
+
     - name: Run unit tests on the beta Core
       if: github.event_name == 'workflow_dispatch' || steps.beta.outputs.superfluous != 'true'
       env:
@@ -813,7 +819,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -917,7 +925,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image
@@ -1029,7 +1039,9 @@ jobs:
       run: uv python install ${{ env.PYTHON_VERSION }}
 
     - name: Install dependencies
-      run: uv sync --all-extras --dev
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
 
     - name: Cache HA Docker image
       id: cache-ha-image

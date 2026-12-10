@@ -294,6 +294,20 @@ before anything that executes pull-request-controlled code. The AGENTS size
 check may precede them because it only reads a text file. Do not insert another
 step ahead of those validators without preserving that invariant.
 
+## Marketplace previews and bundle publication
+
+The embedded compatibility workflow builds each PR head using a read-only
+token. The separate preview publisher verifies the GitHub run, current PR
+head and artifact digest, then writes only the component and HACS manifest
+to the base repository's `marketplace/pr-<number>` branch. Its first parent
+is the source commit. The publisher uses Git objects and never checks out PR
+code. Preview writes are serialized per PR.
+
+After a merge, the release App publishes the two source-derived archives on
+the `master-write` queue. If master advances during a build, publication
+restarts from the new revision. Stable and development releases build their
+own version-stamped snapshots.
+
 ## Dependency scans and release policy
 
 Renovate scans the whole repository hourly, at minute 17 UTC. Scanning refreshes

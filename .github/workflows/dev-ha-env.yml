@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
     inputs:
       track_ref:
-        description: Branch of this repository to run (server, component and test config)
+        description: Source branch in this fork, or owner/repository#PR for a published Marketplace preview
         required: true
       public_key:
         description: "Base64 of a throwaway RSA public key (PEM); the tunnel URLs are encrypted to it. See docs/dev-ha-env.md"
@@ -116,12 +116,35 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.14"
+      - name: Resolve the requested source or Marketplace preview
+        id: source
+        run: |
+          if [[ "$TRACK_REF" =~ ^([a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+)#([1-9][0-9]*)$ ]]; then
+            echo "repository=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+            echo "ref=marketplace/pr-${BASH_REMATCH[2]}" >> "$GITHUB_OUTPUT"
+            echo "preview=true" >> "$GITHUB_OUTPUT"
+          else
+            git check-ref-format --branch "$TRACK_REF" >/dev/null
+            echo "repository=$GITHUB_REPOSITORY" >> "$GITHUB_OUTPUT"
+            echo "ref=$TRACK_REF" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ env.TRACK_REF }}
+          repository: ${{ steps.source.outputs.repository }}
+          ref: ${{ steps.source.outputs.ref }}
           path: src
           fetch-depth: 0
           submodules: recursive
+          persist-credentials: false
+
+      - name: Run the source revision named by the preview with its published component
+        if: steps.source.outputs.preview == 'true'
+        working-directory: src
+        run: |
+          preview=$(git rev-parse HEAD)
+          git checkout --detach "$preview^"
+          git submodule update --init --recursive
+          git restore --source="$preview" --worktree -- custom_components/ha_mcp_tools
 
       - name: Compute HAOS image cache keys
         if: inputs.platform == 'haos'
@@ -206,6 +229,13 @@ jobs:
       - name: Install test dependencies
         working-directory: src
         run: uv sync --all-extras --dev
+      - name: Build the component for an ordinary source branch
+        if: steps.source.outputs.preview != 'true'
+        working-directory: src
+        run: |
+          if [ -f scripts/bundle_imports.py ]; then
+            uv run --no-sync python scripts/bundle_component.py --check --archives build
+          fi
       - name: Install cloudflared
         env:
           # The binary runs beside the instance and the job token, so pin it
@@ -229,7 +259,7 @@ jobs:
           # A prefix cache hit restored an image baked with another commit's
           # component (neither the exact nor the current devenv key matched);
           # the holder applies the branch's copy at boot.
-          DEVENV_COMPONENT_STALE: ${{ (inputs.platform == 'haos' && steps.restore-cache.outputs.cache-matched-key != '' && steps.restore-cache.outputs.cache-matched-key != steps.key.outputs.cache-key && steps.restore-cache.outputs.cache-matched-key != steps.key.outputs.devenv-key) && '1' || '' }}
+          DEVENV_COMPONENT_STALE: ${{ inputs.platform == 'haos' && '1' || '' }}
         run: |
           [ "$DEVENV_MINUTES" -le 330 ] 2>/dev/null || DEVENV_MINUTES=330
           export DEVENV_MINUTES

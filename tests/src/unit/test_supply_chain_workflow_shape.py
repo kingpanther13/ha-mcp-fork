@@ -364,6 +364,30 @@ def test_debian_security_refresh_reruns_for_every_build_version() -> None:
     )
 
 
+def test_marketplace_preview_build_and_write_have_separate_credentials() -> None:
+    build = _workflow(_WORKFLOW_DIR / "embedded-component-compatibility.yml")
+    assert "pull_request" in _triggers(build)
+    assert "pull_request_target" not in _triggers(build)
+    assert build["permissions"] == {"contents": "read"}
+    preview = build["jobs"]["preview"]
+    assert "permissions" not in preview
+    assert "secrets." not in str(preview)
+    checkout = preview["steps"][0]["with"]
+    assert checkout["persist-credentials"] is False
+    assert checkout["ref"] == "${{ github.event.pull_request.head.sha }}"
+
+    publisher = _workflow(_WORKFLOW_DIR / "publish-marketplace-bundle.yml")
+    assert publisher[True]["workflow_run"]["workflows"] == [build["name"]]
+    trusted = publisher["jobs"]["preview"]
+    assert trusted["permissions"]["contents"] == "write"
+    assert "matrix.number" in trusted["concurrency"]["group"]
+    assert all("uses" not in step for step in trusted["steps"])
+    script = trusted["steps"][0]["run"]
+    assert 'git("init", "--bare"' in script
+    assert 'git("checkout"' not in script
+    assert 'artifact["digest"]' in script
+
+
 def test_dev_release_tag_cleanup_uses_authenticated_github_api() -> None:
     jobs = _workflow(_WORKFLOW_DIR / "publish-dev.yml")["jobs"]
     create_run = next(

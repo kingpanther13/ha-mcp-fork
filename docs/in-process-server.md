@@ -289,7 +289,7 @@ this before it became optional keep it on.
 switch of the HA-MCP repository (on its Marketplace device, where the entity
 starts disabled) to receive them. Turn the switch off to receive the next stable release.
 
-To test a pull request, add the fork to the Marketplace as a custom repository and download its branch. If you change the server source or its dependencies, [regenerate and commit the component bundle](dev-ha-env.md) before pushing. After each push, redownload the branch and restart Home Assistant to load both the component and its server.
+For a pull request, download `marketplace/pr-<number>` from the PR's base repository in the Marketplace. Each push publishes a preview containing the server built from that source revision. Redownload the preview and restart Home Assistant to try the change. [Dev environment guide](dev-ha-env.md)
 
 ### Upgrading from component 2.x
 

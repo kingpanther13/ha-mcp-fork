@@ -256,6 +256,12 @@ class TestMirrorSyncShape:
         dev_build = tmp_path / "dev-version"
         dev_build.mkdir()
         (dev_build / "server.whl").write_bytes(b"wheel from the dev build")
+        (dev_build / "private-imports.zip").write_bytes(b"dev overlay")
+        (dev_build / "master-bundle").mkdir()
+        for archive in ("server.whl", "private-imports.zip"):
+            shutil.copy(
+                _COMPONENT / "bundle" / archive, dev_build / "master-bundle" / archive
+            )
         env = {
             "RUNNER_TEMP": str(tmp_path),
             "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
@@ -305,6 +311,10 @@ class TestMirrorSyncShape:
         wheel = "custom_components/ha_mcp_tools/bundle/server.whl"
         assert git("rev-parse", f"v99.0.0-dev.7:{wheel}", cwd=remote) == git(
             "hash-object", str(dev_build / "server.whl"), cwd=remote
+        )
+        overlay = "custom_components/ha_mcp_tools/bundle/private-imports.zip"
+        assert git("rev-parse", f"v99.0.0-dev.7:{overlay}", cwd=remote) == git(
+            "hash-object", str(dev_build / "private-imports.zip"), cwd=remote
         )
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote

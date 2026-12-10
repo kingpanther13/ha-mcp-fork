@@ -22,6 +22,7 @@ import http.server
 import logging
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -104,6 +105,26 @@ from test_constants import TEST_TOKEN
 # Configure logging for tests
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_sessionstart(session: pytest.Session) -> None:
+    """Build once before HAOS workers copy the checkout into their VM overlays."""
+    if os.environ.get("HAOS_TEST_IMAGE_PATH") and not hasattr(
+        session.config, "workerinput"
+    ):
+        root = Path(__file__).resolve().parents[3]
+        subprocess.run(
+            [
+                sys.executable,
+                "scripts/bundle_component.py",
+                "--check",
+                "--archives",
+                "build",
+            ],
+            cwd=root,
+            check=True,
+        )
 
 
 @pytest.fixture(scope="session")
