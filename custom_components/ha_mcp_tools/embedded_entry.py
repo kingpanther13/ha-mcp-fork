@@ -291,6 +291,14 @@ def _remove_retired_update_entity(hass: HomeAssistant, entry: ConfigEntry) -> No
 
 async def async_remove_server_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Release the credentials an older release provisioned when the entry is removed."""
+    from . import yaml_rt
+
+    if yaml_rt.BUNDLE_ERROR is not None:
+        # The server modules cannot load; the token must still be revoked.
+        from .server_credentials import async_release_credentials
+
+        await async_release_credentials(hass, entry.data)
+        return
     from .embedded_setup import (  # lazy (see import note)
         async_revoke_credentials_on_remove,
     )
