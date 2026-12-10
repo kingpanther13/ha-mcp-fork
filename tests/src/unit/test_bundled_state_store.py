@@ -32,6 +32,7 @@ def test_integrations_keep_their_runtime_type_checks(tmp_path, order):
     )
     (other / "tools.py").write_text("def echo(value: int) -> int:\n    return value\n")
     probe = """
+import asyncio
 import sys
 from importlib import import_module
 
@@ -47,13 +48,12 @@ for package in packages if sys.argv[2] == "other-first" else reversed(packages):
 # Delay both imports until both integrations have enabled their respective hooks.
 from other_integration.tools import echo
 from beartype.roar import BeartypeCallHintParamViolation
-from custom_components.ha_mcp_tools._bundled.key_value.aio._utils.compound import compound_string
-from custom_components.ha_mcp_tools._bundled.key_value.aio.adapters.pydantic import PydanticAdapter
+from custom_components.ha_mcp_tools._bundled.key_value.aio.stores.memory import MemoryStore
 
 with pytest.raises(BeartypeCallHintParamViolation):
     echo("invalid")
-with pytest.warns(UserWarning, match="first"):
-    assert compound_string(10, "ok") == "10::ok"
+with pytest.warns(UserWarning, match="collection"):
+    asyncio.run(MemoryStore().setup_collection(collection=10))
 """
     subprocess.run(
         [sys.executable, "-c", probe, str(tmp_path), order],

@@ -58,10 +58,10 @@ def test_a_staging_failure_after_the_token_is_written_still_removes_it(
     monkeypatch.setenv("GITHUB_TOKEN", token)
     monkeypatch.setenv("E2E_BACKEND", "embedded")
     source = tmp_path / "missing-component"
-    source.write_text("not a component directory")
+    source.mkdir()
     monkeypatch.setenv("HA_MCP_TEST_COMPONENT", str(source))
 
-    with pytest.raises(NotADirectoryError, match="missing-component"):
+    with pytest.raises(ValueError, match="missing-component"):
         next(session.fixture())
 
     staged = session.staged_dir()
@@ -94,6 +94,11 @@ async def test_a_successful_session_removes_the_staged_config_after_the_containe
     request: pytest.FixtureRequest,
     tmp_path: Path,
 ) -> None:
+    # A blank component override uses the checkout even from another directory.
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    monkeypatch.chdir(caller)
+    monkeypatch.setenv("HA_MCP_TEST_COMPONENT", "")
     session = plain_container_session(
         monkeypatch,
         request,
@@ -106,6 +111,7 @@ async def test_a_successful_session_removes_the_staged_config_after_the_containe
     async with running_home_assistant(hass):
         info = await hass.async_add_executor_job(next, generator)
     staged = Path(info["config_path"])
+    assert (staged / "custom_components/ha_mcp_tools/manifest.json").is_file()
     assert await hass.async_add_executor_job(staged.is_dir), (
         "the session needs its staged config while it runs"
     )

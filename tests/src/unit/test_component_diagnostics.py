@@ -651,8 +651,7 @@ async def test_server_entry_listed_after_the_tools_entry_is_found(
 
 
 @pytest.fixture
-def damaged_server_wheel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Corrupt a DEFLATE block while preserving the ZIP directory and metadata."""
+def server_wheel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
     with ZipFile(tmp_path / "private-imports.zip", "w"):
         pass
@@ -660,27 +659,36 @@ def damaged_server_wheel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Pat
     with ZipFile(path, "w", compression=ZIP_DEFLATED) as wheel:
         wheel.writestr("ha_mcp/server.py", "pass")
         wheel.writestr(
-            "ha_mcp-1.2.3.dist-info/METADATA", "Name: ha-mcp\\nVersion: 1.2.3\\n"
+            "ha_mcp-1.2.3.dist-info/METADATA", "Name: ha-mcp\nVersion: 1.2.3\n"
         )
-    # The first local header has a 30-byte fixed part, a filename, and no extra fields.
-    with path.open("r+b") as file:
-        file.seek(30 + len("ha_mcp/server.py"))
-        file.write(b"\\x07")  # Reserved block type.
     return path
 
 
+def _damage_server_wheel(path: Path) -> None:
+    """Corrupt the server.py DEFLATE block and leave metadata intact."""
+    # The first local header has a 30-byte fixed part, a filename, and no extra fields.
+    with path.open("r+b") as file:
+        file.seek(30 + len("ha_mcp/server.py"))
+        file.write(b"\x07")  # Reserved block type.
+
+
 async def test_damaged_server_wheel_still_allows_diagnostics(
-    hass: HomeAssistant, hass_client: ClientSessionGenerator, damaged_server_wheel: Path
+    hass: HomeAssistant, hass_client: ClientSessionGenerator, server_wheel: Path
 ) -> None:
     entry = await _setup_server_entry(hass)
+    server = (await _download(hass, hass_client, entry))["data"]["server"]
+    assert server["installed_server_version"] == "1.2.3"
+
+    _damage_server_wheel(server_wheel)
     server = (await _download(hass, hass_client, entry))["data"]["server"]
     assert server["installed_server_version"] is None
 
 
 def test_damaged_server_wheel_reports_an_import_error(
-    damaged_server_wheel: Path, monkeypatch: pytest.MonkeyPatch
+    server_wheel: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    bundle = damaged_server_wheel.parent
+    _damage_server_wheel(server_wheel)
+    bundle = server_wheel.parent
     (bundle / "wheels.json").write_text("[]")
     (bundle / f"cp314-musl-{platform.machine()}").mkdir()
     with pytest.raises(ImportError, match=r"server\.whl"):
