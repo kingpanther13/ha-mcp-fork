@@ -1,0 +1,57 @@
+name: PR3363 publication regressions
+on:
+  push:
+    branches: [test/3353-pr3363-pipeline-regressions]
+permissions:
+  contents: read
+jobs:
+  proof:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        revision:
+        - b04a14030ba1c7319c8954baf4fc03a8a0ce997c
+        - bd98de11939f3e720c117b2a3c95420d44eaf0c2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: fixture
+          ref: bd98de11939f3e720c117b2a3c95420d44eaf0c2
+          sparse-checkout: |
+            tests/renovate
+            tests/src/unit
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Verify locale publication regression
+        run: |
+          set -euo pipefail
+          cp fixture/tests/src/unit/test_locale_sync_gate_shape.py tests/src/unit/
+          uv run --locked pytest -q tests/src/unit/test_locale_sync_gate_shape.py > "$RUNNER_TEMP/result" 2>&1 || rc=$?
+          tail -15 "$RUNNER_TEMP/result"
+          if [[ "${{ matrix.revision }}" == b04a14030* ]]; then
+            test "${rc:-0}" -ne 0
+            grep -F 'test_the_push_uses_the_wheel_from_the_read_only_build' "$RUNNER_TEMP/result"
+          else
+            test "${rc:-0}" -eq 0
+          fi
+      - name: Verify real Renovate package rule match
+        run: |
+          set -euo pipefail
+          sed '/^async function exercise(/,$d' fixture/tests/renovate/vendoring.mjs > "$RUNNER_TEMP/reg.mjs"
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/reg.mjs:/reg.mjs:ro" -e RENOVATE_TEST_ROOT=/usr/local/renovate "ghcr.io/renovatebot/renovate:$engine" node /reg.mjs > "$RUNNER_TEMP/result" 2>&1 || rc=$?
+          tail -14 "$RUNNER_TEMP/result"
+          if [[ "${{ matrix.revision }}" == b04a14030* ]]; then
+            test "${rc:-0}" -ne 0
+            grep -F 'scripts/bundle_component.py' "$RUNNER_TEMP/result"
+          else
+            test "${rc:-0}" -eq 0
+          fi
