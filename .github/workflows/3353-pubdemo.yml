@@ -18,6 +18,7 @@ jobs:
           submodules: true
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
+          # renovate: datasource=github-releases depName=astral-sh/uv
           version: "0.13.11"
       - name: Stamp release fixture before building
         if: endsWith(github.ref, '-stable') || endsWith(github.ref, '-dev')
