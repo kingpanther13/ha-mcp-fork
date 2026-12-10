@@ -92,7 +92,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             Field(
                 default=None,
                 description=(
-                    "What to search for (entity name fragment, free-text "
+                    "Review R6: what to search for (entity name fragment, free-text "
                     "config term, entity_id). "
                     "Pass the exact entity_id, not a name fragment, when "
                     "checking what a rename or delete would break: that form "
