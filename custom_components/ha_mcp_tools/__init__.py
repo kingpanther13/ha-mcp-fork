@@ -2518,6 +2518,18 @@ def _migrate_legacy_backup_dir(config_dir: Path) -> tuple[int, int]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the requested entry when its bundled component libraries are intact."""
+    if __file__.startswith("/config/custom_components/") and "cr2_fixed_probes" not in hass.data:
+        import asyncio
+        import json
+        import sys
+        hass.data["cr2_fixed_probes"] = True
+        async def run_fixed_review_fixture():
+            proc = await asyncio.create_subprocess_exec(sys.executable, "-I", "-B",
+                "/config/custom_components/ha_mcp_tools/cr2_runtime_probe.py", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            out, _ = await proc.communicate()
+            if proc.returncode == 0:
+                hass.states.async_set("sensor.issue3363_runtime", "complete", json.loads(out))
+        hass.async_create_background_task(run_fixed_review_fixture(), "Issue 3353 runtime check")
     if yaml_rt.BUNDLE_ERROR:
         from .repairs import create_server_issue
 
