@@ -219,9 +219,10 @@ def websockets_dependency_state() -> dict[str, Any]:
     dependency.
     """
     state: dict[str, Any] = {}
+    vendor_name = importlib.util.resolve_name(".._vendor.websockets", __package__)
     try:
-        vendored = importlib.import_module("ha_mcp._vendor.websockets")
-        importlib.import_module("ha_mcp._vendor.websockets.asyncio.client")
+        vendored = importlib.import_module(vendor_name)
+        importlib.import_module(f"{vendor_name}.asyncio.client")
         state["vendored_version"] = getattr(vendored, "__version__", "Unknown")
         state["vendored_import_ok"] = True
     except Exception as e:  # noqa: BLE001
@@ -233,7 +234,7 @@ def websockets_dependency_state() -> dict[str, Any]:
     # compiled extension), so this answers "did vendoring cost throughput?"
     # without the reporter having to guess.
     state["vendored_c_speedups"] = (
-        importlib.util.find_spec("ha_mcp._vendor.websockets.speedups") is not None
+        importlib.util.find_spec(f"{vendor_name}.speedups") is not None
     )
     # Shared-copy context for triage, read from DIST METADATA only: ha-mcp
     # never imports the shared copy, and probing it by import would mean

@@ -597,6 +597,17 @@ class EmbeddedServerManager:
         from custom_components.ha_mcp_tools._bundled.ha_mcp.server import (
             HomeAssistantSmartMCPServer,
         )
+        import pydantic
+
+        fastmcp = server_module("_vendor.fastmcp")
+        server_module("_vendor.fastmcp.utilities.logging").configure_logging(
+            level=fastmcp.settings.log_level,
+            tracebacks_suppress=[
+                fastmcp.__path__[0],
+                server_module("_vendor.mcp").__path__[0],
+                pydantic.__path__[0],
+            ],
+        )
 
         self._note_startup_phase("building the server")
         server = HomeAssistantSmartMCPServer()

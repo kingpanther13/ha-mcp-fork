@@ -12,22 +12,30 @@ from scripts import bundle_component as bundle
 from scripts import bundle_imports
 
 
-def test_upstream_module_without_version_lookup_stops_bundle_generation(tmp_path):
-    wheel = tmp_path / "aiofile.whl"
+def test_upstream_module_without_import_target_stops_bundle_generation(tmp_path):
+    wheel = tmp_path / "uvicorn.whl"
     with ZipFile(wheel, "w") as archive:
-        archive.writestr("aiofile/version.py", "__version__ = '1.0'\n")
+        archive.writestr("uvicorn/config.py", "PROTOCOLS = {}\n")
 
     with pytest.raises(
-        ValueError, match=r"aiofile/version\.py: missing rewrite anchor .*metadata"
+        ValueError, match=r"uvicorn/config\.py: missing rewrite anchor .*protocols"
     ):
         bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
 
 
-def test_embedded_inventory_omits_the_client_email_extra():
+def test_embedded_inventory_keeps_memory_store_without_cli_and_client_backends():
     pins = set(json.loads(bundle.IMAGE_PINS.read_text())["exact"])
     wheels = bundle.locked_wheels(pins | bundle.SHARED_BOUNDARIES)
     names = {Path(path).name.split("-")[0] for path in wheels}
-    assert "email_validator" not in names
+    assert {"py_key_value_aio", "beartype", "rich", "pygments"} <= names
+    assert not names & {
+        "email_validator",
+        "cyclopts",
+        "rich_rst",
+        "aiofile",
+        "caio",
+        "keyring",
+    }
 
 
 def test_inspect_image_reads_docker_even_with_a_matching_host_snapshot(

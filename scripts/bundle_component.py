@@ -29,9 +29,7 @@ from packaging.utils import canonicalize_name, parse_wheel_filename
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "custom_components/ha_mcp_tools/bundle"
 IMAGE_PINS = ROOT / "scripts/component-image-pins.json"
-STANDALONE_ONLY_EXTRAS = runpy.run_path(str(BUNDLE.parent / "bundle_requirements.py"))[
-    "STANDALONE_ONLY_EXTRAS"
-]
+EMBEDDED_PROFILE = runpy.run_path(str(BUNDLE.parent / "bundle_requirements.py"))
 # Kept by the boundary probes in tests/src/unit/test_component_shared_boundaries.py.
 SHARED_BOUNDARIES = {"typing-extensions", "certifi", "pydantic-core"}
 
@@ -105,7 +103,8 @@ def locked_wheels(shared: set[str]) -> dict[str, tuple[str, str]]:
             contracts["locked_runtime_versions"](
                 lock,
                 environment=environment,
-                exclude_root_extras=STANDALONE_ONLY_EXTRAS,
+                exclude_root_extras=EMBEDDED_PROFILE["STANDALONE_ONLY_EXTRAS"],
+                exclude_root_packages=EMBEDDED_PROFILE["STANDALONE_ONLY_PACKAGES"],
             )
         )
         # Component-only dependencies are absent from the server's package metadata.

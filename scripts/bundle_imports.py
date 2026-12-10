@@ -12,12 +12,8 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 PREFIX = "custom_components.ha_mcp_tools._bundled"
 
-_PRIVATE_DISTRIBUTION = (
-    "from custom_components.ha_mcp_tools.bundled_server import private_distribution"
-)
 type _Rewrites = dict[str | re.Pattern[str], str]
 
-_VENDOR_LOGGER: _Rewrites = {'"ha_mcp._vendor.': f'"{PREFIX}.ha_mcp._vendor.'}
 # Only relocate builtin targets. Third-party Pygments entry points resolve
 # through their owning distributions.
 _PYGMENTS: _Rewrites = {
@@ -35,12 +31,6 @@ _RULES: dict[str, _Rewrites] = {
             "from custom_components.ha_mcp_tools.bundled_server "
             "import private_entry_points as original_entry_points"
         ),
-    },
-    "keyring/backend.py": {
-        "from .compat.py312 import metadata": (
-            "from custom_components.ha_mcp_tools.bundled_server import private_entry_points"
-        ),
-        "metadata.entry_points(": "private_entry_points().select(",
     },
     # Config.load resolves these by string; keep operators' public logger names.
     "uvicorn/config.py": {
@@ -74,8 +64,6 @@ _RULES: dict[str, _Rewrites] = {
     "beartype/claw/_ast/_kind/clawastmodule.py": {
         "module_name='beartype.claw.": f"module_name='{PREFIX}.beartype.claw.",
     },
-    "ha_mcp/_vendor/fastmcp/utilities/logging.py": _VENDOR_LOGGER,
-    "ha_mcp/tools/tools_bug_report.py": _VENDOR_LOGGER,
     "ha_mcp/tools/registry.py": {'"ha_mcp.tools"': f'"{PREFIX}.ha_mcp.tools"'},
     "ha_mcp/_version.py": {
         re.compile(r"def get_version\(\) -> str:.*?(?=def _owns_ha_mcp)", re.DOTALL): (
@@ -83,18 +71,6 @@ _RULES: dict[str, _Rewrites] = {
             "    from custom_components.ha_mcp_tools.const import BUNDLED_SERVER_VERSION\n"
             "    return BUNDLED_SERVER_VERSION\n\n\n"
         ),
-    },
-    "rich_rst/__init__.py": {
-        "importlib.metadata.version(__package__ or __name__)": 'private_distribution("rich-rst").version',
-        "import importlib.metadata": _PRIVATE_DISTRIBUTION,
-    },
-    "caio/__init__.py": {
-        'Distribution.from_name("caio")': 'private_distribution("caio")',
-        "from importlib.metadata import Distribution": _PRIVATE_DISTRIBUTION,
-    },
-    "aiofile/version.py": {
-        'importlib.metadata.metadata("aiofile")': 'private_distribution("aiofile").metadata',
-        "import importlib.metadata": _PRIVATE_DISTRIBUTION,
     },
 }
 

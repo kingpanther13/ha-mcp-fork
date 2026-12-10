@@ -49,7 +49,7 @@ from ._bundled.packaging.markers import (
 from ._bundled.packaging.requirements import InvalidRequirement, Requirement
 from ._bundled.packaging.utils import canonicalize_name
 from ._bundled.packaging.version import InvalidVersion, Version
-from .bundle_requirements import STANDALONE_ONLY_EXTRAS
+from .bundle_requirements import STANDALONE_ONLY_EXTRAS, STANDALONE_ONLY_PACKAGES
 from .bundled_server import LoadedVersionMismatch
 
 # ``required_by`` for the root distribution itself: nothing in the installed
@@ -161,6 +161,8 @@ def audit_dependency_graph(
         declared_by = _dist_label(name, dist)
         for requirement in _applicable_requirements(dist, extras):
             child = canonicalize_name(requirement.name)
+            if is_private and name == "ha-mcp" and child in STANDALONE_ONLY_PACKAGES:
+                continue
             child_is_private = is_private and child in private
             child_dist = (private if child_is_private else shared).get(child)
             if child_dist is None:
