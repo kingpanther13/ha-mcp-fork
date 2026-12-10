@@ -18,9 +18,6 @@ from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
 # The E2E modules import their shared constants from the tests directory.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from tests.src.e2e.workflows.embedded import (
-    test_embedded_dependency_conflict as conflict,
-)
 from tests.src.e2e.workflows.embedded.test_embedded_dependency_conflict import (
     _HEADERS,
     _enable_server_entry,
@@ -40,8 +37,6 @@ async def test_enabling_entry_closes_its_websocket(
     entry = MockConfigEntry(domain="light")
     if entry_exists:
         entry.add_to_hass(hass)
-    monkeypatch.setattr(conflict, "_ENTRY_ID", entry.entry_id)
-    monkeypatch.setattr(conflict, "TEST_TOKEN", core_client.token)
     connections: list[ClientConnection] = []
     connect = HomeAssistantWebSocketClient.connect
 
@@ -54,10 +49,14 @@ async def test_enabling_entry_closes_its_websocket(
 
     monkeypatch.setattr(HomeAssistantWebSocketClient, "connect", record_connection)
     if entry_exists:
-        await _enable_server_entry(core_client.base_url)
+        await _enable_server_entry(
+            core_client.base_url, core_client.token, entry.entry_id
+        )
     else:
         with pytest.raises(HomeAssistantCommandError):
-            await _enable_server_entry(core_client.base_url)
+            await _enable_server_entry(
+                core_client.base_url, core_client.token, entry.entry_id
+            )
     (connection,) = connections
     assert connection.close_code is not None
 

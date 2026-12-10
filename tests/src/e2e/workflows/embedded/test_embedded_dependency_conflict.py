@@ -150,14 +150,14 @@ def _foreign_state(base: str) -> dict:
     )
 
 
-async def _enable_server_entry(base: str) -> None:
-    client = HomeAssistantWebSocketClient(base, TEST_TOKEN)
+async def _enable_server_entry(base: str, token: str, entry_id: str) -> None:
+    client = HomeAssistantWebSocketClient(base, token)
     try:
         assert await client.connect(), (
             "Could not connect to Core to enable the server entry"
         )
         await client.send_command(
-            "config_entries/disable", entry_id=_ENTRY_ID, disabled_by=None
+            "config_entries/disable", entry_id=entry_id, disabled_by=None
         )
     finally:
         await client.disconnect()
@@ -182,7 +182,7 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
         _wait_http_ok(f"{base}/api/", headers=_HEADERS, timeout=240)
         if other_first:
             assert _foreign_state(base)["state"] == "0.2.0"
-            asyncio.run(_enable_server_entry(base))
+            asyncio.run(_enable_server_entry(base, TEST_TOKEN, _ENTRY_ID))
         session = _wait_for_embedded(base)
         list_tools = {"jsonrpc": "2.0", "id": 2, "method": "tools/list"}
         # Materialize the session store and activate its bundled hook.
