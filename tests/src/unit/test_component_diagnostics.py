@@ -9,6 +9,7 @@ Core's issue registry, so the handler reads the shape bring-up actually writes.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import platform
 from datetime import timedelta
@@ -653,8 +654,10 @@ async def test_server_entry_listed_after_the_tools_entry_is_found(
 @pytest.fixture
 def server_wheel(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
-    with ZipFile(tmp_path / "private-imports.zip", "w"):
-        pass
+    index = b"[]"
+    (tmp_path / "wheels.json").write_bytes(index)
+    with ZipFile(tmp_path / "private-imports.zip", "w") as overlay:
+        overlay.comment = hashlib.sha256(index).hexdigest().encode()
     path = tmp_path / "server.whl"
     with ZipFile(path, "w", compression=ZIP_DEFLATED) as wheel:
         wheel.writestr("ha_mcp/server.py", "pass")
@@ -689,7 +692,6 @@ def test_damaged_server_wheel_reports_an_import_error(
 ) -> None:
     _damage_server_wheel(server_wheel)
     bundle = server_wheel.parent
-    (bundle / "wheels.json").write_text("[]")
     (bundle / f"cp314-musl-{platform.machine()}").mkdir()
     with pytest.raises(ImportError, match=r"server\.whl"):
         cold_bundle(bundle, monkeypatch).prepare_server()
