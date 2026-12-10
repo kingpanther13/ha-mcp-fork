@@ -39,7 +39,6 @@ _LOGGER = logging.getLogger(__name__)
 # Must equal the wheel's INCOMPLETE_ROLLBACK_NOTE, which notes its own failed
 # undo; copied because the wheel is imported lazily.
 _INCOMPLETE_ROLLBACK = "Settings import rollback incomplete"
-_WHEEL_MODULES = {"ha_mcp", "ha_mcp.settings_transfer"}
 
 
 def _entries(hass: HomeAssistant) -> dict[str, ConfigEntry]:
@@ -57,8 +56,7 @@ def _load_wheel() -> ModuleType:
     try:
         settings_transfer = server_module("settings_transfer")
     except (ImportError, SyntaxError) as err:
-        if not (isinstance(err, ModuleNotFoundError) and err.name in _WHEEL_MODULES):
-            _LOGGER.exception("The HA-MCP server package failed to import")
+        _LOGGER.exception("The HA-MCP server package failed to import")
         raise TransferRefused(RefusalCode.SERVER_UNAVAILABLE) from err
     return settings_transfer
 

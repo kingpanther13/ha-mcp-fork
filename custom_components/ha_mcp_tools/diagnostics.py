@@ -75,9 +75,8 @@ _REDACTED = "**REDACTED**"
 
 # Keys whose values must never appear in the file (a plain server pin
 # excepted, see _is_server_pin). The startup error detail is free text built
-# from an exception message (a pip failure echoes the package spec, a
-# connection failure the URL), so these values are also scrubbed from that
-# text.
+# from an exception message (a connection failure echoes the URL), so these
+# values are also scrubbed from that text.
 _SECRET_DATA_KEYS = (
     DATA_WEBHOOK_ID,
     DATA_SECRET_PATH,
@@ -100,8 +99,7 @@ _SECRET_OPTION_KEYS = (
     OPT_SECRET_PATH_OVERRIDE,
 )
 _STARTUP_ISSUE_IDS = (ISSUE_PACKAGE_FAILED, ISSUE_RESTART_NEEDED, ISSUE_START_FAILED)
-# Credentials in a URL's userinfo, e.g. a pip index or tarball URL that never
-# reached the entry (pip echoes its index URLs in errors). Up to the last "@"
+# Credentials in a URL's userinfo that never reached the entry. Up to the last "@"
 # before the path, so a raw "@" in a password is covered. It does not stop at
 # "?" or "#": urlsplit would end the userinfo there, but stopping would leave
 # the rest of a password holding one, so an "@" in a query costs the host.
@@ -153,7 +151,7 @@ def installed_server_version() -> str | None:
             headers = BytesHeaderParser(policy=policy.default).parsebytes(
                 wheel.read(metadata[0])
             )
-    except OSError, BadZipFile, KeyError, RuntimeError, zlib.error:
+    except OSError, BadZipFile, KeyError, RuntimeError, UnicodeDecodeError, zlib.error:
         return None
     if headers.get("Name") not in (DIST_NAME_STABLE, DIST_NAME_DEV):
         return None
@@ -231,8 +229,8 @@ def _scrub(text: str, entry: ConfigEntry) -> str:
 def _is_server_pin(value: str) -> bool:
     """True for a plain server pin (``ha-mcp``, ``ha-mcp-dev==1.2``).
 
-    ``last_pip_spec`` holds one of these when no override is set: the
-    component's manifest pin, or bare ``ha-mcp`` without one. It is not a
+    An older release stored one of these in ``last_pip_spec`` when no override
+    was set: its manifest pin, or bare ``ha-mcp`` without one. It is not a
     secret, and keeping it leaves the package name and version in the error.
     Only the whole value counts: an override that merely starts with one
     carries whatever was typed after it. The version must be a public one, as

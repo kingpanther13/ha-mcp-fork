@@ -29,7 +29,10 @@ def _directory_fd(path: Path) -> Iterator[int]:
 
 @contextmanager
 def native_directory(root: Path) -> Iterator[str]:
-    """Reap crashed workers while preserving native files used by live processes."""
+    """Yield a fresh directory locked to this Core process.
+
+    Directories of Core processes that have exited are removed on the way.
+    """
     import fcntl
 
     root.mkdir(mode=0o700, parents=True, exist_ok=True)

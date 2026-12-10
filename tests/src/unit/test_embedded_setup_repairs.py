@@ -138,6 +138,8 @@ async def check_entries(hass):
         expected = {"no-temp": "unavailable-temp-dir", "missing-wheel": "ruamel_yaml", "encrypted": "encrypted",
                     "invalid-name": "utf-8", "invalid-source": "invalid syntax"}
         assert expected[sys.argv[1]] in detail, detail
+        storage = issue.translation_key == "bundle_storage_unavailable"
+        assert storage == (sys.argv[1] == "no-temp"), issue.translation_key
         catalog = json.loads(Path("custom_components/ha_mcp_tools/strings.json").read_text())
         if kind == "tools":
             assert "server" not in catalog["issues"][issue.translation_key]["title"].lower()
@@ -294,3 +296,45 @@ def test_a_bundle_fault_beside_a_stale_shared_module_never_asks_for_an_image_upd
 
     assert "official image" not in message
     assert "Restart Home Assistant to load the installed package version." in message
+
+
+def test_a_foreign_copy_of_a_shared_module_is_not_answered_with_a_restart():
+    """Restarting loads the same foreign copy again."""
+    from custom_components.ha_mcp_tools.dependency_diagnostics import (
+        describe_dependency_failure,
+    )
+
+    shadow = ImportError(
+        "certifi was loaded from /config/custom_components/other/certifi/__init__.py, "
+        "expected /usr/local/lib/python3.14/site-packages/certifi/__init__.py"
+    )
+
+    message = describe_dependency_failure(None, [], [], loaded_errors=(shadow,))
+
+    assert "to load the installed package version" not in message
+    assert "Update or remove whatever supplies that copy" in message
+
+
+async def test_removing_the_entry_with_a_broken_bundle_still_revokes_the_token(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from custom_components.ha_mcp_tools import (
+        embedded_entry,
+        server_credentials,
+        yaml_rt,
+    )
+
+    released = AsyncMock()
+    monkeypatch.setattr(yaml_rt, "BUNDLE_ERROR", ImportError("damaged bundle"))
+    monkeypatch.setattr(server_credentials, "async_release_credentials", released)
+    # A damaged bundle leaves the server modules unimportable.
+    monkeypatch.setitem(sys.modules, f"{embedded_setup_name()}", None)
+    entry = add_server_entry(hass)
+
+    await embedded_entry.async_remove_server_entry(hass, entry)
+
+    released.assert_awaited_once_with(hass, entry.data)
+
+
+def embedded_setup_name() -> str:
+    return esetup.__name__

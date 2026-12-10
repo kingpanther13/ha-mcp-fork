@@ -52,16 +52,13 @@ from ._conftest_seed import (
 logger = logging.getLogger(__name__)
 
 
-# Boot budgets for the embedded path. The wheel + its dependency tree is
-# preinstalled in the container entrypoint BEFORE HA's /init (so bring-up is
-# fast + deterministic), which delays /api/ liveness by the pip window — hence a
-# much larger API-ready timeout than the default 60s. ``_EMBEDDED_BRINGUP_TIMEOUT``
-# then covers the background bring-up (force-install of the local wheel with deps
-# already satisfied, token provisioning, server thread start, webhook register).
-# Both API-ready budgets are overridable through ``HA_E2E_READY_TIMEOUT``
-# (see ``_conftest_knobs``); the bring-up budget is deliberately not, because
-# that force-install runs against an already-populated environment and is not
-# the pip window a slow network stretches.
+# Boot budgets for the embedded path. Core unpacks the component's bundle while
+# it starts (and installs the requirements of a release from before the bundle),
+# which delays /api/ liveness: hence a much larger API-ready timeout than the
+# default 60s. ``_EMBEDDED_BRINGUP_TIMEOUT`` then covers the background bring-up
+# (token provisioning, server thread start, webhook register). Both API-ready
+# budgets are overridable through ``HA_E2E_READY_TIMEOUT`` (see
+# ``_conftest_knobs``); the bring-up budget is deliberately not.
 _EMBEDDED_API_READY_TIMEOUT = 480
 _CONTAINER_API_READY_TIMEOUT = 60
 _EMBEDDED_BRINGUP_TIMEOUT = 300
@@ -360,9 +357,8 @@ def _build_ha_testcontainer(config_path: Path, embedded: bool) -> DockerContaine
     # ``no-cache-dir = false`` pip.conf (see ``pip_cache_flags``).
     cache_flags = pip_cache_flags()
 
-    # Embedded lanes supply the server; a released component's other
-    # requirements still need installing (Core skips seeded entries).
-    manifest_reqs = _collect_manifest_requirements(config_path, skip_server=embedded)
+    # Embedded lanes let Core process the component manifest during startup.
+    manifest_reqs = [] if embedded else _collect_manifest_requirements(config_path)
     if manifest_reqs:
         quoted = " ".join(shlex.quote(r) for r in manifest_reqs)
         # PyPI-first with wheels-index fallback. The image env pins
@@ -498,10 +494,8 @@ def _wait_for_testcontainer_ready(
     # a function-local for the entire ha_container_with_fresh_config,
     # which previously caused UnboundLocalError in the HAOS branch.
 
-    # The embedded backend's entrypoint preinstalls the ha-mcp wheel + its
-    # dependency tree before HA's /init, so /api/ liveness is delayed by that
-    # pip window and needs a much larger budget than the default 60s.
-    # ``HA_E2E_READY_TIMEOUT`` overrides either lane's budget.
+    # The embedded lane needs a much larger budget than the default 60s (see
+    # the boot budgets above). ``HA_E2E_READY_TIMEOUT`` overrides either lane's.
     api_ready_timeout = _container_api_ready_timeout(embedded)
     logger.info("🔄 Waiting for Home Assistant API to become ready...")
     if not _wait_for_ha_api_ready(base_url, headers, timeout=api_ready_timeout):
@@ -570,7 +564,7 @@ def _wait_for_testcontainer_ready(
     _wait_for_testcontainer_sun(base_url, headers, container, SUN_WAIT)
 
     # Embedded backend: HA core is up, but the in-process MCP server
-    # integration's background bring-up (force-install of the local wheel,
+    # integration's background bring-up (unpacking the bundle,
     # token provisioning, worker-thread start, webhook registration) runs
     # after CoreState RUNNING. Wait for its ingress webhook to answer MCP
     # ``initialize`` before yielding so the session mcp_client fixture connects

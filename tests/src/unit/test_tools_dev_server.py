@@ -1,10 +1,8 @@
-"""``ha_dev_manage_server``: info, update_source and restart, on a real ``hass``.
+"""``ha_dev_manage_server``: info and restart, on a real ``hass``.
 
-The component's server entry is a real config entry (``_server_entry``) and
-its options flow is the component's own, opened and submitted over Core's REST
-API. ``test_ha_dev_manage_server_component_routing.py`` covers which route
-update_source takes; ``test_ha_dev_server_entry_component_routing.py`` how the
-entry is found.
+The component's server entry is a real config entry and its options flow is
+the component's own, opened over Core's REST API.
+``test_ha_dev_server_entry_component_routing.py`` covers how the entry is found.
 """
 
 import logging
@@ -38,7 +36,6 @@ from ._tools_dev_core import Supervisor
 from ._tools_dev_core import supervisor as supervisor
 from ._ws_transport import until
 
-# Stored overrides a partial options submit would blank unless resent.
 DEV_LOGGER = "ha_mcp.tools.tools_dev"
 
 

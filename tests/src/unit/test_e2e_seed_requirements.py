@@ -17,10 +17,3 @@ def _config(tmp_path, requirements: list[str]):
 def test_requirements_are_collected_from_component_manifests(tmp_path) -> None:
     config = _config(tmp_path, ["mcp>=1.24.0", "ha-mcp==8.6.0"])
     assert _collect_manifest_requirements(config) == ["mcp>=1.24.0", "ha-mcp==8.6.0"]
-
-
-def test_embedded_lanes_install_everything_but_the_server_pin(tmp_path) -> None:
-    config = _config(
-        tmp_path, ["mcp>=1.24.0", "ha-mcp==8.6.0", "HA_MCP-dev==9.0.0.dev1"]
-    )
-    assert _collect_manifest_requirements(config, skip_server=True) == ["mcp>=1.24.0"]

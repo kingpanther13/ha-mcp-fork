@@ -140,6 +140,7 @@ def test_damaged_inventory_is_a_bundle_error(tmp_path, monkeypatch, damage):
 
 def test_private_logging_uses_core_without_importing_the_public_server():
     probe = """
+import logging
 import os
 import sys
 from custom_components.ha_mcp_tools.bundled_server import server_module
@@ -150,8 +151,18 @@ fastmcp = server_module("_vendor.fastmcp")
 assert "ha_mcp" not in sys.modules
 assert not fastmcp.settings.log_enabled
 assert os.environ["FASTMCP_LOG_ENABLED"] == "true"
+# Its records reach Core's handlers: none of its own, and nothing stops them.
+logger = server_module("_vendor.fastmcp.server.server").logger
+while logger is not logging.root:
+    assert not logger.handlers and logger.propagate, logger.name
+    logger = logger.parent
 """
-    subprocess.run([sys.executable, "-c", probe], check=True, timeout=90)
+    subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+        timeout=90,
+    )
 
 
 def test_each_process_extracts_and_cleans_up_its_bundle(tmp_path):
@@ -249,3 +260,92 @@ if input() == "crash":
         finally:
             third.communicate("exit\n", timeout=30)
     assert not fresh.exists()
+
+
+def test_bundled_plugins_resolve_privately_beside_other_packages_plugins():
+    probe = """
+from importlib.metadata import distributions, entry_points
+from custom_components.ha_mcp_tools import _bundled
+from custom_components.ha_mcp_tools.bundled_server import bundled_module
+
+# The bundled OpenTelemetry looks its providers up through this module.
+found = bundled_module("opentelemetry.util._importlib_metadata").entry_points()
+prefix = _bundled.__name__ + "."
+private = {dist.name for dist in distributions(path=_bundled.__path__)}
+bundled = [ep for ep in found if ep.value.startswith(prefix)]
+others = [ep for ep in found if not ep.value.startswith(prefix)]
+# The bundle's own providers load from the private copy.
+context = next(ep for ep in bundled if ep.group == "opentelemetry_context")
+assert context.load().__module__.startswith(prefix)
+# Every other installed package keeps its plugins, and no public twin leaks in.
+assert others and all(ep.dist.name not in private for ep in others)
+assert {(ep.group, ep.name) for ep in others} == {
+    (ep.group, ep.name)
+    for ep in entry_points()
+    if ep.dist and ep.dist.name not in private
+}
+"""
+    subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+        timeout=90,
+    )
+
+
+# -- the session store beside another integration's type checks --------------
+
+
+def test_session_store_loads_with_only_the_bundled_beartype():
+    probe = """
+import sys
+from custom_components.ha_mcp_tools.bundled_server import prepare_server
+
+prepare_server()
+sys.modules["beartype"] = None
+from custom_components.ha_mcp_tools._bundled.key_value.aio.adapters.pydantic import PydanticAdapter
+"""
+    subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+    )
+
+
+@pytest.mark.parametrize("order", ["other-first", "embedded-first"])
+def test_integrations_keep_their_runtime_type_checks(tmp_path, order):
+    other = tmp_path / "other_integration"
+    other.mkdir()
+    (other / "__init__.py").write_text(
+        "from beartype.claw import beartype_this_package\nbeartype_this_package()\n"
+    )
+    (other / "tools.py").write_text("def echo(value: int) -> int:\n    return value\n")
+    probe = """
+import asyncio
+import sys
+from importlib import import_module
+
+import pytest
+from custom_components.ha_mcp_tools.bundled_server import prepare_server
+
+prepare_server()
+sys.path.insert(0, sys.argv[1])
+packages = ["other_integration", "custom_components.ha_mcp_tools._bundled.key_value.aio"]
+for package in packages if sys.argv[2] == "other-first" else reversed(packages):
+    import_module(package)
+
+# Delay both imports until both integrations have enabled their respective hooks.
+from other_integration.tools import echo
+from beartype.roar import BeartypeCallHintParamViolation
+from custom_components.ha_mcp_tools._bundled.key_value.aio.stores.memory import MemoryStore
+
+with pytest.raises(BeartypeCallHintParamViolation):
+    echo("invalid")
+with pytest.warns(UserWarning, match="collection"):
+    asyncio.run(MemoryStore().setup_collection(collection=10))
+"""
+    subprocess.run(
+        [sys.executable, "-c", probe, str(tmp_path), order],
+        cwd=Path(__file__).resolve().parents[3],
+        check=True,
+    )

@@ -10,7 +10,10 @@ the Marketplace) contains the embedded server; external servers install separate
 The Marketplace component contains the server and shares its release version.
 Semantic-release stamps the manifest, `COMPONENT_VERSION` and the server's
 `MIN_COMPONENT_VERSION` from `pyproject.toml` before rebuilding the bundle.
-The Component Version Gate checks the manifest and component versions.
+The Component Version Gate checks the manifest and component versions. Never
+edit the stamped versions by hand, and do not commit a regenerated
+`server.whl` or `private-imports.zip` in a pull request: CI builds them for
+tests and the publishers commit them.
 
 The stable release tag and distribution mirror ship the same component.
 Publish Dev Channel stamps the plain next-release component version and the

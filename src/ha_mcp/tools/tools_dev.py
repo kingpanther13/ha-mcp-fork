@@ -54,8 +54,7 @@ logger = logging.getLogger(__name__)
 # section of the web settings UI (Server Settings tab, bottom).
 FEATURE_FLAG = "HAMCP_ENABLE_DEV_MODE"
 
-# Delay before a self-affecting action (embedded entry reload / options
-# submit) fires, so this tool's JSON response flushes to the MCP client
+# Delay before a self-affecting action (embedded entry reload) fires, so this tool's JSON response flushes to the MCP client
 # before the serving thread is torn down. Mirrors
 # settings_ui._supervisor._SUPERVISOR_SELF_RESTART_FLUSH_DELAY_S, with more headroom
 # because the embedded response may traverse the HA ingress/webhook hop.
@@ -299,7 +298,12 @@ async def _open_server_entry_flow(
 async def find_server_config_entry(
     client: Any, via_component: Any = MISSING
 ) -> tuple[str, dict[str, Any], dict[str, Any]] | None:
-    """Find the server entry and open its options. Callers must close the flow."""
+    """Find the server entry and open its options. Callers must close the flow.
+
+    Returns ``(entry_id, flow, fields)``, or None when no server entry exists.
+    The component names its entry; without that answer every ``ha_mcp_tools``
+    entry's options flow is probed.
+    """
     if via_component is MISSING:
         via_component = await fetch_server_entry_via_component(client)
     if isinstance(via_component, dict):
@@ -341,6 +345,7 @@ async def find_server_config_entry(
             logger.debug("Options-flow probe failed for %s: %s", entry_id, exc)
             continue
         fields = _fields_from_flow_schema(flow)
+        # Only the server entry's options carry a port; the tools entry has none.
         if flow.get("type") == "form" and "server_port" in fields:
             return str(entry_id), flow, fields
         # Not the server entry — close the probe flow if one opened.
@@ -1622,15 +1627,18 @@ class DevTools:
     ) -> dict[str, Any]:
         """Manage the running ha-mcp server itself (developer mode).
 
+        When to use: to read this server's deployment and version report,
+        restart it, or decide tool calls waiting on a security-policy
+        approval.
+
         When NOT to use: to restart Home Assistant use ha_restart; to
         update Home Assistant Apps (add-ons) or Marketplace repositories use
         ha_manage_app / ha_manage_hacs.
 
-        Restart interrupts this MCP
-        connection in embedded and app deployments (the reply
-        arrives just before the server goes down) and supports those
-        two deployments only (standalone processes must be restarted
-        externally). approve/deny require the separate
+        Restart interrupts this MCP connection in embedded and app
+        deployments (the reply arrives just before the server goes down) and
+        supports those two deployments only (standalone processes must be
+        restarted externally). approve/deny require the separate
         'dev_tools_security_policy_access' setting, off by default.
 
         EXAMPLES:

@@ -41,7 +41,7 @@ on:
         description: >-
           stable re-tags the latest stable release (recovery path when a
           release run flaked); dev cuts a v<next>-dev.N pre-release from the
-          current master snapshot, pinned to its already-published dev build.
+          current master snapshot, once its standalone dev build is published.
           Dispatch from master only.
         type: choice
         options: [stable, dev]
@@ -63,7 +63,7 @@ jobs:
   # failed (v7.12.2: an app image cache flake failed the release run and the store
   # never got the component tag), so each leg keys on the one job it needs:
   # "Semantic Release" for stable, the ha-mcp-dev PyPI publish for dev (the
-  # pin must exist on PyPI). Both legs are idempotent, so the stable leg fails
+  # snapshot waits for its standalone build). Both legs are idempotent, so the stable leg fails
   # OPEN on an unreadable job list: a spurious run re-confirms the existing
   # tag, while a suppressed one strands the store on the previous release.
   gate:

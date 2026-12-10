@@ -132,6 +132,7 @@ async def test_shared_conflict_repair_addresses_the_image_dependency(
 
     with pytest.raises(EmbeddedServerError, match="certifi") as caught:
         await manager.async_check_dependency_conflicts()
+    assert caught.value.kind != "token"
     repairs.create_server_issue(hass, entry, caught.value.kind, str(caught.value))
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
     assert issue and issue.translation_placeholders and issue.translation_key
@@ -208,6 +209,7 @@ async def test_private_version_conflict_keeps_the_bundle_redownload_repair(
 
     with pytest.raises(EmbeddedServerError, match=r"pygments 0\.0\.1") as caught:
         await manager.async_check_dependency_conflicts()
+    assert caught.value.kind != "token"
     repairs.create_server_issue(hass, entry, caught.value.kind, str(caught.value))
     issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
     assert issue and issue.translation_placeholders and issue.translation_key

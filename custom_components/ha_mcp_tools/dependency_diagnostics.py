@@ -12,7 +12,7 @@ below fastmcp's ``>=1.24.0`` floor, fastmcp's resource module failed on
 nor the version, nor the integration that moved it.
 
 This module turns that class of failure into a sentence a user can act on. It
-is deliberately three independent, side-effect-free steps, so each can be
+is deliberately independent, side-effect-free steps, so each can be
 tested (and reused) on its own:
 
 * :func:`root_import_failure` digs the real error out of an exception chain
@@ -22,13 +22,15 @@ tested (and reused) on its own:
   satisfy,
 * :func:`find_pinning_integrations` scans ``custom_components/*/manifest.json``
   for the integration whose pin caused it, and
-* :func:`describe_dependency_failure` composes the three into one message.
+* :func:`describe_dependency_failure` composes them into one message.
 
-The audit uses the standard library, bundled ``packaging``, and the bundle's
-requirement policy. It does not load the server whose dependencies it checks. Every function is
-total — malformed metadata, unreadable files and unparseable version strings
-produce a smaller answer, never an exception, because a diagnostic that raises
-inside an error handler replaces the failure it was meant to explain.
+The audit uses the standard library, bundled ``packaging`` (so it imports only
+after ``prepare_component``), and the bundle's requirement policy. It does not
+load the server whose dependencies it checks. Malformed metadata, unreadable
+files and unparseable version strings produce a smaller answer, never an
+exception, because a diagnostic that raises inside an error handler replaces
+the failure it was meant to explain. The one exception is the caller's
+``verify_loaded`` callback, whose errors pass through.
 """
 
 from __future__ import annotations
@@ -159,9 +161,10 @@ def audit_dependency_graph(
         if verify_loaded is not None:
             verify_loaded(dist)
         declared_by = _dist_label(name, dist)
+        bundled_server = is_private and name == "ha-mcp"
         for requirement in _applicable_requirements(dist, extras):
             child = canonicalize_name(requirement.name)
-            if is_private and name == "ha-mcp" and child in STANDALONE_ONLY_PACKAGES:
+            if bundled_server and child in STANDALONE_ONLY_PACKAGES:
                 continue
             child_is_private = is_private and child in private
             child_dist = (private if child_is_private else shared).get(child)
@@ -191,7 +194,7 @@ def audit_dependency_graph(
             active_extras: frozenset[str] = frozenset(
                 canonicalize_name(extra) for extra in requirement.extras
             )
-            if is_private and name == root == "ha-mcp":
+            if bundled_server:
                 active_extras -= STANDALONE_ONLY_EXTRAS.get(child, frozenset())
             queue.append((child, active_extras, child_is_private))
 
@@ -510,9 +513,14 @@ def describe_dependency_failure(
         )
     elif root_exc or pinners or any(not v.bundled for v in violations):
         sentences.append(_action_sentence(pinners))
-    elif loaded_errors:  # beside a bundle fault, whose Repair asks for a redownload
+    elif all(isinstance(error, LoadedVersionMismatch) for error in loaded_errors):
+        if loaded_errors:  # beside a bundle fault, whose Repair asks for a redownload
+            sentences.append(
+                "Restart Home Assistant to load the installed package version."
+            )
+    else:  # a restart loads the same foreign copy again
         sentences.append(
-            "Restart Home Assistant to load the installed package version."
+            "Update or remove whatever supplies that copy, then restart Home Assistant."
         )
     return " ".join(sentences)
 
@@ -590,8 +598,7 @@ def _specifier_allows(requirement: Requirement, version: str) -> bool:
     inside the range satisfies it. An unparseable installed version returns
     True -- it proves nothing, and a false violation misdirects the user.
     Validated explicitly because ``SpecifierSet.contains()`` answers False
-    for an unparseable version rather than raising (the same trap
-    ``_pin_moves_off_installed`` in ``embedded_server.py`` documents).
+    for an unparseable version rather than raising.
     """
     try:
         Version(version)

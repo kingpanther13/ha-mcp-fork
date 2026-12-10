@@ -7,8 +7,8 @@ ha-mcp-oauth with DEVENV_OAUTH, or embedded server) or HAOS
 (external, embedded or app). It writes the local targets to tunnel to
 DEVENV_TARGETS and keeps the instance up. The standalone and embedded servers
 run in developer mode, so a branch is iterated on with the same tools as on any
-live HA: a Marketplace branch download and Core restart for the embedded server, the
-Marketplace for the component, ha_restart. The app is updated by installing the branch's build
+live HA: a Marketplace branch download and Core restart for the component and
+its embedded server, ha_restart. The app is updated by installing the branch's build
 from an app repository (stage_app_repo.py; docs/dev-ha-env.md, step 5). The
 standalone server, which runs here on the runner, follows the run's switch ref
 (SWITCH_REF) in the fork: push a commit there and the holder restarts the
@@ -331,11 +331,11 @@ class Instance:
 
 
 def apply_stale_component(inst: Instance, sha: str) -> None:
-    """Apply the branch's component to a HAOS image baked from another commit.
+    """Apply the branch's component to a HAOS image that holds an earlier one.
 
-    A prefix cache hit restores an image whose component came from another
-    commit, so a component-only change costs a Core restart, not an image
-    rebuild. The instance is not reported ready with the wrong component.
+    The cached image was baked before this run built its archives, so the
+    component is copied in and Core restarted instead of rebuilding the image.
+    The instance is not reported ready with the wrong component.
     """
     last_err: Exception | None = None
     for attempt in range(1, MAX_TRIES + 1):

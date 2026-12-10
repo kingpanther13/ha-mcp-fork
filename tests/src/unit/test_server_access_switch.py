@@ -31,7 +31,8 @@ from custom_components.ha_mcp_tools.const import (
     SERVER_CONFIG_SUBDIR,
 )
 from custom_components.ha_mcp_tools.embedded_read_only import (
-    prepare_runtime_config,
+    ReadOnlyStateError,
+    load_runtime_config,
 )
 from ha_mcp.read_only import read_only_remedy_hint
 
@@ -128,11 +129,11 @@ bundled_server.verify_private_modules()
     )
 
 
-def test_an_older_server_without_runtime_config_can_still_start(
+def test_a_server_wheel_without_runtime_config_stops_the_start(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    with ZipFile(tmp_path / "server.whl", "w") as older:
-        older.writestr("ha_mcp/__init__.py", "")
+    with ZipFile(tmp_path / "server.whl", "w") as damaged:
+        damaged.writestr("ha_mcp/__init__.py", "")
     monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
     monkeypatch.delitem(
         sys.modules,
@@ -140,7 +141,8 @@ def test_an_older_server_without_runtime_config_can_still_start(
         raising=False,
     )
 
-    assert prepare_runtime_config() is False
+    with pytest.raises(ReadOnlyStateError, match="no runtime configuration helper"):
+        load_runtime_config()
 
 
 def test_embedded_remedy_names_the_device_switch(

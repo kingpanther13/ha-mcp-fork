@@ -260,7 +260,7 @@ def _wait_for_embedded_webhook_ready(
                 logger.info("✅ Embedded MCP server webhook ready after ~%ds", elapsed)
                 return True
         except requests.exceptions.RequestException:
-            # Bring-up still in flight (pip force-install, thread start): retry.
+            # Bring-up still in flight (bundle unpack, thread start): retry.
             pass
         time.sleep(_EMBEDDED_READY_POLL_S)
     return False

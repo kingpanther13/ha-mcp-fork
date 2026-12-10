@@ -1,11 +1,10 @@
-"""A real ``hass``, server entries, a package index and worker import hooks.
+"""A real ``hass``, server entries and worker import hooks.
 
 The manager under test runs on Core's ``hass`` with a real server config entry
 and a real access token. What is replaced is this component's own collaborators:
-``uv`` and the installed-distribution metadata (``PackageIndex``), the
-dependency audit, and, for the worker thread, the import system hooks
-(``ImportHook``) that make a cold ``ha_mcp`` import slow, fail or find an older
-server. The server, uvicorn and the listener are the real ones.
+the dependency audit and, for the worker thread, the import system hooks
+(``ImportHook``) that make a cold ``ha_mcp`` import slow or fail. The server,
+uvicorn and the listener are the real ones.
 """
 
 from __future__ import annotations
@@ -43,13 +42,7 @@ from ._core_client import free_port
 from ._server_entry import add_server_entry
 
 PRIVATE_SERVER = "custom_components.ha_mcp_tools._bundled.ha_mcp"
-STABLE = "ha-mcp"
-DEV = "ha-mcp-dev"
 WORKER_THREAD = "ha-mcp-server"
-# What the fake index installs when the requirement names no exact version.
-INDEX_VERSION = "8.6.0"
-# The version of the ha-mcp that is really installed here, and so really runs.
-REAL_VERSION = importlib.metadata.version(STABLE)
 _WORKER_JOIN_SECONDS = 10
 
 
@@ -200,11 +193,6 @@ async def worker_gone() -> None:
     raise AssertionError("a server worker thread is still alive")
 
 
-class _EmptyLoader(importlib.abc.Loader):
-    def exec_module(self, module: ModuleType) -> None:
-        return None
-
-
 class _PatchingLoader(importlib.abc.Loader):
     def __init__(
         self, real: importlib.abc.Loader, patch: Callable[[Any], None]
@@ -262,12 +250,6 @@ class ImportHook(importlib.abc.MetaPathFinder):
             raise error
 
         self._rules[name] = rule
-
-    def empty(self, name: str) -> None:
-        """Make ``name`` an importable module with nothing in it (an older server)."""
-        self._rules[name] = lambda fullname, _path: importlib.util.spec_from_loader(
-            fullname, _EmptyLoader()
-        )
 
     def after(self, name: str, patch: Callable[[Any], None]) -> None:
         """Run ``patch`` on the real module ``name`` right after it is imported."""

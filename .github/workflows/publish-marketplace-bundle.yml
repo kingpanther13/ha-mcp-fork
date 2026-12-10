@@ -9,6 +9,8 @@ on:
   workflow_run:
     workflows: [Embedded component compatibility]
     types: [completed]
+  pull_request_target:
+    types: [closed]
 
 permissions:
   contents: read
@@ -22,42 +24,62 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
-        id: app
-        continue-on-error: true
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: master
-          token: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
           submodules: true
+          persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           # renovate: datasource=github-releases depName=astral-sh/uv
           version: "0.13.11"
           enable-cache: false
-      - name: Publish the archives built from the latest master
+      # The build runs third-party build tools, so it gets no write credential.
+      - name: Build the archives from the latest master
+        id: build
         run: |
+          uv run --no-project --python 3.14 --with packaging --with pyyaml \
+            python scripts/bundle_component.py --check --archives build
+          git add -- custom_components/ha_mcp_tools/bundle/{server.whl,private-imports.zip}
+          if git diff --cached --quiet; then
+            echo "The committed archives already match master."
+            exit 0
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          for attempt in {1..5}; do
-            git fetch origin refs/heads/master
-            source=$(git rev-parse FETCH_HEAD)
-            git checkout --force --detach "$source"
-            uv run --no-project --python 3.14 --with packaging --with pyyaml \
-              python scripts/bundle_component.py --check --archives build
-            git add -- custom_components/ha_mcp_tools/bundle/{server.whl,private-imports.zip}
-            git fetch origin refs/heads/master
-            [ "$source" = "$(git rev-parse FETCH_HEAD)" ] || continue
-            git diff --cached --quiet && exit 0
-            git commit -m 'chore(internal): publish Marketplace bundle [skip ci]'
-            git push origin HEAD:refs/heads/master && exit 0
-            git fetch origin refs/heads/master
-            [ "$source" != "$(git rev-parse FETCH_HEAD)" ] || exit 1
+          git commit -m 'chore(internal): publish Marketplace bundle [skip ci]'
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        id: app
+        if: steps.build.outputs.changed == 'true'
+        continue-on-error: true
+        with:
+          app-id: ${{ secrets.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Publish the archives
+        if: steps.build.outputs.changed == 'true'
+        env:
+          PUSH_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          remote="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          archives=custom_components/ha_mcp_tools/bundle
+          for attempt in 1 2 3 4 5; do
+            if git push "$remote" HEAD:refs/heads/master; then
+              echo "Published the archives (attempt ${attempt})."
+              exit 0
+            fi
+            git fetch "$remote" refs/heads/master
+            # A push that changes what the archives are built from starts its
+            # own run of this job; these archives would be stale on top of it.
+            if ! git diff --quiet HEAD^ FETCH_HEAD -- . \
+                ":!$archives/server.whl" ":!$archives/private-imports.zip"; then
+              echo "master moved past the built source; its own run publishes the archives."
+              exit 0
+            fi
+            git rebase FETCH_HEAD
           done
+          echo "::error::Could not push the archives after 5 attempts."
           exit 1
 
   identify:
@@ -156,6 +178,7 @@ jobs:
               # Use the base repository's PR ref. The contributor supplies neither a URL nor git options.
               git("fetch", "--no-tags", "--depth=1", remote, f"refs/pull/{number}/head")
               if git("rev-parse", "FETCH_HEAD").decode().strip() != sha:
+                  print("This build has been superseded")
                   raise SystemExit(0)
               component = "custom_components/ha_mcp_tools"
               records = git("ls-tree", "-rz", sha, "--", component, "hacs.json")
@@ -182,3 +205,30 @@ jobs:
                   lease = old[0] if old else ""
                   git("push", f"--force-with-lease={target}:{lease}", remote, f"{snapshot}:{target}")
                   print(f"Published {target} from {sha}")
+              else:
+                  print("This build has been superseded")
+
+  cleanup:
+    if: github.event_name == 'pull_request_target'
+    runs-on: ubuntu-latest
+    # After any publication still running for this pull request.
+    concurrency:
+      group: marketplace-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+    steps:
+      # No checkout: nothing from the pull request runs here.
+      - name: Delete the closed pull request's preview branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          ref="heads/marketplace/pr-$PR_NUMBER"
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent 2>/dev/null; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/$ref"
+            echo "Deleted $ref"
+          else
+            echo "No preview branch for pull request $PR_NUMBER"
+          fi

@@ -23,6 +23,40 @@ def test_upstream_module_without_import_target_stops_bundle_generation(tmp_path)
         bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
 
 
+def _wheel(path: Path, **members: str) -> Path:
+    with ZipFile(path, "w") as archive:
+        for member, source in members.items():
+            archive.writestr(member.replace("__", "/") + ".py", source)
+    return path
+
+
+def test_a_rewritten_module_must_be_in_every_platform_wheel(tmp_path):
+    wheels = [
+        _wheel(tmp_path / "uvicorn-1-musl_x86_64.whl", uvicorn__main="X = 1\n"),
+        _wheel(tmp_path / "uvicorn-1-musl_aarch64.whl", uvicorn__config="X = 1\n"),
+    ]
+
+    with pytest.raises(ValueError, match=r"uvicorn disagree: missing uvicorn/config"):
+        bundle_imports.write_relocations(wheels, tmp_path / "private-imports.zip")
+
+
+def test_one_rewritten_source_must_serve_every_platform(tmp_path):
+    wheels = [
+        _wheel(tmp_path / "pkg-1-musl_x86_64.whl", pkg__mod="import pkg\nX = 1\n"),
+        _wheel(tmp_path / "pkg-1-musl_aarch64.whl", pkg__mod="import pkg\nX = 2\n"),
+    ]
+
+    with pytest.raises(ValueError, match=r"source differs in pkg/mod\.py"):
+        bundle_imports.write_relocations(wheels, tmp_path / "private-imports.zip")
+
+
+def test_a_rewrite_whose_module_left_the_bundle_stops_generation(tmp_path):
+    wheel = _wheel(tmp_path / "pkg-1-py3-none-any.whl", pkg__mod="import pkg\n")
+
+    with pytest.raises(ValueError, match=r"Component bundle: missing .* for rewrite"):
+        bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
+
+
 def test_embedded_inventory_keeps_memory_store_without_cli_and_client_backends():
     pins = set(json.loads(bundle.IMAGE_PINS.read_text())["exact"])
     wheels = bundle.locked_wheels(pins | bundle.SHARED_BOUNDARIES)

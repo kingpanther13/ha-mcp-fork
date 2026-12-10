@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from typing_extensions import is_typeddict
 
 from custom_components.ha_mcp_tools.bundled_server import (
+    LoadedVersionMismatch,
     bundled_module,
     server_module,
     verify_shared_distribution,
@@ -148,3 +149,28 @@ asyncio.run(check())
         check=True,
         timeout=300,
     )
+
+
+def test_a_zero_padded_module_version_matches_its_normalized_metadata(
+    monkeypatch, tmp_path
+):
+    """certifi 2026.7.22 calls itself ``2026.07.22``; that is not a stale import."""
+    package = tmp_path / "padded"
+    package.mkdir()
+    (package / "__init__.py").write_text('__version__ = "2026.07.22"\n')
+    info = tmp_path / "padded-2026.7.22.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: padded\nVersion: 2026.7.22\n"
+    )
+    (info / "RECORD").write_text("padded/__init__.py,,\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    module = __import__("padded")
+    monkeypatch.setitem(sys.modules, "padded", module)
+    dist = distribution("padded")
+
+    verify_shared_distribution(dist)
+
+    monkeypatch.setattr(module, "__version__", "2026.08.01")
+    with pytest.raises(LoadedVersionMismatch, match=r"2026.08.01"):
+        verify_shared_distribution(dist)

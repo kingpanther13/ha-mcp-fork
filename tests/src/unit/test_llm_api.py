@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Any
 from unittest.mock import MagicMock
 
-import probatio
 import pytest
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
@@ -166,10 +165,8 @@ async def test_a_slow_tool_call_times_out_as_homeassistanterror(
 
 # -- schema converter -----------------------------------------------------------
 #
-# The component's manifest installs ``voluptuous_openapi`` and converts with it;
-# Core itself ships only ``probatio``. Without the manifest's package the
-# component falls back to ``probatio``, once per process and never on the event
-# loop.
+# The component ships ``voluptuous_openapi`` in its bundle and converts with it,
+# resolved once per process and never on the event loop.
 
 
 @pytest.fixture
@@ -206,39 +203,10 @@ def test_the_voluptuous_openapi_converter_is_used_without_a_warning(
 
 
 @_FRESH_CONVERTER
-def test_a_core_without_voluptuous_openapi_converts_with_probatio(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setitem(sys.modules, BUNDLED_CODEC, None)
-
-    converted = llm_api.convert_to_voluptuous(_SCHEMA)
-
-    assert isinstance(converted, probatio.Schema)
-    assert converted({"query": "kitchen"}) == {"query": "kitchen"}
-    with pytest.raises(probatio.Invalid):
-        converted({})
-
-
-@_FRESH_CONVERTER
-def test_the_fallback_announces_which_codec_is_converting(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Identify the missing private codec and the fallback's numeric limitation."""
-    monkeypatch.setitem(sys.modules, BUNDLED_CODEC, None)
-
-    with caplog.at_level(logging.DEBUG, logger=llm_api.__name__):
-        llm_api.convert_to_voluptuous(_SCHEMA)
-
-    [warning] = _warnings(caplog)
-    assert "bundled voluptuous-openapi" in warning
-    assert "probatio" in warning and "integer" in warning
-
-
-@_FRESH_CONVERTER
-def test_a_failure_inside_the_converter_is_not_mistaken_for_its_absence(
+def test_a_failure_inside_the_converter_surfaces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Falling back would hide a broken install behind a working codec."""
+    """A broken bundle must not hide behind another codec."""
     package = tmp_path / "voluptuous_openapi"
     package.mkdir()
     (package / "__init__.py").write_text("import legacy_dependency_not_installed\n")

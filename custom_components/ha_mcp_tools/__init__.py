@@ -2519,9 +2519,9 @@ def _migrate_legacy_backup_dir(config_dir: Path) -> tuple[int, int]:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the requested entry when its bundled component libraries are intact."""
     if yaml_rt.BUNDLE_ERROR:
-        from .repairs import create_server_issue
+        from .repairs import create_bundle_issue
 
-        create_server_issue(hass, entry, "package", str(yaml_rt.BUNDLE_ERROR))
+        create_bundle_issue(hass, entry, yaml_rt.BUNDLE_ERROR)
         return False
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SERVER:
         from .embedded_entry import async_setup_server_entry

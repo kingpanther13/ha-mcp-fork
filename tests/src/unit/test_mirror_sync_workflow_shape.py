@@ -648,14 +648,35 @@ class TestStampComponentVersion:
         assert constants["COMPONENT_VERSION"] == "9.0.0"
         assert constants["BUNDLED_SERVER_VERSION"] == "9.0.0"
 
-    def test_keeps_the_other_requirements(self, component: Path) -> None:
-        before = json.loads((component / "manifest.json").read_text())["requirements"]
+    def test_a_bundled_component_must_not_list_requirements(
+        self, component: Path
+    ) -> None:
+        manifest_path = component / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["requirements"] = ["ruamel.yaml>=0.18.0"]
+        manifest_path.write_text(json.dumps(manifest))
 
-        _stamp(component, "9.0.0", "9.0.0.dev1")
+        result = _stamp(component, "9.0.0", "9.0.0")
 
-        after = json.loads((component / "manifest.json").read_text())["requirements"]
-        assert [r for r in after if not r.startswith("ha-mcp")] == [
-            r for r in before if not r.startswith("ha-mcp")
+        assert result.returncode == 1
+        assert "empty requirements" in result.stderr
+
+    def test_a_release_from_before_the_bundle_gets_its_server_pin(
+        self, component: Path
+    ) -> None:
+        """The mirror can still re-tag a release whose manifest pins the server."""
+        (component / "bundle/server.whl").unlink()
+        manifest_path = component / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["requirements"] = ["ruamel.yaml>=0.18.0", "ha-mcp==8.0.0"]
+        manifest_path.write_text(json.dumps(manifest))
+
+        result = _stamp(component, "9.0.0", "9.0.0.dev1", dist="ha-mcp-dev")
+
+        assert result.returncode == 0, result.stderr
+        assert json.loads(manifest_path.read_text())["requirements"] == [
+            "ruamel.yaml>=0.18.0",
+            "ha-mcp-dev==9.0.0.dev1",
         ]
 
     def test_refuses_a_suffixed_component_version(self, component: Path) -> None:

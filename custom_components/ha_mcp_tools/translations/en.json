@@ -34,6 +34,7 @@
         },
         "abort": {
             "already_configured": "This entry is already set up.",
+            "bundle_storage_unavailable": "HA-MCP could not unpack its bundled files ({detail}). Free up space or restore write access in Home Assistant's temporary storage and in `.cache/ha_mcp_tools` in the configuration directory, then restart Home Assistant.",
             "bundle_unavailable": "HA-MCP could not load its bundled files ({detail}). Redownload the installed HA-MCP version from the Marketplace, then restart Home Assistant.",
             "unsupported_home_assistant": "The in-process HA-MCP Server requires Home Assistant {required} or newer, but this instance is running {installed}. You can still use this component's HA-MCP File & YAML Tools entry with an external ha-mcp server running as an app (add-on) or Docker container."
         },
@@ -148,9 +149,9 @@
             "title": "HA-MCP could not load its bundled files",
             "description": "```\n{detail}\n```\n\nRedownload the installed HA-MCP version from the Marketplace, then restart Home Assistant."
         },
-        "component_outdated": {
-            "title": "Update the HA-MCP integration",
-            "description": "The installed ha-mcp server requires the HA-MCP integration {required} or newer, but you have {installed}. Update the integration from Settings > System > Updates (if no update is shown yet, open the HA-MCP integration in the Marketplace and use 'Refresh information') and restart Home Assistant. The server keeps running in the meantime, but some newer features may not work until the integration is updated."
+        "bundle_storage_unavailable": {
+            "title": "HA-MCP could not unpack its bundled files",
+            "description": "```\n{detail}\n```\n\nHA-MCP unpacks its files into Home Assistant's temporary storage and into `.cache/ha_mcp_tools` in the configuration directory. Free up space or restore write access there, then restart Home Assistant."
         },
         "legacy_oauth_restart": {
             "title": "Restart Home Assistant to apply the legacy OAuth settings",

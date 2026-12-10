@@ -1,10 +1,14 @@
 """Guard supply-chain hardening that cannot be exercised by PR workflows."""
 
+import hashlib
 import json
+import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
+from zipfile import ZipFile
 
 import pytest
 import yaml
@@ -364,6 +368,165 @@ def test_debian_security_refresh_reruns_for_every_build_version() -> None:
     )
 
 
+_FAKE_GH = """#!{python}
+import json, os, sys
+from pathlib import Path
+
+state = Path(os.environ["FAKE_GH"])
+if sys.argv[1] == "auth":
+    raise SystemExit(0)
+path = sys.argv[2].removeprefix("repos/o/r/")
+if path.endswith("/zip"):
+    sys.stdout.buffer.write((state / "artifact.zip").read_bytes())
+else:
+    print(json.dumps(json.loads((state / "api.json").read_text())[path]))
+"""
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="The publisher runs on Linux")
+@pytest.mark.parametrize(
+    ("defect", "outcome"),
+    [
+        (None, "Published refs/heads/marketplace/pr-7"),
+        ("other_workflow", "Unexpected build provenance"),
+        ("head_moved", "superseded"),
+        ("digest", "Artifact digest mismatch"),
+        ("symlink", "ordinary files"),
+        ("extra_member", "Unexpected archive members"),
+    ],
+)
+def test_preview_publisher_writes_only_a_verified_build(
+    tmp_path: Path, defect: str | None, outcome: str
+) -> None:
+    """Run the publisher's own script against a local repository and a fake ``gh``."""
+    publisher = _workflow(_WORKFLOW_DIR / "publish-marketplace-bundle.yml")
+    script = publisher["jobs"]["preview"]["steps"][0]["run"]
+    origin, work, state = (tmp_path / name for name in ("origin.git", "work", "gh"))
+    component = "custom_components/ha_mcp_tools"
+    env = {
+        "PATH": f"{state}{os.pathsep}{os.environ['PATH']}",
+        "HOME": str(tmp_path),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_COUNT": "1",
+        "GIT_CONFIG_KEY_0": f"url.{origin}.insteadOf",
+        "GIT_CONFIG_VALUE_0": "https://github.com/o/r.git",
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.invalid",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.invalid",
+        "FAKE_GH": str(state),
+        "GITHUB_REPOSITORY": "o/r",
+        "PR_NUMBER": "7",
+        "RUN_ID": "1",
+    }
+
+    def git(*args: str, cwd: Path = tmp_path, data: bytes | None = None) -> str:
+        done = subprocess.run(
+            ["git", *args],
+            cwd=cwd,
+            env=env,
+            input=data,
+            check=True,
+            capture_output=True,
+        )
+        return done.stdout.decode().strip()
+
+    git("init", "--bare", "-q", str(origin))
+    git("init", "-q", str(work))
+    (work / component).mkdir(parents=True)
+    (work / component / "manifest.json").write_text("{}")
+    (work / "hacs.json").write_text("{}")
+    git("add", ".", cwd=work)
+    if defect == "symlink":
+        target = git("hash-object", "-w", "--stdin", cwd=work, data=b"/etc/passwd")
+        entry = f"120000,{target},{component}/link"
+        git("update-index", "--add", "--cacheinfo", entry, cwd=work)
+    git("commit", "-qm", "head", cwd=work)
+    sha = git("rev-parse", "HEAD", cwd=work)
+    git("push", "-q", str(origin), "HEAD:refs/pull/7/head", cwd=work)
+
+    state.mkdir()
+    gh = state / "gh"
+    gh.write_text(_FAKE_GH.format(python=sys.executable))
+    gh.chmod(0o755)
+    members = ["server.whl", "private-imports.zip"]
+    with ZipFile(state / "artifact.zip", "w") as archive:
+        for name in [*members, *(["run.sh"] if defect == "extra_member" else [])]:
+            archive.writestr(name, name)
+    payload = (state / "artifact.zip").read_bytes()
+    workflow = (
+        "pr.yml"
+        if defect == "other_workflow"
+        else "embedded-component-compatibility.yml"
+    )
+    api = {
+        "actions/runs/1": {
+            "path": f".github/workflows/{workflow}",
+            "event": "pull_request",
+            "conclusion": "success",
+            "repository": {"full_name": "o/r"},
+            "head_sha": sha,
+            "head_branch": "feature",
+            "head_repository": {"id": 2},
+            "run_attempt": 1,
+        },
+        "pulls/7": {
+            "state": "open",
+            "base": {"repo": {"full_name": "o/r"}},
+            "head": {
+                "sha": "f" * 40 if defect == "head_moved" else sha,
+                "ref": "feature",
+                "repo": {"id": 2},
+            },
+        },
+        "actions/runs/1/artifacts?name=marketplace-preview-1": {
+            "artifacts": [
+                {
+                    "name": "marketplace-preview-1",
+                    "expired": False,
+                    "id": 5,
+                    "size_in_bytes": len(payload),
+                    "digest": "sha256:"
+                    + (
+                        "0" * 64
+                        if defect == "digest"
+                        else hashlib.sha256(payload).hexdigest()
+                    ),
+                }
+            ]
+        },
+    }
+    (state / "api.json").write_text(json.dumps(api))
+
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert outcome in result.stdout + result.stderr
+    preview = "refs/heads/marketplace/pr-7"
+    if defect is None:
+        assert result.returncode == 0, result.stderr
+        assert git("rev-parse", f"{preview}^", cwd=origin) == sha
+        assert git(
+            "ls-tree", "-r", "--name-only", preview, cwd=origin
+        ).splitlines() == [
+            f"{component}/bundle/private-imports.zip",
+            f"{component}/bundle/server.whl",
+            f"{component}/manifest.json",
+            "hacs.json",
+        ]
+    else:
+        assert not git("ls-remote", str(origin), preview)
+        # A superseded build is not an error; every other refusal fails the job.
+        assert (result.returncode == 0) == (defect == "head_moved")
+
+
 def test_marketplace_preview_build_and_write_have_separate_credentials() -> None:
     build = _workflow(_WORKFLOW_DIR / "embedded-component-compatibility.yml")
     assert "pull_request" in _triggers(build)
@@ -386,6 +549,19 @@ def test_marketplace_preview_build_and_write_have_separate_credentials() -> None
     assert 'git("init", "--bare"' in script
     assert 'git("checkout"' not in script
     assert 'artifact["digest"]' in script
+
+    # master: the build runs third-party tools, so only the push holds the token.
+    master = publisher["jobs"]["master"]["steps"]
+    assert master[0]["with"]["persist-credentials"] is False
+    built = next(i for i, step in enumerate(master) if step.get("id") == "build")
+    assert all(
+        "secrets." not in str(step) and "steps.app" not in str(step)
+        for step in master[: built + 1]
+    )
+    assert "PUSH_TOKEN" in master[-1]["env"]
+    cleanup = publisher["jobs"]["cleanup"]
+    assert publisher[True]["pull_request_target"] == {"types": ["closed"]}
+    assert all("uses" not in step for step in cleanup["steps"])
 
 
 def test_dev_release_tag_cleanup_uses_authenticated_github_api() -> None:

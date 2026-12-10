@@ -108,24 +108,10 @@ CALL_TOOL_TIMEOUT_SECONDS = 300.0
 
 @cache
 def _schema_converter() -> Callable[[Any], Any]:
-    """Resolve the converter that produces Core schemas, off the event loop."""
-    try:
-        legacy = importlib.import_module(
-            "custom_components.ha_mcp_tools._bundled.voluptuous_openapi"
-        )
-    except ModuleNotFoundError as err:
-        if err.name != "custom_components.ha_mcp_tools._bundled.voluptuous_openapi":
-            raise
-        probatio = importlib.import_module("probatio")
-        _LOGGER.warning(
-            "The bundled voluptuous-openapi module is missing. Using probatio "
-            "to convert tool schemas. Redownload the installed HA-MCP version "
-            "from the Marketplace and restart Home Assistant to restore it. "
-            "Probatio's OpenAPI codec cannot express the node it builds for "
-            "an integer, so a numeric parameter can reach the conversation "
-            "agent as a string, an empty schema or a plain number."
-        )
-        return cast(Callable[[Any], Any], probatio.from_openapi)
+    """Resolve the bundled converter that produces Core schemas, off the event loop."""
+    legacy = importlib.import_module(
+        "custom_components.ha_mcp_tools._bundled.voluptuous_openapi"
+    )
     return cast(Callable[[Any], Any], legacy.convert_to_voluptuous)
 
 
@@ -217,7 +203,6 @@ def _to_inclusive_bounds(schema: Any, rewrite: _Rewrite | None = None) -> Any:
     enforces the real bound when the call arrives, so nothing becomes callable
     that was not callable before. A boolean is the Draft-4 flag rather than a
     bound and is dropped outright.
-
     """
     if isinstance(schema, list):
         return [_to_inclusive_bounds(item, rewrite) for item in schema]
@@ -783,10 +768,9 @@ class HaMcpLlmApi(llm.API):
         ]
         if not stamped:
             _LOGGER.warning(
-                "The running server does not stamp LLM-API exposure metadata "
-                "(older ha-mcp package); applying the component's built-in "
-                "conservative deny-list instead. Update the server package "
-                "for per-tool control from the settings UI."
+                "The running server reported no LLM-API exposure metadata; "
+                "applying the component's built-in conservative deny-list "
+                "instead of the per-tool settings."
             )
 
         prompt = init_result.instructions or _FALLBACK_API_PROMPT

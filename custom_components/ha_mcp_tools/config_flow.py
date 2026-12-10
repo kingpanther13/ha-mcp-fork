@@ -170,7 +170,8 @@ class HaMcpToolsConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the config flow for the HA-MCP custom component (both entry types)."""
 
     VERSION = 1
-    # 2: the update that cleared saved package overrides (entry_migration).
+    # 3: drops the retired package override and its install bookkeeping
+    # (entry_migration). 2 cleared saved overrides on an earlier update.
     MINOR_VERSION = 3
 
     @staticmethod
@@ -211,10 +212,25 @@ class HaMcpToolsConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
+        if abort := self._bundle_abort():
+            return abort
 
         if user_input is not None:
             return self._create_tools_entry()
         return self.async_show_form(step_id="tools")
+
+    def _bundle_abort(self) -> ConfigFlowResult | None:
+        """Refuse an entry whose setup would fail on the component's own files."""
+        from .bundled_server import BundleStorageError
+
+        if (error := yaml_rt.BUNDLE_ERROR) is None:
+            return None
+        return self.async_abort(
+            reason="bundle_storage_unavailable"
+            if isinstance(error, BundleStorageError)
+            else "bundle_unavailable",
+            description_placeholders={"detail": str(error)},
+        )
 
     async def async_step_import(self, user_input: dict[str, Any]) -> ConfigFlowResult:
         """Create the File & YAML Tools entry while restoring a sidebar backup."""
@@ -243,11 +259,8 @@ class HaMcpToolsConfigFlow(ConfigFlow, domain=DOMAIN):
         so entries created before these defaults keep the behaviour they
         inherit. The server runs with the administrator token entered here.
         """
-        if yaml_rt.BUNDLE_ERROR is not None:
-            return self.async_abort(
-                reason="bundle_unavailable",
-                description_placeholders={"detail": str(yaml_rt.BUNDLE_ERROR)},
-            )
+        if abort := self._bundle_abort():
+            return abort
         from ._bundled.packaging.version import InvalidVersion, Version
 
         try:
@@ -500,8 +513,9 @@ class HaMcpServerOptionsFlow(OptionsFlow):
                 ): _bind_host_selector(),
                 vol.Optional(
                     OPT_SERVER_URL,
-                    # Only a genuinely saved override is suggested (same
-                    # pattern as the other overrides). Pre-filling
+                    # Only a genuinely saved override is suggested, and as
+                    # suggested_value: the frontend drops an emptied optional
+                    # field, so a default would come back. Pre-filling
                     # DEFAULT_LOOPBACK_URL made every options save store the
                     # constant as an explicit override, which would pin the
                     # scheme/port even after issue #1890's SSL/port-aware
@@ -600,7 +614,7 @@ class HaMcpServerOptionsFlow(OptionsFlow):
                     vol, OPT_ADMIN_TOKEN_REPLACEMENT, {}
                 ),
                 # suggested_value, not default: an emptied list must save as
-                # empty rather than fall back .
+                # empty rather than fall back to a default.
                 vol.Optional(
                     OPT_OAUTH_REDIRECT_ALLOWLIST,
                     description={
@@ -731,7 +745,7 @@ class HaMcpServerOptionsFlow(OptionsFlow):
         return cleaned
 
     async def _versions_hint(self, common: dict[str, str]) -> str:
-        """Show the version of the installed component and its server."""
+        """Show the installed component's version."""
         return _fill(
             common, "component_version_line", component_version=COMPONENT_VERSION
         )

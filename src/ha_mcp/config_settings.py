@@ -472,8 +472,8 @@ class Settings(BaseSettings):
     # from the web settings UI (Developer section) or the env var ONLY —
     # the dev tools' own settings surfaces refuse to write this field, in
     # either direction, and it is not an app option, like
-    # enable_dev_mode. The app refuses ha_manage_app configuration requests
-    # for itself. A separate server can configure it. Tool policies can
+    # enable_dev_mode. A leash on those surfaces, NOT a sandbox. The app
+    # refuses ha_manage_app configuration requests for itself. A separate server can configure it. Tool policies can
     # restrict app management and ingress access.
     dev_tools_security_policy_access: Annotated[
         bool, Setting(surface="advanced", section="developer")

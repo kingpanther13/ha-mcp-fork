@@ -14,7 +14,11 @@ _PREFIX = f"{_bundled.__name__}."
 
 
 class BundledSourceLoader(SourceFileLoader):
-    """Keep instrumented bytecode separate without patching importlib's cache function."""
+    """Keep instrumented bytecode separate without patching importlib's cache function.
+
+    Bundled beartype reaches this class and the two functions below through the
+    generator's rewrites of its import hook (``scripts/bundle_imports.py``).
+    """
 
     def get_data(self, path: str) -> bytes:
         if path.endswith(".pyc"):
@@ -63,7 +67,7 @@ def add_beartype_pathhook() -> None:
 
 
 def remove_beartype_pathhook() -> None:
-    """Remove the private finder when the last private package unregisters."""
+    """Remove the private finder."""
     global _finder
     if _finder is not None:
         sys.meta_path.remove(_finder)

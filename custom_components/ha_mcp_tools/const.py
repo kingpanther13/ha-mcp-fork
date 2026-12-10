@@ -29,12 +29,14 @@ from homeassistant.loader import PACKAGE_CUSTOM_COMPONENTS
 DOMAIN = "ha_mcp_tools"
 
 # Component version: the server version this release shares, stamped together
-# with ``manifest.json``'s ``version`` and its ``ha-mcp`` pin by semantic-release
+# with ``manifest.json``'s ``version`` by semantic-release
 # (``version_variables`` in pyproject.toml). ``ha_mcp_tools/info`` reports it so
 # the server can display/debug the running component build. Capability
 # negotiation — not this version — gates each WS command (see
 # ``websocket_api.constants.CAPABILITIES``).
 COMPONENT_VERSION = "9.5.0"
+# The version of the server wheel shipped beside this file. A dev snapshot's
+# stamp writes its ``.devN`` build here; the loader refuses a wheel that differs.
 BUNDLED_SERVER_VERSION = COMPONENT_VERSION
 
 # Config-entry discriminator (``entry.data[CONF_ENTRY_TYPE]``). A missing value
@@ -50,7 +52,8 @@ ENTRY_TYPE_SERVER = "server"
 TOOLS_ENTRY_TITLE = "HA-MCP File & YAML Tools"
 TOOLS_ENTRY_LEGACY_TITLE = "HA MCP Tools"
 SERVER_ENTRY_TITLE = "HA-MCP Server"
-# Minimum Core version accepted by the Marketplace and the server entry.
+# Minimum Core version the server entry starts on. ``hacs.json`` carries the
+# same value for the Marketplace (test_component_metadata keeps them equal).
 MIN_EMBEDDED_HOME_ASSISTANT_VERSION = "2026.12.1"
 
 # Allowed directories for file operations (relative to config dir).
@@ -263,7 +266,8 @@ YAML_KEY_DENYLIST = frozenset(
 # ``DOMAIN`` (distinct hass.data sub-keys, distinct entry unique_id).
 # ---------------------------------------------------------------------------
 
-# Distribution names used when redacting diagnostics from older releases.
+# The server wheel's distribution names: checked when reading the bundled
+# wheel's version, and recognised when redacting an older release's errors.
 DIST_NAME_STABLE = "ha-mcp"
 DIST_NAME_DEV = "ha-mcp-dev"
 
@@ -423,16 +427,6 @@ SERVER_CONFIG_SUBDIR = ".ha_mcp"
 # namespace (mirrors the webhook-proxy add-on's /api/mcp_proxy/oauth base).
 OAUTH_BASE = "/api/ha_mcp_tools/oauth"
 
-# Docs section explaining how the server is updated (it arrives with each
-# component release),
-# linked as learn_more_url from the component-outdated repair issue. The
-# anchor is the GitHub slug of the "Server updates" heading in
-# docs/in-process-server.md; hassfest forbids literal URLs inside strings.json.
-SERVER_UPDATES_DOCS_URL = (
-    "https://github.com/homeassistant-ai/ha-mcp/blob/master/docs/"
-    "in-process-server.md#server-updates"
-)
-
 # Usage guide for the conversation-agent LLM API option (#1745). Injected into
 # the options form as a description placeholder — hassfest forbids literal
 # URLs inside strings.json.
@@ -451,9 +445,6 @@ ISSUE_RESTART_NEEDED = "server_restart_needed"
 # Fixable repair issue: the server has no usable Home Assistant credential
 # (#2427). Its fix flow asks for an administrator's long-lived access token.
 ISSUE_TOKEN_NEEDED = "server_token_needed"
-# Repair issue surfaced when the installed ha-mcp server requires a newer
-# custom component than the one running. Direct the admin to the Marketplace.
-ISSUE_COMPONENT_OUTDATED = "component_outdated"
 # Repair issue surfaced when the legacy OAuth mode's root /authorize + /token
 # views are out of sync with the CONFIGURED webhook_auth mode — either just
 # enabled (views not yet bound with the current credentials) or just disabled

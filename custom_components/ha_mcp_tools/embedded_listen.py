@@ -1,8 +1,4 @@
-"""The in-process server's direct listener: its HTTP guards and sockets.
-
-Built inside the worker's ha_mcp import window (#1904), so every ha_mcp helper
-it needs is imported before that window closes.
-"""
+"""The in-process server's direct listener: its HTTP guards and sockets."""
 
 from __future__ import annotations
 
@@ -89,17 +85,11 @@ def default_host_origin_guard_off() -> None:
 
     fastmcp >= 3.4.3 ships it on, and it would 421 the direct listener on the
     Local network choice (0.0.0.0:9584), reached on arbitrary hosts. Default it
-    off to match the CLI / add-on entry points. Guard only the import: a
-    bundled ha-mcp old enough to lack the helper also predates the guard, so
-    there is nothing to disable.
+    off to match the CLI / add-on entry points.
     """
-    try:
-        from custom_components.ha_mcp_tools._bundled.ha_mcp.transport_security import (
-            ensure_host_origin_guard_default_off,
-        )
-    except ImportError:
-        return
-    ensure_host_origin_guard_default_off()
+    from .bundled_server import server_module
+
+    server_module("transport_security").ensure_host_origin_guard_default_off()
 
 
 async def async_probe_loopback(port: int, timeout: float) -> bool | None:

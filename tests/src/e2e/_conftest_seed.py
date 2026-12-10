@@ -228,25 +228,7 @@ def _seed_yaml_package_scene(config_path: Path) -> None:
     )
 
 
-def is_server_requirement(requirement: str) -> bool:
-    """True for the ha-mcp server pin a released component's manifest carries.
-
-    Embedded lanes supply the server themselves, so installing the pinned
-    release first would put released server code under test.
-    """
-    from packaging.requirements import InvalidRequirement, Requirement
-    from packaging.utils import canonicalize_name
-
-    try:
-        name = canonicalize_name(Requirement(requirement).name)
-    except InvalidRequirement:
-        return False
-    return name in {"ha-mcp", "ha-mcp-dev"}
-
-
-def _collect_manifest_requirements(
-    config_path: Path, *, skip_server: bool = False
-) -> list[str]:
+def _collect_manifest_requirements(config_path: Path) -> list[str]:
     """Aggregate ``requirements`` from every installed custom-component manifest.
 
     Returns a de-duplicated ordered list of pip-installable requirement
@@ -276,8 +258,6 @@ def _collect_manifest_requirements(
             continue
         for req in manifest_data.get("requirements", []):
             if not isinstance(req, str) or req in reqs:
-                continue
-            if skip_server and is_server_requirement(req):
                 continue
             reqs.append(req)
     return reqs

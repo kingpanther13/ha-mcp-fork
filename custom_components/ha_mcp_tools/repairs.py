@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, get_args
+import logging
+from typing import Any, Literal, get_args
 
 import voluptuous as vol
 from homeassistant.components.repairs import RepairsFlow, RepairsFlowResult
@@ -22,25 +23,32 @@ from .const import (
     ISSUE_TOKEN_NEEDED,
 )
 
+_LOGGER = logging.getLogger(__name__)
+
 # The token field shares its name with the entry.data key it fills.
 _ADMIN_TOKEN = DATA_ADMIN_TOKEN
 
 
-_ISSUE_BY_KIND = {
-    "package": ISSUE_PACKAGE_FAILED,
-    "dependency": ISSUE_PACKAGE_FAILED,
-    "start": ISSUE_START_FAILED,
+InformationalKind = Literal["package", "dependency", "storage", "start"]
+ServerIssueKind = InformationalKind | Literal["restart"]
+
+# Issue ID and translation key. A damaged bundle, a shared-package conflict and
+# unusable storage share one issue, so fixing any of them clears the card.
+_ISSUE_BY_KIND: dict[InformationalKind, tuple[str, str]] = {
+    "package": (ISSUE_PACKAGE_FAILED, ISSUE_PACKAGE_FAILED),
+    "dependency": (ISSUE_PACKAGE_FAILED, "server_dependency_conflict"),
+    "storage": (ISSUE_PACKAGE_FAILED, "bundle_storage_unavailable"),
+    "start": (ISSUE_START_FAILED, ISSUE_START_FAILED),
 }
 
 
 def create_server_issue(
-    hass: HomeAssistant, entry: ConfigEntry, kind: str, detail: str
+    hass: HomeAssistant, entry: ConfigEntry, kind: ServerIssueKind, detail: str
 ) -> None:
-    """File the repair issue matching the failure ``kind`` (package / start).
+    """File the repair issue matching the failure ``kind``.
 
-    Exhaustive lookup on purpose: an unknown kind is a coding error and must
-    raise here rather than silently filing the wrong user-facing repair issue.
-    A restart failure's fix flow restarts Home Assistant.
+    ``restart`` files the fixable issue whose flow restarts Home Assistant;
+    every other kind is informational.
     """
     if kind == "restart":
         ir.async_create_issue(
@@ -56,18 +64,31 @@ def create_server_issue(
     create_informational_issue(hass, kind, detail)
 
 
-def create_informational_issue(hass: HomeAssistant, kind: str, detail: str) -> None:
+def create_bundle_issue(
+    hass: HomeAssistant, entry: ConfigEntry, error: ImportError
+) -> None:
+    """Report, and log with its cause, why the component's own files did not load."""
+    from .bundled_server import BundleStorageError
+
+    _LOGGER.error("HA-MCP could not load its bundled files", exc_info=error)
+    kind: InformationalKind = (
+        "storage" if isinstance(error, BundleStorageError) else "package"
+    )
+    create_server_issue(hass, entry, kind, str(error))
+
+
+def create_informational_issue(
+    hass: HomeAssistant, kind: InformationalKind, detail: str
+) -> None:
     """Report the failure even when only File & YAML Tools is installed."""
-    issue_id = _ISSUE_BY_KIND[kind]
+    issue_id, translation_key = _ISSUE_BY_KIND[kind]
     ir.async_create_issue(
         hass,
         DOMAIN,
         issue_id,
         is_fixable=False,
         severity=ir.IssueSeverity.ERROR,
-        translation_key="server_dependency_conflict"
-        if kind == "dependency"
-        else issue_id,
+        translation_key=translation_key,
         translation_placeholders={"detail": detail},
     )
 

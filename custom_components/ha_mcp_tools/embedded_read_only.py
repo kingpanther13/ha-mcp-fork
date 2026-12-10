@@ -22,7 +22,7 @@ from .const import SERVER_CONFIG_SUBDIR
 __all__ = (
     "ReadOnlyStateError",
     "embedded_config_dir",
-    "prepare_runtime_config",
+    "load_runtime_config",
     "read_only_mode",
     "set_read_only_mode",
 )
@@ -33,10 +33,6 @@ _RUNTIME_LOCK = threading.Lock()
 
 class ReadOnlyStateError(ValueError):
     """The server's Read Only Mode state cannot be safely read or changed."""
-
-
-class _RuntimeConfigUnavailable(ReadOnlyStateError):
-    """The installed server predates the shared runtime helper."""
 
 
 def _runtime_config() -> ModuleType:
@@ -50,12 +46,12 @@ def _runtime_config() -> ModuleType:
             package = bundled_server.BUNDLE / "server.whl" / "ha_mcp"
             spec = zipimporter(str(package)).find_spec(RUNTIME_CONFIG_MODULE)
         except (ImportError, OSError, ValueError) as err:
-            raise _RuntimeConfigUnavailable(
-                f"the ha-mcp server package is unavailable: {err}"
+            raise ReadOnlyStateError(
+                f"the bundled server wheel is unreadable: {err}"
             ) from err
         if spec is None or spec.loader is None:
-            raise _RuntimeConfigUnavailable(
-                "the installed ha-mcp server does not provide runtime configuration"
+            raise ReadOnlyStateError(
+                "the bundled server wheel has no runtime configuration helper"
             )
         module = importlib.util.module_from_spec(spec)
         sys.modules[RUNTIME_CONFIG_MODULE] = module
@@ -70,13 +66,9 @@ def _runtime_config() -> ModuleType:
         return module
 
 
-def prepare_runtime_config() -> bool:
-    """Load the helper, or report that the installed server predates it."""
-    try:
-        _runtime_config()
-    except _RuntimeConfigUnavailable:
-        return False
-    return True
+def load_runtime_config() -> None:
+    """Load the helper before the server starts, so a damaged wheel stops it."""
+    _runtime_config()
 
 
 def _translate_error(runtime: ModuleType, err: Exception) -> ReadOnlyStateError:

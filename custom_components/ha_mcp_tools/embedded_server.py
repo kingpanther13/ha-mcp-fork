@@ -38,6 +38,7 @@ from homeassistant.core import HomeAssistant
 from . import _bundled
 from ._bundled.packaging.version import InvalidVersion, Version
 from .bundled_server import (
+    BundleStorageError,
     CoreAliasProbeError,
     LoadedVersionMismatch,
     bundled_module,
@@ -78,7 +79,7 @@ from .embedded_listen import (
     LoopbackProbe,
     default_host_origin_guard_off,
 )
-from .embedded_read_only import prepare_runtime_config
+from .embedded_read_only import load_runtime_config
 from .embedded_worker_teardown import (
     shutdown_server_resources_bounded,
     teardown_worker_loop,
@@ -116,17 +117,23 @@ READY_POLL_INTERVAL_SECONDS = 0.5
 # leaking it rather than blocking HA shutdown.
 _STOP_JOIN_TIMEOUT_SECONDS = 10.0
 
-_FailureKind = Literal["package", "dependency", "restart", "start", "token"]
+_FailureKind = Literal["package", "dependency", "storage", "restart", "start", "token"]
 
 
 class EmbeddedServerError(Exception):
-    """Raised when the in-process ha-mcp server could not be installed or started.
+    """Raised when the in-process ha-mcp server could not be loaded or started.
 
-    ``kind`` classifies the failure so the caller can file the matching repair
-    issue: ``"package"`` for a pip install / import failure, ``"token"`` when
-    there is no usable Home Assistant credential (the message is the reason's
-    translation key), ``"restart"`` when the started server answers no request
-    (#3335), ``"start"`` for everything else (thread crash, readiness timeout).
+    ``kind`` classifies the failure so the caller can file the matching repair:
+
+    - ``"package"``: the bundled files are damaged or incomplete (redownload).
+    - ``"dependency"``: a package shared with Home Assistant conflicts.
+    - ``"storage"``: the bundle has nowhere to unpack on this host.
+    - ``"restart"``: a restart loads what is installed (a stale loaded module,
+      a component updated under a running Core, or a started server that
+      answers no request, #3335).
+    - ``"token"``: no usable Home Assistant credential; the message is the
+      reason's translation key.
+    - ``"start"``: everything else (thread crash, readiness timeout).
     """
 
     def __init__(self, message: str, *, kind: _FailureKind = "start") -> None:
@@ -153,29 +160,11 @@ def _worker_startup_failure(exc: BaseException) -> EmbeddedServerError:
     return failure
 
 
-def _install_log_filters_if_available() -> None:
-    """Install the optional SDK log filters, reporting broken dependencies."""
+def _install_log_filters() -> None:
+    """Install the SDK log-noise filters; a failure costs only log noise."""
+    install = server_module("log_filters").install_sdk_log_filters
     try:
-        from custom_components.ha_mcp_tools._bundled.ha_mcp.log_filters import (
-            install_sdk_log_filters,
-        )
-    except ModuleNotFoundError as err:
-        if err.name != f"{_bundled.__name__}.ha_mcp.log_filters":
-            _LOGGER.warning(
-                "Could not install MCP SDK log-noise filters (missing "
-                "dependency %s); continuing without them: %s",
-                err.name,
-                err,
-            )
-        return
-    except ImportError as err:
-        _LOGGER.warning(
-            "Could not install MCP SDK log-noise filters; continuing without them: %s",
-            err,
-        )
-        return
-    try:
-        install_sdk_log_filters()
+        install()
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning(
             "Could not install MCP SDK log-noise filters; continuing without them: %s",
@@ -258,7 +247,6 @@ class EmbeddedServerManager:
                 f"Assistant {HA_VERSION} satisfies its minimum requirement of "
                 f"{MIN_EMBEDDED_HOME_ASSISTANT_VERSION}. Install a standard Home "
                 "Assistant release before reloading this integration.",
-                # Not "package": reinstalling the server cannot fix this.
                 kind="start",
             ) from err
         if home_assistant_version < Version(MIN_EMBEDDED_HOME_ASSISTANT_VERSION):
@@ -275,11 +263,13 @@ class EmbeddedServerManager:
         try:
             await self._hass.async_add_executor_job(prepare_server)
             await self._hass.async_add_executor_job(verify_private_modules)
-            await self._hass.async_add_executor_job(prepare_runtime_config)
+            await self._hass.async_add_executor_job(load_runtime_config)
         except NativeCacheBusy as err:
             raise EmbeddedServerError(str(err), kind="start") from err
         except LoadedVersionMismatch as err:
             raise EmbeddedServerError(str(err), kind="restart") from err
+        except BundleStorageError as err:
+            raise EmbeddedServerError(str(err), kind="storage") from err
         except (ImportError, OSError, ValueError) as err:
             raise EmbeddedServerError(str(err), kind="package") from err
 
@@ -417,9 +407,8 @@ class EmbeddedServerManager:
         :func:`requirement_forces_conflict` filter then drops integrations
         whose requirement is compatible with what the violated specifier
         needs — naming those would send the user to uninstall an innocent
-        integration. This component's own domain is excluded outright: it
-        declares the server requirement legitimately and is never the pin
-        to remove.
+        integration. This component's own domain is excluded outright: its
+        packages are private, so it never pins a shared one.
         """
         pinners: list[PinningIntegration] = []
         by_package: dict[str, list[DependencyViolation]] = {}
@@ -441,55 +430,18 @@ class EmbeddedServerManager:
     # -- worker thread -----------------------------------------------------
 
     def _register_embedded_connection(self, access_token: str) -> None:
-        """Hand the loopback URL, admin token and config dir over in memory.
-
-        Optional keywords are dropped one at a time, newest first, when the
-        installed server rejects them with ``TypeError``: an older release
-        predates ``config_dir`` (issue #2329) or ``verify_ssl`` (issue #1890).
-        Only the rejected keyword is dropped — falling straight back to the
-        two-argument call would re-open #1890's certificate failure on an
-        SSL-enabled instance just because the server is missing an unrelated,
-        newer parameter.
-        """
-        from custom_components.ha_mcp_tools._bundled.ha_mcp.config import (
-            set_embedded_connection,
-        )
-
+        """Hand the loopback URL, admin token and config dir over in memory."""
         kwargs: dict[str, Any] = {
             "config_dir": self._hass_config_dir,
             "llm_api_enabled": self._llm_api_enabled,
         }
         if self._loopback_verify_ssl is not None:
             kwargs["verify_ssl"] = self._loopback_verify_ssl
-        for optional in ("llm_api_enabled", "config_dir", "verify_ssl", None):
-            try:
-                set_embedded_connection(self._server_url, access_token, **kwargs)
-                return
-            except TypeError:
-                if optional is None:
-                    raise
-                if optional not in kwargs:
-                    continue
-                del kwargs[optional]
-                if optional == "config_dir":
-                    # Only costs the direct blueprint file read; the server
-                    # falls back to reading through this component.
-                    _LOGGER.debug(
-                        "Installed ha-mcp server does not accept config_dir for "
-                        "the embedded connection; blueprint reads route through "
-                        "the component until the server package updates"
-                    )
-                elif optional == "llm_api_enabled":
-                    _LOGGER.debug(
-                        "Installed ha-mcp server does not accept the LLM API "
-                        "metadata flag; retaining its legacy tools/list metadata"
-                    )
-                else:
-                    _LOGGER.warning(
-                        "Installed ha-mcp server does not accept verify_ssl for "
-                        "the embedded connection; loopback TLS verification stays "
-                        "enabled until the server package updates"
-                    )
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.config import (
+            set_embedded_connection,
+        )
+
+        set_embedded_connection(self._server_url, access_token, **kwargs)
 
     def _note_startup_phase(self, phase: str) -> None:
         """Publish the worker's startup phase (a plain attribute write).
@@ -552,11 +504,14 @@ class EmbeddedServerManager:
         except Exception as err:
             _LOGGER.exception("HA-MCP in-process server thread crashed")
             cause = root_import_failure(err)
-            self._thread_exc = (
-                EmbeddedServerError(str(cause), kind="package")
-                if isinstance(cause, ImportError)
-                else err
-            )
+            if not isinstance(cause, ImportError):
+                self._thread_exc = err
+            elif (cause.name or _bundled.__name__).startswith(_bundled.__name__):
+                self._thread_exc = EmbeddedServerError(str(cause), kind="package")
+            else:  # a package Home Assistant supplies, not one of ours
+                self._thread_exc = EmbeddedServerError(
+                    describe_dependency_failure(cause, [], []), kind="dependency"
+                )
         finally:
             teardown_worker_loop(loop)
 
@@ -581,20 +536,8 @@ class EmbeddedServerManager:
         # Drop any settings singleton cached by a PREVIOUS start in this same
         # Python process: an entry reload must re-read the override files
         # (feature flags, advanced settings) exactly like an add-on restart
-        # does. Fall back to the private seam on releases that predate the
-        # public alias.
-        _reset = getattr(
-            _hamcp_config,
-            "reset_global_settings",
-            getattr(_hamcp_config, "_reset_global_settings", None),
-        )
-        if _reset is not None:
-            _reset()
-        else:
-            _LOGGER.warning(
-                "ha_mcp.config exposes no settings-reset seam; a reloaded "
-                "entry may serve stale override values until HA restarts"
-            )
+        # does.
+        _hamcp_config.reset_global_settings()
 
         self._register_embedded_connection(access_token)
 
@@ -671,22 +614,16 @@ class EmbeddedServerManager:
         # Parity with the CLI HTTP runner: answer a browser GET on the MCP path
         # with the friendly landing page (405 + setup guidance) instead of a
         # bare "Method Not Allowed" — both on the direct URL and through the
-        # ingress webhook. Guard only the import: a missing optional landing page should not prevent serving MCP requests.
-        try:
-            from custom_components.ha_mcp_tools._bundled.ha_mcp.browser_landing import (
-                register_browser_landing,
-            )
-        except ImportError:
-            # Older installed ha-mcp: no landing helper to register.
-            pass
-        else:
-            register_browser_landing(server.mcp, self._secret_path)
+        # ingress webhook.
+        server_module("browser_landing").register_browser_landing(
+            server.mcp, self._secret_path
+        )
 
         # Parity with the CLI HTTP runner: demote the MCP SDK/fastmcp log
         # noise (routine stateless teardown, benign tool-validation
         # tracebacks, disconnect-caused "session crashed" tracebacks) that
         # every other HTTP launcher already filters.
-        _install_log_filters_if_available()
+        _install_log_filters()
 
         # Own the uvicorn server instead of calling mcp.run_async(): cancelling
         # run_async's task does NOT release the listening socket in-process
@@ -697,7 +634,6 @@ class EmbeddedServerManager:
         # uvicorn.Config defaults + _lifespan_manager), pinned by ha-mcp.
         uvicorn = bundled_module("uvicorn")
 
-        # The listener's ha_mcp imports happen before the import window closes.
         default_host_origin_guard_off()
         listener = DirectListener(self._bind_host, self._port)
 

@@ -79,11 +79,11 @@ Pytest reports the full failure set by default, collection errors included:
 fails to import does not end the run. Pass `-x` to stop a focused run at its
 first failure.
 
-Both testcontainer lanes preinstall pip packages before Home Assistant's
-`/init` — the component's manifest requirements, and on the embedded lane the
-checkout wheel plus its whole dependency tree — so a slow PyPI window can
-outlast the API-ready budget. Two opt-in variables make that survivable on a
-slow host or network:
+The external-server testcontainer lane preinstalls a component's manifest
+requirements before Home Assistant's `/init`; the embedded lane leaves them
+to Core. A release from before the bundle still pins packages, so a slow PyPI
+window can outlast the API-ready budget. Two opt-in variables make that
+survivable on a slow host or network:
 
 - `HA_E2E_PIP_CACHE=<dir>` binds that host directory over the image's pip cache
   (`/root/.cache/pip`) and lets the preinstalls cache wheels, so later runs skip

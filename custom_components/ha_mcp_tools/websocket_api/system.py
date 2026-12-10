@@ -34,9 +34,6 @@ from .registry import (
     _state_as_dict,
 )
 
-# All ws_* modules log through the websocket_api logger, so one logger
-# setting covers the whole command surface.
-
 
 async def _template_diagnose_prep(
     hass: HomeAssistant, msg: dict[str, Any]

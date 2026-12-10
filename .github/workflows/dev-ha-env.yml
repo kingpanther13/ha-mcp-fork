@@ -235,6 +235,8 @@ jobs:
         run: |
           if [ -f scripts/bundle_imports.py ]; then
             uv run --no-sync python scripts/bundle_component.py --check --archives build
+          else
+            echo "::notice::This branch has no bundle generator; using its component as committed."
           fi
       - name: Install cloudflared
         env:
@@ -256,9 +258,9 @@ jobs:
           DEVENV_MINUTES: ${{ inputs.minutes }}
           CPU_MAX: ${{ inputs.cpu_max }}
           DEVENV_TARGETS: ${{ github.workspace }}/targets.json
-          # A prefix cache hit restored an image baked with another commit's
-          # component (neither the exact nor the current devenv key matched);
-          # the holder applies the branch's copy at boot.
+          # The cached HAOS image holds an earlier component, and this run's
+          # archives are built after the image is restored: the holder applies
+          # the branch's copy at boot.
           DEVENV_COMPONENT_STALE: ${{ inputs.platform == 'haos' && '1' || '' }}
         run: |
           [ "$DEVENV_MINUTES" -le 330 ] 2>/dev/null || DEVENV_MINUTES=330

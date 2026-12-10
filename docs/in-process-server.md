@@ -513,7 +513,7 @@ diagnostics** (the item appears only while the entry is loaded), then attach the
 file to your issue. It lists each entry's state, whether the server is running,
 the last startup error, and the webhook auth mode. It also reports the server
 version the component expects and the distribution version read from the installed
-server wheel. On an older Marketplace dev snapshot, the release stamp can be newer than the wheel it ships. An unreadable or missing wheel reports no installed version.
+server wheel. An unreadable or missing wheel reports no installed version.
 The file leaves out secrets such as the webhook ID,
 the access token or OAuth credentials, and replaces any that appear in the
 startup error with `**REDACTED**`. It only reports whether an external URL is set.

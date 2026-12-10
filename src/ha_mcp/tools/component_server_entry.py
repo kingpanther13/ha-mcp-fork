@@ -1,7 +1,8 @@
 """The component's ``ha_mcp_tools/server_entry`` read.
 
-The component locates its own in-process server entry by ID, so ``ha_dev_manage_server`` need not
-probe every ``ha_mcp_tools`` entry's options flow from the outside.
+The component reports the ID of its own in-process server entry, so
+``ha_dev_manage_server`` need not probe every ``ha_mcp_tools`` entry's options
+flow from the outside.
 """
 
 from __future__ import annotations

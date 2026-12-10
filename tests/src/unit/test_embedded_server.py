@@ -12,6 +12,7 @@ from homeassistant.auth.models import TOKEN_TYPE_LONG_LIVED_ACCESS_TOKEN
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry, MockUser
 
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools import embedded_server as es
 from custom_components.ha_mcp_tools.const import (
     CONF_ENTRY_TYPE,
@@ -22,6 +23,7 @@ from custom_components.ha_mcp_tools.const import (
     ENTRY_TYPE_SERVER,
     MIN_EMBEDDED_HOME_ASSISTANT_VERSION,
 )
+from custom_components.ha_mcp_tools.native_bundle import NativeCacheBusy
 
 from ._embedded_server_core import embedded_server_env as embedded_server_env
 from ._embedded_server_core import import_hook as import_hook
@@ -134,3 +136,31 @@ async def test_removing_the_entry_leaves_a_pasted_token_valid(
     await mgr.async_revoke_credentials()
 
     assert hass.auth.async_validate_access_token(token) is not None
+
+
+@pytest.mark.parametrize(
+    ("failure", "kind"),
+    [
+        # Another Core process holds the cache: retry, nothing is damaged.
+        (NativeCacheBusy("The native cache is busy"), "start"),
+        # The Marketplace replaced the files under a running Core.
+        (bundled_server.LoadedVersionMismatch("stale component"), "restart"),
+        # Nowhere to unpack: redownloading cannot help.
+        (bundled_server.BundleStorageError("No space left on device"), "storage"),
+        (ImportError("Could not read server.whl"), "package"),
+    ],
+)
+async def test_a_bundle_that_cannot_load_files_the_repair_for_its_cause(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: ImportError,
+    kind: str,
+) -> None:
+    monkeypatch.setattr(es, "prepare_server", Mock(side_effect=failure))
+    mgr, _entry = await new_manager(hass, token=True)
+
+    with pytest.raises(es.EmbeddedServerError) as err:
+        await mgr.async_start()
+
+    assert err.value.kind == kind
+    assert str(failure) in str(err.value)

@@ -40,19 +40,36 @@ RUNTIME_CONFIG_MODULE = f"{_bundled.__name__}.ha_mcp.runtime_config"
 _LOCK = threading.Lock()
 
 
+class BundleStorageError(ImportError):
+    """The bundle is intact but this host gave it nowhere to unpack."""
+
+
 def _extract(wheels: list[Path], destination: Path) -> None:
     """Overlay rewritten imports only for members of the selected wheels."""
+    overlay = BUNDLE / "private-imports.zip"
+    source = overlay
     try:
-        path = BUNDLE / "private-imports.zip"
-        with ZipFile(path) as changes:
+        with ZipFile(overlay) as changes:
             rewritten = set(changes.namelist())
-            for path in wheels:
-                with ZipFile(path) as wheel:
+            for wheel_path in wheels:
+                source = wheel_path
+                with ZipFile(wheel_path) as wheel:
                     for member in wheel.namelist():
-                        archive = changes if member in rewritten else wheel
-                        archive.extract(member, destination)
+                        archive, source = (
+                            (changes, overlay)
+                            if member in rewritten
+                            else (wheel, wheel_path)
+                        )
+                        try:
+                            archive.extract(member, destination)
+                        except OSError as err:
+                            raise BundleStorageError(
+                                f"Could not write {member} to {destination}: {err}"
+                            ) from err
+    except BundleStorageError:
+        raise
     except (OSError, BadZipFile, RuntimeError, UnicodeDecodeError, zlib.error) as err:
-        raise ImportError(f"Could not read {path.name}: {err}") from err
+        raise ImportError(f"Could not read {source.name}: {err}") from err
 
 
 def private_distribution(name: str) -> Distribution:
@@ -132,14 +149,19 @@ def embedded_sdk_log_level(level: str | None) -> Iterator[None]:
 def _publish(
     group: str, wheels: tuple[Path, ...], native: tuple[Path, ...] = ()
 ) -> None:
-    """Keep this process's complete extraction alive until interpreter shutdown."""
+    """Unpack one wheel group and keep it alive until interpreter shutdown.
+
+    Checks the server wheel's version, opens the native directory and only then
+    extends the private package path, so a failed attempt publishes nothing.
+    Failures are not cached: a reload tries again.
+    """
     with ExitStack() as lifetime:
         try:
             pure = lifetime.enter_context(
                 tempfile.TemporaryDirectory(prefix=f"ha_mcp_tools_{group}-")
             )
         except OSError as err:
-            raise ImportError(
+            raise BundleStorageError(
                 f"Could not create a temporary bundle directory: {err}"
             ) from err
         _extract(list(wheels), Path(pure))
@@ -164,7 +186,7 @@ def _publish(
             try:
                 stage = lifetime.enter_context(native_directory(root))
             except OSError as err:
-                raise ImportError(
+                raise BundleStorageError(
                     f"Could not open native bundle directory {root}: {err}"
                 ) from err
             _extract(list(native), Path(stage))
@@ -197,6 +219,8 @@ def verify_private_modules() -> None:
         spec = getattr(module, "__spec__", None)
         origin = getattr(spec, "origin", None)
         if spec is not None and spec.name == name:
+            # embedded_read_only loads this one straight from server.whl, so the
+            # Read Only switch works before anything is unpacked.
             if (
                 name == RUNTIME_CONFIG_MODULE
                 and isinstance(spec.loader, zipimporter)
@@ -252,14 +276,26 @@ print(json.dumps(aliases))
             for name, (canonical, origin) in json.loads(result.stdout).items()
         }
     except (OSError, subprocess.SubprocessError, ValueError) as err:
+        stderr = str(getattr(err, "stderr", None) or "").strip().splitlines()
+        detail = f"{type(err).__name__}: {stderr[-1]}" if stderr else type(err).__name__
         raise CoreAliasProbeError(
-            f"Could not identify Home Assistant's import aliases ({type(err).__name__}). "
+            f"Could not identify Home Assistant's import aliases ({detail}). "
             "Reload the integration to retry the check."
         ) from err
 
 
 class LoadedVersionMismatch(ImportError):
     """Core still holds a different version of the distribution installed on disk."""
+
+
+def _versions_differ(loaded: str, installed: str) -> bool:
+    """certifi's module says ``2026.07.22`` where its metadata says ``2026.7.22``."""
+    from ._bundled.packaging.version import InvalidVersion, Version
+
+    try:
+        return bool(Version(loaded) != Version(installed))
+    except InvalidVersion:
+        return False
 
 
 def verify_shared_distribution(dist: Distribution) -> None:
@@ -291,7 +327,7 @@ def verify_shared_distribution(dist: Distribution) -> None:
             not alias
             and name == dist.name.lower().replace("-", "_")
             and isinstance(loaded_version, str)
-            and loaded_version != dist.version
+            and _versions_differ(loaded_version, dist.version)
         ):
             raise LoadedVersionMismatch(
                 f"Core loaded {name} {loaded_version}, but {dist.version} is installed"
@@ -316,7 +352,10 @@ def _wheel_group(directory: str, inventory: list[str]) -> tuple[Path, ...]:
 
 @cache
 def _server_runtime() -> None:
-    """Load only this interpreter and architecture's native wheels."""
+    """Validate the inventory, then publish the server with this platform's wheels.
+
+    Native wheels ship for the official images' musl interpreters only.
+    """
     try:
         index = (BUNDLE / "wheels.json").read_text(encoding="utf-8")
         inventory = json.loads(index)
