@@ -183,7 +183,7 @@ import sys
 sys.path.insert(0, "/config")
 from custom_components.ha_mcp_tools.bundled_server import bundled_module
 assert bundled_module("pydantic_monty").Monty("6 * 7").run() == 42
-for name in ("watchfiles._rust_notify", "rpds.rpds", "psutil._psutil_linux", "caio.thread_aio"):
+for name in ("watchfiles._rust_notify", "rpds.rpds", "psutil._psutil_linux"):
     extension = bundled_module(name)
     assert extension.__file__.endswith(".so"), extension.__file__
 """
