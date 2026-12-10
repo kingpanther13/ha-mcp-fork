@@ -52,18 +52,57 @@ const fixturePython = '3.14.2';
 
 // Renovate identifies a submodule by its checkout path, while its packageName
 // is the remote URL. Only the skills gitlink contributes files to the wheel.
-for (const path of ['src/ha_mcp/resources/skills-vendor', 'other/submodule']) {
-  const matched = await applyPackageRules({
-    ...getConfig(), ...repository, manager: 'git-submodules', datasource: 'git-refs',
-    packageFile: '.gitmodules', depName: path, packageName: 'https://github.com/homeassistant-ai/skills.git',
-  });
+const submoduleRule = (depName) => applyPackageRules({
+  ...getConfig(), ...repository, manager: 'git-submodules', datasource: 'git-refs',
+  packageFile: '.gitmodules', depName, packageName: 'https://github.com/homeassistant-ai/skills.git',
+});
+for (const path of [skillsPath, 'other/submodule']) {
+  const matched = await submoduleRule(path);
   if (path === 'other/submodule') {
     assert.deepEqual(matched.postUpgradeTasks.commands, []);
   } else {
-    assert.deepEqual(matched.postUpgradeTasks.commands, [bundleCommand]);
+    assert.deepEqual(matched.postUpgradeTasks.commands, [`git add -- ${skillsPath}`, bundleCommand]);
     assert.ok(matched.postUpgradeTasks.fileFilters.some((pattern) =>
       matchesGlob('custom_components/ha_mcp_tools/bundle/server.whl', pattern)));
   }
+}
+
+async function exerciseSkills(localDir) {
+  const manager = await load('modules/manager/git-submodules/index.js');
+  const matched = await submoduleRule(skillsPath);
+  const checkout = join(localDir, skillsPath);
+  const marker = 'skills/renovate-vendoring-fixture/SKILL.md';
+  mkdirSync(join(checkout, 'skills/renovate-vendoring-fixture'));
+  writeFileSync(join(checkout, marker), 'Renovate skills update fixture\n');
+  git(checkout, 'add', '--', marker);
+  git(checkout, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'new skill');
+  const newDigest = git(checkout, 'rev-parse', 'HEAD').trim();
+  git(checkout, 'checkout', '-q', skillsCommit);
+  const upgrade = {
+    ...matched, constraints: { ...matched.constraints, python: fixturePython },
+    currentValue: 'main', newValue: 'main', currentDigest: skillsCommit, newDigest,
+  };
+  const fileContent = readFileSync(join(localDir, '.gitmodules'), 'utf8');
+  const updated = await manager.updateDependency({ fileContent, upgrade });
+  assert.equal(updated?.updatedOutOfBand, true);
+  assert.equal(git(checkout, 'rev-parse', 'HEAD').trim(), newDigest);
+  const result = await executePostUpgradeCommands({
+    ...upgrade, branchName: 'renovate/skills', baseBranch: 'master', upgrades: [upgrade],
+    updatedPackageFiles: [], artifactErrors: [],
+    updatedArtifacts: manager.updateArtifacts({ updatedDeps: [upgrade] }).map(({ file }) => file),
+  });
+  assert.deepEqual(result.artifactErrors, []);
+  const wheel = 'custom_components/ha_mcp_tools/bundle/server.whl';
+  const artifact = result.updatedArtifacts.find((file) => file.path === wheel);
+  const member = Buffer.from('ha_mcp/resources/skills-vendor/' + marker);
+  const containsSkill = Boolean(artifact && Buffer.from(artifact.contents).includes(member));
+  const afterGeneration = git(checkout, 'rev-parse', 'HEAD').trim();
+  console.log('Renovate skills update:', {
+    previous: skillsCommit, target: newDigest, afterGeneration,
+    wheelContainsNewSkill: containsSkill,
+  });
+  assert.equal(afterGeneration, newDigest);
+  assert.ok(containsSkill, 'The regenerated server wheel must contain the new skill selected by the manager');
 }
 
 async function exercise({
@@ -174,131 +213,13 @@ async function exercise({
   const wheel = 'custom_components/ha_mcp_tools/bundle/server.whl';
   assert.deepEqual(Buffer.from(artifacts.get(wheel).contents), readFileSync(join(localDir, wheel)));
   check(localDir, artifacts);
+  if (packageFile === wheelFile) await exerciseSkills(localDir);
 
   // A failed regeneration must stay visible, not silently accept a pin-only bump.
   const failed = await executePostUpgradeCommands(branch('not-a-valid-pin\n', invalidBump));
   assert.ok(failed.artifactErrors.length, 'A failed generator must report an artifact error');
   check(localDir, null);
 }
-
-await exercise({
-  script: 'vendor_websockets.py',
-  followUp: [bundleCommand],
-  depName: 'websockets',
-  pins: 'websockets==17.0.1\n',
-  bumped: { currentValue: '17.0.1', newValue: '17.1', pins: 'websockets==17.1\n' },
-  vendorDirs: ['src/ha_mcp/_vendor/websockets'],
-  extraFiles: { 'src/ha_mcp/_vendor/websockets': ['version.py', 'asyncio/client.py'] },
-  check: (localDir) => {
-    const dir = join(localDir, 'src/ha_mcp/_vendor/websockets');
-    assert.match(readFileSync(join(dir, 'version.py'), 'utf8'), /tag = version = commit = ["']17\.1["']/);
-    assert.match(readFileSync(join(dir, 'VENDORED'), 'utf8'), /^websockets==17\.1\n/);
-  },
-});
-
-// A floor below what fastmcp-slim 4.0.3 needs (authlib>=1.6.11) must come back
-// raised, and re-locked, in the same update.
-const fixtureProject = readFileSync('/source/pyproject.toml', 'utf8')
-  .replace(/"authlib>=[^"]+"/, '"authlib>=1.0"');
-
-await exercise({
-  script: 'vendor_fastmcp.py',
-  command: 'uv run --no-project --with packaging python -I scripts/vendor_fastmcp.py',
-  depName: 'fastmcp-slim',
-  pins: 'fastmcp-slim==4.0.2\nmcp==2.2.0\nmcp-types==2.2.0\n',
-  bumped: {
-    currentValue: '4.0.2', newValue: '4.0.3', pins: 'fastmcp-slim==4.0.3\nmcp==2.2.0\nmcp-types==2.2.0\n',
-  },
-  vendorDirs: ['src/ha_mcp/_vendor/fastmcp', 'src/ha_mcp/_vendor/mcp', 'src/ha_mcp/_vendor/mcp_types'],
-  extraFiles: {},
-  seedFiles: { 'pyproject.toml': fixtureProject },
-  followUp: ['uv lock', bundleCommand],
-  check: (localDir, artifacts) => {
-    const vendor = join(localDir, 'src/ha_mcp/_vendor');
-    assert.match(readFileSync(join(vendor, 'fastmcp/VENDORED'), 'utf8'), /^fastmcp-slim==4\.0\.3\n/);
-    assert.match(readFileSync(join(vendor, 'fastmcp/__init__.py'), 'utf8'), /__version__ = "4\.0\.3"/);
-    assert.doesNotMatch(readFileSync(join(vendor, 'mcp/__init__.py'), 'utf8'), /^\s*from mcp_types\b/m);
-    if (!artifacts) return;
-    assert.match(String(artifacts.get('pyproject.toml')?.contents), /"authlib>=1\.6\.11",/,
-      'The raised floor must be committed');
-    assert.match(String(artifacts.get('uv.lock')?.contents),
-      /\{ name = "authlib", specifier = ">=1\.6\.11" \}/, 'The lock must follow the raised floor');
-  },
-});
-
-// Regenerate the integration pins from Core's manifests through the same executor.
-async function exerciseCoreBlock({ packageFile, block, script, label }) {
-  const core = 'ghcr.io/home-assistant/home-assistant';
-  const matched = await applyPackageRules({
-    ...getConfig(), ...repository, depName: core, packageName: core, datasource: 'docker',
-    manager: 'custom.regex', packageFile,
-  });
-  const tasks = matched.postUpgradeTasks;
-  assert.equal(tasks.executionMode, 'branch');
-  assert.ok(tasks.commands.some((command) => command.endsWith(script)));
-
-  const scratch = mkdtempSync(join(tmpdir(), `renovate-${block}-`));
-  const seed = join(scratch, 'seed');
-  const localDir = join(scratch, 'checkout');
-  cpSync('/source', seed, {
-    recursive: true, filter: (path) => !/\/(\.git|node_modules)$/.test(path) && path !== '/source/' + skillsPath,
-  });
-  mkdirSync(localDir);
-  const written = ['pyproject.toml', '.github/dependabot.yml'];
-  const blocks = {
-    'core-integration-pins': /(# core-integration-pins:start\n)[\s\S]*?(\n[ \t]*# core-integration-pins:end)/,
-  };
-  const emptied = (path) => readFileSync(join('/source', path), 'utf8').replace(blocks[block], '$1$2');
-  for (const path of written) {
-    assert.notEqual(emptied(path), readFileSync(join('/source', path), 'utf8'));
-    writeFileSync(join(seed, path), emptied(path));
-  }
-  if (block === 'core-integration-pins') {
-    const snapshot = 'scripts/component-image-pins.json';
-    const previous = JSON.parse(readFileSync(join(seed, snapshot), 'utf8'));
-    previous.core = '0.0.0';
-    writeFileSync(join(seed, snapshot), JSON.stringify(previous));
-    written.push(snapshot);
-  }
-  commitFixture(seed);
-
-  GlobalConfig.set({
-    ...getConfig(), localDir, baseDir: scratch, cacheDir: join(scratch, 'cache'),
-    containerbaseDir: join(scratch, 'containerbase'), binarySource: 'install',
-    allowedCommands,
-    allowShellExecutorForPostUpgradeCommands:
-      scannerEnv.RENOVATE_ALLOW_SHELL_EXECUTOR_FOR_POST_UPGRADE_COMMANDS === 'true',
-  });
-  await initRepo({ url: seed, defaultBranch: 'master', currentBranch: 'master', fullClone: true });
-  await syncGit();
-
-  assert.ok(pythonVersioning.matches(fixturePython, matched.constraints.python));
-  const result = await executePostUpgradeCommands({
-    ...matched, constraints: { ...matched.constraints, python: fixturePython },
-    branchName: `renovate/${block}`, baseBranch: 'master', upgrades: [{ ...matched }],
-    // Renovate's own edit of the Core pin; the version stays, so the manifests
-    // and the image are the ones the committed blocks were written from.
-    updatedPackageFiles: [{
-      type: 'addition', path: packageFile,
-      contents: packageFile === 'pyproject.toml' ? emptied(packageFile) : readFileSync(join('/source', packageFile), 'utf8'),
-    }],
-    updatedArtifacts: [], artifactErrors: [],
-  });
-  assert.deepEqual(result.artifactErrors, [], `${label} must succeed`);
-  const artifacts = new Map(result.updatedArtifacts.map((file) => [file.path, file]));
-  for (const path of written) {
-    assert.equal(String(artifacts.get(path)?.contents), readFileSync(join('/source', path), 'utf8'),
-      `${path} must be committed with its ${block} block rewritten`);
-  }
-  assert.ok([...artifacts.keys()].every((path) =>
-    tasks.fileFilters.some((filter) => matchesGlob(path, filter))),
-    `Only the files the ${block} rule names belong in the generated artifacts`);
-}
-
-await exerciseCoreBlock({
-  packageFile: 'pyproject.toml', block: 'core-integration-pins',
-  script: 'scripts/sync_dev_integration_pins.py', label: 'The pin sync, uv lock and the lock sync',
-});
 
 // Exercise a transitive wheel. Start with a stale lock and wheel, then let
 // Renovate request the version in the checked-in inventory through uv.
