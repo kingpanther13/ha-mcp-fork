@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -83,6 +84,20 @@ def bundled_module(name: str) -> ModuleType:
 def server_module(name: str) -> ModuleType:
     """Load an embedded server module from the integration's private package."""
     return bundled_module(f"ha_mcp.{name}")
+
+
+def import_embedded_fastmcp() -> None:
+    """Disable FastMCP's own logging setup only as it initializes its settings."""
+    key = "FASTMCP_LOG_ENABLED"
+    previous = os.environ.get(key)
+    os.environ[key] = "false"
+    try:
+        import_module(f"{_bundled.__name__}.ha_mcp._vendor.fastmcp")
+    finally:
+        if previous is None:
+            del os.environ[key]
+        else:
+            os.environ[key] = previous
 
 
 @cache

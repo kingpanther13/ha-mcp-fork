@@ -7,8 +7,8 @@ import pytest
 from ha_mcp.log_filters import (
     SessionDisconnectLogFilter,
     StatelessSessionLogFilter,
+    embedded_sdk_log_level,
     install_sdk_log_filters,
-    route_fastmcp_logs_to_root,
 )
 
 _TARGET_LOGGERS = {
@@ -109,93 +109,12 @@ class TestInstallSdkLogFiltersReplacesStaleGeneration:
             )
 
 
-class TestRouteFastmcpLogsToRoot:
-    """The embedded server hands FastMCP's records to HA's logging."""
-
-    def test_clears_handlers_and_enables_propagation(self) -> None:
-        logger = logging.getLogger("fastmcp")
-        saved_handlers = logger.handlers[:]
-        saved_propagate = logger.propagate
-        saved_level = logger.level
-        try:
-            logger.handlers[:] = []
-            logger.addHandler(logging.StreamHandler())
-            logger.propagate = False
-
-            route_fastmcp_logs_to_root()
-
-            assert logger.handlers == []
-            assert logger.propagate is True
-        finally:
-            logger.handlers[:] = saved_handlers
-            logger.propagate = saved_propagate
-            logger.setLevel(saved_level)
-
-    def test_the_import_time_level_is_dropped_so_home_assistant_decides(
-        self,
-    ) -> None:
-        """FastMCP's INFO level must not outrank the level HA was told to use.
-
-        With the level left at INFO, a user who runs ``logger.set_level`` for
-        ``fastmcp`` (or sets it in ``logger:``) still sees nothing below INFO.
-        ``NOTSET`` makes the logger inherit HA's configured level, exactly as
-        an integration's logger does.
-        """
-        logger = logging.getLogger("fastmcp")
-        root = logging.getLogger()
-        saved_handlers = logger.handlers[:]
-        saved_propagate = logger.propagate
-        saved_level = logger.level
-        saved_root = root.level
-        try:
-            root.setLevel(logging.WARNING)
-            logger.setLevel(logging.INFO)
-            route_fastmcp_logs_to_root()
-            assert logger.getEffectiveLevel() == logging.WARNING
-        finally:
-            logger.handlers[:] = saved_handlers
-            logger.propagate = saved_propagate
-            logger.setLevel(saved_level)
-            root.setLevel(saved_root)
-
-    def test_nothing_is_attached_to_home_assistants_handlers(self) -> None:
-        """The route must not leave a filter behind on Core's handlers.
-
-        A threshold filter installed there outlives the embedded entry's
-        unload and keeps filtering every ``fastmcp`` record process-wide.
-        """
-        root = logging.getLogger()
-        logger = logging.getLogger("fastmcp")
-        saved_handlers = root.handlers[:]
-        saved_fastmcp_handlers = logger.handlers[:]
-        saved_propagate = logger.propagate
-        saved_level = logger.level
-        try:
-            root.handlers[:] = [logging.StreamHandler()]
-            route_fastmcp_logs_to_root()
-            route_fastmcp_logs_to_root()
-            assert root.handlers[0].filters == []
-        finally:
-            root.handlers[:] = saved_handlers
-            logger.handlers[:] = saved_fastmcp_handlers
-            logger.propagate = saved_propagate
-            logger.setLevel(saved_level)
-
-    def test_install_routes_logs_only_when_embedded(
-        self, monkeypatch: pytest.MonkeyPatch
-    ) -> None:
-        from ha_mcp import config, log_filters
-
-        calls: list[bool] = []
-        monkeypatch.setattr(
-            log_filters, "route_fastmcp_logs_to_root", lambda: calls.append(True)
-        )
-
-        monkeypatch.setattr(config, "is_embedded_mode", lambda: True)
-        log_filters.install_sdk_log_filters()
-        assert calls == [True]
-
-        calls.clear()
-        monkeypatch.setattr(config, "is_embedded_mode", lambda: False)
-        log_filters.install_sdk_log_filters()
-        assert calls == []
+@pytest.mark.parametrize("level", [None, "DEBUG"])
+def test_embedded_sdk_level_restores_the_prior_thresholds(level):
+    http = logging.getLogger("mcp.server.streamable_http")
+    fast = logging.getLogger("fastmcp.server.server")
+    before = [logger.getEffectiveLevel() for logger in (http, fast)]
+    with embedded_sdk_log_level(level):
+        expected = [logging.DEBUG, logging.DEBUG] if level else before
+        assert [logger.getEffectiveLevel() for logger in (http, fast)] == expected
+    assert [logger.getEffectiveLevel() for logger in (http, fast)] == before

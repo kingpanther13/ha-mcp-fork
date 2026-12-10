@@ -594,27 +594,24 @@ class EmbeddedServerManager:
         self._register_embedded_connection(access_token)
 
         # Imported here, in the worker thread, after the connection is registered.
-        import pydantic
+        from custom_components.ha_mcp_tools._bundled.ha_mcp.log_filters import (
+            embedded_sdk_log_level,
+        )
         from custom_components.ha_mcp_tools._bundled.ha_mcp.server import (
             HomeAssistantSmartMCPServer,
         )
 
-        fastmcp = server_module("_vendor.fastmcp")
-        server_module("_vendor.fastmcp.utilities.logging").configure_logging(
-            level=fastmcp.settings.log_level,
-            tracebacks_suppress=[
-                fastmcp.__path__[0],
-                server_module("_vendor.mcp").__path__[0],
-                pydantic.__path__[0],
-            ],
-        )
-
         self._note_startup_phase("building the server")
-        server = HomeAssistantSmartMCPServer()
-        try:
-            await self._serve_http(server, _hamcp_config, stop_event, stop_requested)
-        finally:
-            await shutdown_server_resources_bounded(server)
+        settings = _hamcp_config.get_global_settings()
+        level = settings.log_level if "log_level" in settings.model_fields_set else None
+        with embedded_sdk_log_level(level):
+            server = HomeAssistantSmartMCPServer()
+            try:
+                await self._serve_http(
+                    server, _hamcp_config, stop_event, stop_requested
+                )
+            finally:
+                await shutdown_server_resources_bounded(server)
 
     async def _serve_http(
         self,
