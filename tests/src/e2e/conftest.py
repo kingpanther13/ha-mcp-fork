@@ -110,7 +110,7 @@ logger = logging.getLogger(__name__)
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session: pytest.Session) -> None:
     """Build the checkout once before workers stage it in a VM or container."""
-    if hasattr(session.config, "workerinput"):
+    if hasattr(session.config, "workerinput") or session.config.option.collectonly:
         return
     if os.environ.get("HAOS_TEST_IMAGE_PATH") or not os.environ.get(
         "HA_MCP_TEST_COMPONENT"
