@@ -1,0 +1,56 @@
+name: CR2 test verification
+on:
+  push:
+    branches: ['test/3353-cr2-tests-*']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [slow, threads, order, stable, archive, discovery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      HA_IMAGE_GHCR: ghcr.io/home-assistant/home-assistant:2026.12.1
+      TESTCONTAINERS_RYUK_DISABLED: 'true'
+      HAMCP_ENV_FILE: tests/.env.test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          submodules: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Prepare repo test environment
+        run: |
+          uv python install 3.14
+          uv sync --locked --all-extras --dev
+      - name: Set up verification for the selected finding
+        env:
+          PROBE_CASE: ${{ matrix.case }}
+        run: |
+          export CHECKED_HEAD=$(git rev-parse HEAD^)
+          echo "Reviewing $CHECKED_HEAD"
+          if [[ "$PROBE_CASE" == stable ]]; then
+            git fetch --no-tags https://github.com/homeassistant-ai/ha-mcp.git refs/tags/stable
+            git update-ref refs/tags/stable "$(git rev-parse FETCH_HEAD)"
+            echo "Upstream stable $(git rev-parse stable^{commit})"
+          fi
+          python cr2-tests-probe.py "$PROBE_CASE"
+          if [[ "$PROBE_CASE" != discovery ]]; then docker pull "$HA_IMAGE_GHCR"; fi
+      - name: Run the actual tests
+        env:
+          PROBE_CASE: ${{ matrix.case }}
+        run: |
+          cd tests
+          conflict=src/e2e/workflows/embedded/test_embedded_dependency_conflict.py
+          case "$PROBE_CASE" in
+            slow) uv run pytest -vs --tb=short "$conflict" -k embedded-first ;;
+            order|threads) uv run pytest -vs --tb=short "$conflict" -k other-first ;;
+            stable|archive) E2E_UPDATE_PATH=1 uv run pytest -vs --tb=short src/e2e/workflows/embedded/test_embedded_update_path.py -m update_path ;;
+            discovery) uv run pytest -vs --tb=short src/unit/test_ha_dev_server_entry_component_routing.py -k 'wrong_one_closed or downgraded_component' ;;
+          esac
