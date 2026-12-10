@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+const engine='/usr/local/renovate';
+const load=(name)=>import(engine+'/dist/'+name);
+const {init}=await load('logger/index.js');await init();
+const {extractPackageFile}=await load('modules/manager/custom/regex/index.js');
+const {applyPackageRules}=await load('util/package-rules/index.js');
+const {compile}=await load('util/template/index.js');
+const {getConfig}=await load('config/defaults.js');
+const {GlobalConfig}=await load('config/global.js');GlobalConfig.set(getConfig());
+const config=JSON.parse(readFileSync('/source/renovate.json'));
+const file='custom_components/ha_mcp_tools/bundle/wheels.json';
+const spec=config.customManagers.find(m=>m.managerFilePatterns?.some(p=>p.includes('bundle/wheels')));
+const body=readFileSync('/source/'+file,'utf8');
+const {deps}=await extractPackageFile(body,file,spec);
+const {parse}=createRequire(engine+'/package.json')('yaml');
+const steps=parse(readFileSync('/source/.github/workflows/renovate.yml','utf8')).jobs.renovate.steps;
+const allowed=JSON.parse(steps.find(s=>s.name==='Self-hosted Renovate').env.RENOVATE_ALLOWED_COMMANDS);
+const names=new Set();
+for (const dep of deps){
+ const matched=await applyPackageRules({...getConfig(),...config,...dep,packageFile:file,manager:'custom.regex'});
+ if(matched.enabled===false)continue;
+ const cmd=compile(matched.postUpgradeTasks.commands[0],{...matched,...dep,newValue:dep.currentValue},false);
+ console.log(dep.depName,cmd);
+ assert.ok(allowed.some(x=>new RegExp(x).test(cmd)),cmd);
+ names.add(dep.depName);
+}
+assert.ok(names.has('py_key_value_aio')&&names.has('rpds_py'));
+console.log(names.size,'updatable distributions all matched the actual command allowlist');
