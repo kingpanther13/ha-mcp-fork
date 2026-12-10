@@ -1,0 +1,67 @@
+name: Reproduce PR3362 Core channel update
+on:
+  push:
+    branches: [test/3353-core-channel-replay]
+permissions:
+  contents: read
+jobs:
+  probe:
+    name: Renovate Core 2026.12.0 to 2026.12.1 (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: wheel
+            sha: 88ec2acbcff5efa0e8b1c6e70ed3fde2a8915c6a
+          - part: runtime
+            sha: b04a14030ba1c7319c8954baf4fc03a8a0ce997c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: harness
+          persist-credentials: false
+          sparse-checkout: |
+            .github/core-channel-probe
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.sha }}
+          path: source
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Seed the last merged stable Core upgrade
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${{ matrix.sha }}"
+          mkdir -p "$RUNNER_TEMP"/{seed,result}
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/seed"
+          git -C src/ha_mcp/resources/skills-vendor archive HEAD | tar -x -C "$RUNNER_TEMP/seed/src/ha_mcp/resources/skills-vendor"
+          cd "$RUNNER_TEMP/seed"
+          sed -i 's/2026\.12\.1/2026.12.0/g' pyproject.toml .github/workflows/{pr,e2e-tests,performance-tests}.yml tests/{test_constants.py,haos_image_build/build_image.py}
+          uv run --no-project --with packaging python -I scripts/sync_dev_integration_pins.py
+          uv lock
+          uv run --no-project --with packaging python -I scripts/check_ha_constraint_alignment.py --sync-lock
+          uv run --no-project --with packaging --with pyyaml python -I scripts/bundle_component.py
+          test "$(jq -r '.core' scripts/component-image-pins.json)" = 2026.12.0
+      - name: Execute the actual Renovate host step against the official channel
+        run: |
+          cd "$RUNNER_TEMP/seed"
+          uv run --no-project --with pyyaml python -c 'import yaml; print(next(s["run"] for s in yaml.safe_load(open(".github/workflows/renovate.yml"))["jobs"]["renovate"]["steps"] if s["name"].startswith("Read the current stable")))' > "$RUNNER_TEMP/read-host.sh"
+          bash -euo pipefail "$RUNNER_TEMP/read-host.sh"
+          echo "Official stable image on host: $(jq -r .core "$RUNNER_TEMP/component-image/stable.json")"
+      - name: Run the pinned scanner's extractor, candidate filter and executor
+        working-directory: source
+        run: |
+          set -euo pipefail
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          chmod 777 "$RUNNER_TEMP/result"
+          docker run --rm -v "$PWD:/source:ro" -v "$GITHUB_WORKSPACE/harness/.github/core-channel-probe:/probe:ro" -v "$RUNNER_TEMP/seed:/seed:ro" -v "$RUNNER_TEMP/component-image:/opt/ha-mcp-image:ro" -v "$RUNNER_TEMP/result:/result" "ghcr.io/renovatebot/renovate:$engine" node /probe/3362-channel.mjs
+      - name: Verify collected snapshot and wheels against the official target image
+        run: |
+          cd "$RUNNER_TEMP/result"
+          uv run --locked python scripts/bundle_component.py --check --inspect-image
