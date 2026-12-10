@@ -63,6 +63,10 @@ def guest_disk(tmp_path, monkeypatch):
                 shutil.rmtree(guest / command[index + 1].lstrip("/"))
             elif op in ("copy-in", "copy-out"):
                 source, destination = map(Path, command[index + 1 : index + 3])
+                if op == "copy-in" and "disk-full" in failures:
+                    raise subprocess.CalledProcessError(
+                        1, command, stderr="copy-in: No space left on device"
+                    )
                 if source.name == "core.config_entries" and op in failures:
                     raise subprocess.TimeoutExpired(command, kwargs["timeout"])
                 if op == "copy-in":
@@ -102,6 +106,14 @@ def test_external_boot_reports_credential_read_failure_to_smoke(guest_disk):
 
     assert prepared == image
     assert error and "timed out" in error
+
+
+def test_component_write_failure_names_image_and_guestfish_error(guest_disk):
+    image, _, failures = guest_disk
+    failures.add("disk-full")
+    with pytest.raises(RuntimeError, match="No space left on device") as exc:
+        _prepare_haos_image(image, inaddon=False, haos_embedded=False, haos_stdio=False)
+    assert str(image) in str(exc.value)
 
 
 @pytest.mark.parametrize(

@@ -163,9 +163,8 @@ def embedded_server(
     while time.monotonic() < deadline:
         try:
             ready, session_id = _initialize(base_url)
-        except requests.exceptions.RequestException:
-            # During bring-up the webhook 404s / connection
-            # resets until mcp_webhook registers. Retry until the deadline.
+        except requests.exceptions.RequestException as err:
+            LOG.debug("Embedded webhook is not ready: %s", err)
             ready = False
         if ready:
             break

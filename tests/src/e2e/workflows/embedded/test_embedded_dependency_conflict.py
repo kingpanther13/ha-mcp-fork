@@ -38,7 +38,8 @@ _LOGGER = logging.getLogger(__name__)
 # The same public import that was downgraded under HA-MCP in issue #2239.
 # Core installs this integration's manifest requirement and executes its setup.
 _SETUP = """
-from importlib.metadata import version
+from importlib.metadata import distribution
+from pathlib import Path
 
 def check_type():
     from beartype.roar import BeartypeCallHintParamViolation
@@ -54,8 +55,11 @@ def check_type():
 
 def dependency_state():
     import uncalled_for
-    return version("uncalled-for"), {
+    dist = distribution("uncalled-for")
+    return dist.version, {
         "module": uncalled_for.__name__,
+        "origin": str(Path(uncalled_for.__file__).resolve()),
+        "installed_origin": str(dist.locate_file("uncalled_for/__init__.py").resolve()),
         "has_call_argument": hasattr(uncalled_for, "CallArgument"),
     }
 
@@ -210,6 +214,7 @@ def test_both_integrations_use_their_own_dependency(tmp_path, other_first):
         assert state["state"] == "enforced"
         assert state["attributes"]["installed_version"] == "0.2.0"
         assert state["attributes"]["module"] == "uncalled_for"
+        assert state["attributes"]["origin"] == state["attributes"]["installed_origin"]
         assert state["attributes"]["has_call_argument"] is False
 
         # FastMCP requires CallArgument. A successful tools/list proves both that

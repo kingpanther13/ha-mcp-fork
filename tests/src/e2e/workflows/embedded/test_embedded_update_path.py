@@ -13,6 +13,8 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
+from zipfile import ZipFile
 
 import pytest
 import requests
@@ -397,6 +399,17 @@ class TestEmbeddedUpdatePath:
         # custom_components so the unprivileged runner can stage the update.
         target.rename(config / "released-component")
         shutil.copytree(source, target)
+        # A release and a branch can report the same version. Only the wheel
+        # staged for this restart can register this run's tool over MCP.
+        marker = f"ha_build_probe_{uuid4().hex}"
+        with ZipFile(target / "bundle/server.whl", "a") as wheel:
+            wheel.writestr(
+                "ha_mcp/tools/tools_build_probe.py",
+                "def register_build_probe_tools(mcp, client, **kwargs):\n"
+                "    @mcp.tool()\n"
+                f"    def {marker}() -> str:\n"
+                "        return 'ok'\n",
+            )
         running.start()
         host = container.get_container_host_ip()
         base_url = f"http://{host}:{container.get_exposed_port(8123)}"
@@ -419,6 +432,7 @@ class TestEmbeddedUpdatePath:
         assert "result" in parsed, f"{parsed}\nContainer logs:\n{_dump_logs(container)}"
         tools = parsed["result"].get("tools", [])
         names = {t.get("name") for t in tools}
+        assert marker in names, "The running server did not load the staged wheel"
         # The full ha-mcp inventory (a handful would mean a truncated/wrong server).
         assert len(tools) > 60, (
             f"expected the full tool inventory, got {len(tools)}\n"

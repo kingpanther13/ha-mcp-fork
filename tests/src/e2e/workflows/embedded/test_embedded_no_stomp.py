@@ -144,6 +144,11 @@ def test_component_install_preserves_every_image_package(
     assert _embedded_initialize_ok(info["embedded_webhook_url"]), (
         "the embedded server did not answer MCP initialize after installation"
     )
+    if (config_path / "custom_components/ha_mcp_tools/bundle/server.whl").is_file():
+        added = (runtime.keys() - before.keys()) & {"ha-mcp", "ha-mcp-dev"}
+        assert not added, (
+            f"Bundled component installed server packages publicly: {added}"
+        )
     assert_image_packages_kept(
         before,
         runtime,

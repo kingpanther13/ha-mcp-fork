@@ -652,7 +652,16 @@ def stage_embedded_component_in_qcow2(
             local.write_text(json.dumps(doc), encoding="utf-8")
             write.extend([":", "copy-in", str(local), storage])
 
-        subprocess.run(write, check=True, capture_output=True, timeout=180)
+        try:
+            subprocess.run(
+                write, check=True, capture_output=True, text=True, timeout=180
+            )
+        except subprocess.CalledProcessError as err:
+            detail = (err.stderr or "").strip()[-300:]
+            raise RuntimeError(
+                f"Could not write the embedded component to {image_path} "
+                f"(guestfish exit {err.returncode}): {detail}"
+            ) from err
         return error
 
 

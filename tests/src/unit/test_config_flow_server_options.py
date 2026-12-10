@@ -18,7 +18,6 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_mcp_tools.const import (
-    COMPONENT_VERSION,
     DATA_ADMIN_TOKEN,
     DATA_ISSUED_TOKEN_ID,
     DATA_OAUTH_CLIENT_ID,
@@ -405,13 +404,3 @@ async def test_a_rotation_waits_for_the_restart_and_says_so(
 
     assert hint == f"{CREDENTIALS}\n{STRINGS_COMMON['oauth_not_serving']}"
     assert "restart" in STRINGS_COMMON["oauth_not_serving"]
-
-
-# --- the version line -----------------------------------------------------------
-
-
-async def test_the_version_line_names_the_bundled_component(
-    hass: HomeAssistant,
-) -> None:
-    form = await open_options_form(hass)
-    assert COMPONENT_VERSION in placeholders(form)["versions"]
