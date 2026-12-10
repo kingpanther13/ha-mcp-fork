@@ -161,10 +161,9 @@ def audit_dependency_graph(
         if verify_loaded is not None:
             verify_loaded(dist)
         declared_by = _dist_label(name, dist)
-        bundled_server = is_private and name == "ha-mcp"
         for requirement in _applicable_requirements(dist, extras):
             child = canonicalize_name(requirement.name)
-            if bundled_server and child in STANDALONE_ONLY_PACKAGES:
+            if is_private and name == "ha-mcp" and child in STANDALONE_ONLY_PACKAGES:
                 continue
             child_is_private = is_private and child in private
             child_dist = (private if child_is_private else shared).get(child)
@@ -194,7 +193,7 @@ def audit_dependency_graph(
             active_extras: frozenset[str] = frozenset(
                 canonicalize_name(extra) for extra in requirement.extras
             )
-            if bundled_server:
+            if is_private and name == root == "ha-mcp":
                 active_extras -= STANDALONE_ONLY_EXTRAS.get(child, frozenset())
             queue.append((child, active_extras, child_is_private))
 
@@ -513,14 +512,9 @@ def describe_dependency_failure(
         )
     elif root_exc or pinners or any(not v.bundled for v in violations):
         sentences.append(_action_sentence(pinners))
-    elif all(isinstance(error, LoadedVersionMismatch) for error in loaded_errors):
-        if loaded_errors:  # beside a bundle fault, whose Repair asks for a redownload
-            sentences.append(
-                "Restart Home Assistant to load the installed package version."
-            )
-    else:  # a restart loads the same foreign copy again
+    elif loaded_errors:  # beside a bundle fault, whose Repair asks for a redownload
         sentences.append(
-            "Update or remove whatever supplies that copy, then restart Home Assistant."
+            "Restart Home Assistant to load the installed package version."
         )
     return " ".join(sentences)
 

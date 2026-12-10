@@ -106,19 +106,6 @@ def _require_modules(missing: set[str], context: str) -> None:
         raise ValueError(f"{context}: missing {member} for rewrite {anchor!r}")
 
 
-def _apply(
-    member: str, source: str, anchor: str | re.Pattern[str], replacement: str
-) -> str:
-    """Apply one rule, failing when its anchor is gone from ``member``."""
-    if isinstance(anchor, str):  # literal text on both sides
-        count, new = source.count(anchor), source.replace(anchor, replacement)
-    else:
-        new, count = anchor.subn(replacement, source)
-    if not count:
-        raise ValueError(f"{member}: missing rewrite anchor {anchor!r}")
-    return new
-
-
 def write_relocations(wheels: list[Path], output: Path) -> None:
     """Keep locked wheel bytes intact and ship only the changed source beside them."""
     generator = load_script("vendor_fastmcp")
@@ -143,7 +130,14 @@ def write_relocations(wheels: list[Path], output: Path) -> None:
                     continue
                 new = generator.rewrite_imports(source, top_level=names, prefix=PREFIX)
                 for anchor, replacement in _RULES.get(member, {}).items():
-                    new = _apply(member, new, anchor, replacement)
+                    pattern = (
+                        re.compile(re.escape(anchor))
+                        if isinstance(anchor, str)
+                        else anchor
+                    )
+                    new, count = pattern.subn(replacement, new)
+                    if not count:
+                        raise ValueError(f"{member}: missing rewrite anchor {anchor!r}")
                 if new == source:
                     continue
                 if written.setdefault(member, new) != new:
