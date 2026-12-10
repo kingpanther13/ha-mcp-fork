@@ -204,9 +204,9 @@ asyncio.run(check())
         _, entry = await new_manager(hass, token=True)
         await esetup.async_bring_up_server(hass, entry)
 
-        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_PACKAGE_FAILED)
-        assert issue is not None and issue.translation_placeholders
-        assert "Core loaded pydantic 0.0.1" in issue.translation_placeholders["detail"]
+        issue = ir.async_get(hass).async_get_issue(DOMAIN, ISSUE_RESTART_NEEDED)
+        assert issue and issue.is_fixable and issue.data
+        assert "Core loaded pydantic 0.0.1" in issue.data["detail"]
         assert DATA_MANAGER not in hass.data.get(DOMAIN, {})
 
     async def test_package_failure_files_package_issue_and_skips_webhook(

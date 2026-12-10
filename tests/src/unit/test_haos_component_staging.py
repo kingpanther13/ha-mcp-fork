@@ -87,10 +87,7 @@ def guest_disk(tmp_path, monkeypatch):
     return image, component, failures
 
 
-def test_reused_worker_image_replaces_stale_component(guest_disk):
-    image, installed, _ = guest_disk
-    _prepare_haos_image(image, inaddon=False, haos_embedded=False, haos_stdio=False)
-
+def assert_component_refreshed(installed: Path) -> None:
     assert not (installed / "stale-wheel.whl").exists()
     checkout = Path(__file__).resolve().parents[3] / "custom_components/ha_mcp_tools"
     inventory = json.loads((checkout / "bundle/wheels.json").read_bytes())
@@ -100,8 +97,14 @@ def test_reused_worker_image_replaces_stale_component(guest_disk):
         ).read_bytes()
 
 
+def test_reused_worker_image_replaces_stale_component(guest_disk):
+    image, installed, _ = guest_disk
+    _prepare_haos_image(image, inaddon=False, haos_embedded=False, haos_stdio=False)
+    assert_component_refreshed(installed)
+
+
 def test_external_boot_reports_credential_read_failure_to_smoke(guest_disk):
-    image, _, failures = guest_disk
+    image, installed, failures = guest_disk
     failures.add("copy-out")
 
     prepared, error = _prepare_haos_image(
@@ -110,6 +113,7 @@ def test_external_boot_reports_credential_read_failure_to_smoke(guest_disk):
 
     assert prepared == image
     assert error and "timed out" in error
+    assert_component_refreshed(installed)
 
 
 def test_component_write_failure_names_image_and_guestfish_error(guest_disk):

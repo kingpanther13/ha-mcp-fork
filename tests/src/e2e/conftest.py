@@ -109,9 +109,11 @@ logger = logging.getLogger(__name__)
 
 @pytest.hookimpl(tryfirst=True)
 def pytest_sessionstart(session: pytest.Session) -> None:
-    """Build once before HAOS workers copy the checkout into their VM overlays."""
-    if os.environ.get("HAOS_TEST_IMAGE_PATH") and not hasattr(
-        session.config, "workerinput"
+    """Build the checkout once before workers stage it in a VM or container."""
+    if hasattr(session.config, "workerinput"):
+        return
+    if os.environ.get("HAOS_TEST_IMAGE_PATH") or not os.environ.get(
+        "HA_MCP_TEST_COMPONENT"
     ):
         root = Path(__file__).resolve().parents[3]
         subprocess.run(

@@ -171,8 +171,7 @@ def unanswered_failure(port: int) -> str:
     changed on disk since Home Assistant started (blocking: reads metadata)."""
     message = (
         f"The HA-MCP in-process server accepts connections on port {port} but "
-        "answers no request: a package it uses was replaced on disk after Home "
-        "Assistant loaded it. Restart Home Assistant."
+        "answers no request. Restart Home Assistant."
     )
     try:
         changed = _changed_packages()
@@ -181,7 +180,9 @@ def unanswered_failure(port: int) -> str:
             "Could not collect changed packages for the restart Repair", exc_info=True
         )
         return message
-    return f"{message} Loaded packages changed since Home Assistant started: {', '.join(changed) or 'none found'}."
+    if changed:
+        return f"{message} Loaded packages changed since Home Assistant started: {', '.join(changed)}."
+    return message
 
 
 def _changed_packages() -> list[str]:

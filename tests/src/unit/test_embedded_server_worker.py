@@ -321,10 +321,17 @@ async def test_private_sdk_log_level_follows_core_until_saved_in_settings_ui(
         ]
 
     async with running_server(hass) as (mgr, entry):
-        for level in (logging.ERROR, logging.WARNING):
-            caplog.set_level(level, logger="fastmcp")
-            caplog.set_level(level, logger="custom_components.ha_mcp_tools")
-            assert effective_levels() == [level] * 3
+        for fastmcp_level, integration_level in (
+            (logging.WARNING, logging.ERROR),
+            (logging.ERROR, logging.WARNING),
+        ):
+            caplog.set_level(fastmcp_level, logger="fastmcp")
+            caplog.set_level(integration_level, logger="custom_components.ha_mcp_tools")
+            assert effective_levels() == [
+                fastmcp_level,
+                integration_level,
+                integration_level,
+            ]
         path = entry.data[DATA_SECRET_PATH] + "/api/settings/advanced"
         async with (
             aiohttp.ClientSession() as session,
@@ -337,7 +344,7 @@ async def test_private_sdk_log_level_follows_core_until_saved_in_settings_ui(
 
     async with running_server(hass):
         assert effective_levels() == [logging.DEBUG] * 3
-    assert effective_levels() == [logging.WARNING] * 3
+    assert effective_levels() == [logging.ERROR, logging.WARNING, logging.WARNING]
 
 
 async def test_the_sdk_log_filters_are_installed(

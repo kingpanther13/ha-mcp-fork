@@ -138,7 +138,7 @@ def _entry_type(entry: ConfigEntry) -> str:
     return str(entry.data.get(CONF_ENTRY_TYPE) or ENTRY_TYPE_TOOLS)
 
 
-def _installed_server_version() -> str | None:
+def installed_server_version() -> str | None:
     """Read the physical wheel's version independently of the Marketplace stamp."""
     try:
         with ZipFile(bundled_server.BUNDLE / "server.whl") as wheel:
@@ -173,7 +173,7 @@ async def _async_server_summary(
     return {
         "expected_server_version": BUNDLED_SERVER_VERSION,
         "installed_server_version": await hass.async_add_executor_job(
-            _installed_server_version
+            installed_server_version
         ),
         "access_enabled": access_enabled(entry),
         "running": server_running(hass),

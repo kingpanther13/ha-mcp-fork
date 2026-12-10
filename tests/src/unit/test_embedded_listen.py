@@ -245,6 +245,7 @@ async def test_a_server_that_answers_no_request_asks_for_a_restart(
         await manager.async_start()
 
     assert exc.value.kind == "restart"
+    assert "a package it uses was replaced" not in str(exc.value)
     assert manager.is_running is False
 
 

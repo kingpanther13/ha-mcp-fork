@@ -70,6 +70,7 @@ from .dependency_diagnostics import (
     describe_dependency_failure,
     find_pinning_integrations,
     requirement_forces_conflict,
+    restart_resolves_conflict,
     root_import_failure,
 )
 from .embedded_listen import (
@@ -393,12 +394,15 @@ class EmbeddedServerManager:
         )
         if violations or loaded_errors:
             shared = [violation for violation in violations if not violation.bundled]
+            errors = tuple(loaded_errors.values())
             detail = describe_dependency_failure(
                 None,
                 violations,
                 self._pinning_integrations(shared),
-                loaded_errors=tuple(loaded_errors.values()),
+                loaded_errors=errors,
             )
+            if restart_resolves_conflict(violations, errors):
+                raise EmbeddedServerError(detail, kind="restart")
             raise EmbeddedServerError(
                 detail,
                 kind="dependency" if len(shared) == len(violations) else "package",

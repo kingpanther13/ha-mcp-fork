@@ -469,6 +469,17 @@ def root_import_failure(exc: BaseException) -> BaseException:
     return deepest if deepest is not None else exc
 
 
+def restart_resolves_conflict(
+    violations: list[DependencyViolation], loaded_errors: tuple[ImportError, ...]
+) -> bool:
+    """A restart suffices when only in-memory package versions are stale."""
+    return (
+        bool(loaded_errors)
+        and not violations
+        and all(isinstance(error, LoadedVersionMismatch) for error in loaded_errors)
+    )
+
+
 def describe_dependency_failure(
     root_exc: BaseException | None,
     violations: list[DependencyViolation],
@@ -493,11 +504,7 @@ def describe_dependency_failure(
     sentences += [_pinner_sentence(pinner) for pinner in pinners]
     if not sentences:
         return "No dependency conflict was detected."
-    if (
-        loaded_errors
-        and not violations
-        and all(isinstance(error, LoadedVersionMismatch) for error in loaded_errors)
-    ):
+    if restart_resolves_conflict(violations, loaded_errors):
         sentences.append(
             "Restart Home Assistant to load the installed package version."
         )

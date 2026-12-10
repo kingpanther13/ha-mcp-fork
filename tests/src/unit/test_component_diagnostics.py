@@ -675,6 +675,19 @@ def _damage_server_wheel(path: Path) -> None:
         file.write(b"\x07")  # Reserved block type.
 
 
+def test_embedded_version_report_sees_wheel_downloaded_before_restart(
+    server_wheel: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ha_mcp.tools.server_version import running_version_report
+
+    monkeypatch.setenv("HA_MCP_EMBEDDED", "1")
+    fields, warnings = running_version_report()
+    assert fields["installed_version"] == "1.2.3"
+    assert fields["server_version"] != fields["installed_version"]
+    assert fields["version_mismatch"]
+    assert any("restart Home Assistant" in warning for warning in warnings)
+
+
 async def test_damaged_server_wheel_still_allows_diagnostics(
     hass: HomeAssistant, hass_client: ClientSessionGenerator, server_wheel: Path
 ) -> None:

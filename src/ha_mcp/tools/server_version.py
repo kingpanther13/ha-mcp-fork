@@ -20,11 +20,12 @@ logger = logging.getLogger(__name__)
 
 
 def detect_installed_version() -> str | None:
-    """Return the installed ha-mcp version as ``get_version`` resolves it now.
+    """Read the installed wheel in Core or the standalone package version."""
+    if is_embedded():
+        from custom_components.ha_mcp_tools.diagnostics import installed_server_version
 
-    That is the package metadata on disk, or ``HA_MCP_BUILD_VERSION`` when set.
-    None when it cannot be read.
-    """
+        return installed_server_version()
+
     try:
         importlib.invalidate_caches()
     except KeyError as e:

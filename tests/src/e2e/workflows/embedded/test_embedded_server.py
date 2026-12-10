@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import os
 import shutil
 import tempfile
 import time
@@ -74,7 +75,8 @@ def _seed_config(config_path: Path, *, server_disabled: bool = False) -> None:
 
     dest = config_path / "custom_components" / _DOMAIN
     dest.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(_INTEGRATION_SRC, dest, dirs_exist_ok=True)
+    component = os.environ.get("HA_MCP_TEST_COMPONENT") or _INTEGRATION_SRC
+    shutil.copytree(component, dest, dirs_exist_ok=True)
 
     storage_file = config_path / ".storage" / "core.config_entries"
     data = json.loads(storage_file.read_text())
