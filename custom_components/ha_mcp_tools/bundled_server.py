@@ -103,7 +103,7 @@ def _publish(
         if group == "server":
             # Marketplace can replace the files while Core still has the
             # previous component loaded and has yet to start its server.
-            server = next(distributions(name="ha-mcp", path=[pure]), None)
+            server = next(iter(distributions(name="ha-mcp", path=[pure])), None)
             version = server.version if server else None
             if version != BUNDLED_SERVER_VERSION:
                 raise ImportError(
