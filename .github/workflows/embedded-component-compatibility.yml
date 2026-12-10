@@ -1,9 +1,8 @@
 name: Embedded component compatibility
 
 on:
-  schedule:
-    - cron: "41 3 * * *"
-  workflow_dispatch:
+  push:
+    branches: [gate/p3353-r2b-component-compatibility]
 
 permissions:
   contents: read
