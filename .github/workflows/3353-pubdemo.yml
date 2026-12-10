@@ -1,0 +1,116 @@
+name: Disposable Marketplace bundle proof
+on:
+  push:
+    branches:
+      - test/3353-pubdemo-main
+      - test/3353-pubdemo-a
+      - test/3353-pubdemo-stable
+      - test/3353-pubdemo-dev
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.11"
+      - name: Stamp release fixture before building
+        if: endsWith(github.ref, '-stable') || endsWith(github.ref, '-dev')
+        run: |
+          version=9.5.3353
+          if [[ "$GITHUB_REF_NAME" = *-dev ]]; then version=9.5.3354.dev1; fi
+          uv version --frozen "$version"
+          sed -i 's/^MIN_COMPONENT_VERSION = "9.5.0"/MIN_COMPONENT_VERSION = "'"${version%.dev*}"'"/' src/ha_mcp/tools/tools_filesystem.py
+          uv run --no-project --python 3.14 python scripts/stamp_component_version.py --component-dir custom_components/ha_mcp_tools --version "${version%.dev*}" --pin "$version"
+          uv lock
+      - name: Build twice and verify all committed dependency inputs
+        run: |
+          uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --prepare-server
+          uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check
+          sha256sum custom_components/ha_mcp_tools/bundle/{server.whl,private-imports.zip} | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Export the two generated files and any release stamps
+        run: |
+          mkdir -p "$RUNNER_TEMP/stage"
+          cd "$GITHUB_WORKSPACE"
+          cp custom_components/ha_mcp_tools/bundle/{private-imports.zip,server.whl} "$RUNNER_TEMP/stage/"
+          git diff --binary -- pyproject.toml uv.lock src/ha_mcp/tools/tools_filesystem.py custom_components/ha_mcp_tools/{manifest.json,const.py} > "$RUNNER_TEMP/stage/stamp.patch"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: built
+          path: ${{ runner.temp }}/stage/
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: disposable-3353-writes-${{ github.ref_name }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: built
+          path: ${{ runner.temp }}/built
+      - name: Publish exact input as a master refresh, Marketplace preview, or tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$GITHUB_REPOSITORY" = kingpanther13/ha-mcp-fork
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          gh auth setup-git
+          input=$(git ls-remote origin "refs/heads/$GITHUB_REF_NAME" | cut -f1)
+          if [[ "$input" != "$GITHUB_SHA" ]]; then echo 'Superseded source SHA'; exit 0; fi
+          dir=custom_components/ha_mcp_tools
+          case "$GITHUB_REF_NAME" in
+            test/3353-pubdemo-main) mode=main ;;
+            test/3353-pubdemo-a) mode=preview ;;
+            test/3353-pubdemo-stable) mode=stable; tag=v9.5.3353 ;;
+            test/3353-pubdemo-dev) mode=dev; tag=v9.5.3354-dev.1 ;;
+            *) exit 1 ;;
+          esac
+          if [[ "$mode" = stable || "$mode" = dev ]]; then
+            git apply --index "$RUNNER_TEMP/built/stamp.patch"
+          else
+            test ! -s "$RUNNER_TEMP/built/stamp.patch"
+          fi
+          cp "$RUNNER_TEMP/built"/{server.whl,private-imports.zip} "$dir/bundle/"
+          git add "$dir/bundle/server.whl" "$dir/bundle/private-imports.zip"
+          if [[ "$mode" = preview ]]; then
+            # Publish only Marketplace install data. Never put a contributor workflow on the preview ref.
+            tree=$(git write-tree)
+            export GIT_INDEX_FILE="$RUNNER_TEMP/marketplace-index"
+            git read-tree --empty
+            git read-tree --prefix="$dir/" "$tree:$dir"
+            git update-index --add --cacheinfo "100644,$(git rev-parse "$tree:hacs.json"),hacs.json"
+            target=test/3353-pubdemo-preview-a
+            parent=()
+            if git show-ref --verify -q "refs/remotes/origin/$target"; then parent=(-p "refs/remotes/origin/$target"); fi
+            out=$(git commit-tree "$(git write-tree)" "${parent[@]}" -m "Marketplace preview of $GITHUB_SHA")
+            git push origin "$out:refs/heads/$target"
+          elif [[ "$mode" = main ]]; then
+            if git diff --cached --quiet; then echo 'Source bundle already current'; exit 0; fi
+            git commit -m "chore(internal): regenerate source bundle for $GITHUB_SHA"
+            out=$(git rev-parse HEAD)
+            git push origin "HEAD:refs/heads/$GITHUB_REF_NAME"
+          else
+            git commit -m "chore(internal): stamp Marketplace proof $tag from $GITHUB_SHA"
+            out=$(git rev-parse HEAD)
+            git tag "$tag"
+            git push --atomic origin "HEAD:refs/heads/$GITHUB_REF_NAME" "refs/tags/$tag"
+            extra=()
+            if [[ "$mode" = dev ]]; then extra+=(--prerelease); fi
+            gh release create "$tag" --verify-tag --latest=false "${extra[@]}" --title "Disposable Marketplace proof $tag" --notes "Fork-only install proof from $GITHUB_SHA."
+          fi
+          echo "Published $mode input $GITHUB_SHA as $out" | tee -a "$GITHUB_STEP_SUMMARY"

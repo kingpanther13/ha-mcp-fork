@@ -210,12 +210,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     parser.add_argument(
+        "--prepare-server",
+        action="store_true",
+        help="Verify locked dependency inputs and build the two source-derived files",
+    )
+    parser.add_argument(
         "--inspect-image",
         action="store_true",
         help="Compare the recorded pins with the official image",
     )
     args = parser.parse_args()
-    refresh_dependencies(check=args.check, inspect_image=args.inspect_image)
+    refresh_dependencies(
+        check=args.check or args.prepare_server, inspect_image=args.inspect_image
+    )
     subprocess.run(
         [
             "git",
