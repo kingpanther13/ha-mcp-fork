@@ -346,10 +346,10 @@ def test_the_push_allowlist_covers_exactly_the_pipeline_outputs() -> None:
         for match in re.finditer(r"^\s*([^\s\"$(]+)\)\s*(?:;;)?\s*$", push_run, re.M)
     }
     assert labels == {
-        "src/ha_mcp/settings_ui/locales/*",
-        "custom_components/ha_mcp_tools/translations/*",
-        "homeassistant-addon/translations/*",
-        "homeassistant-addon-dev/translations/*",
+        "src/ha_mcp/settings_ui/locales/*.json",
+        "custom_components/ha_mcp_tools/translations/*.json",
+        "homeassistant-addon/translations/*.yaml",
+        "homeassistant-addon-dev/translations/*.yaml",
         "tests/src/unit/locale_source_baseline.json",
         "tests/src/unit/locale_sync_progress.json",
         "*",
@@ -385,6 +385,22 @@ def test_the_push_allowlist_covers_exactly_the_pipeline_outputs() -> None:
         "generated block derives from en.json alone), and staging it "
         "reopens the code-smuggling channel"
     )
+
+
+def test_the_push_uses_the_wheel_from_the_read_only_build() -> None:
+    jobs = _workflow()["jobs"]
+    build, push = jobs["bundle"], jobs["push"]
+    assert "bundle" in push["needs"]
+    assert "needs.bundle.result == 'success'" in push["if"]
+    assert all("secrets." not in str(step) for step in build["steps"])
+    checkout = next(s for s in build["steps"] if "checkout@" in s.get("uses", ""))
+    assert checkout["with"]["submodules"] is True
+    assert checkout["with"]["persist-credentials"] is False
+    upload = next(s for s in build["steps"] if "upload-artifact@" in s.get("uses", ""))
+    assert ".outputs.artifact-id" in build["outputs"]["artifact_id"]
+    assert f"steps.{upload['id']}." in build["outputs"]["artifact_id"]
+    inputs = [s.get("with", {}).get("artifact-ids") for s in push["steps"]]
+    assert "${{ needs.bundle.outputs.artifact_id }}" in inputs
 
 
 def test_the_translate_checkout_persists_no_credential() -> None:

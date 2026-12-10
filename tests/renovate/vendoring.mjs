@@ -42,6 +42,22 @@ const git = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { encodi
 // authenticated lookup; this fixture does not test that external lookup.
 const fixturePython = '3.14.2';
 
+// Renovate identifies a submodule by its checkout path, while its packageName
+// is the remote URL. Only the skills gitlink contributes files to the wheel.
+for (const path of ['src/ha_mcp/resources/skills-vendor', 'other/submodule']) {
+  const matched = await applyPackageRules({
+    ...getConfig(), ...repository, manager: 'git-submodules', datasource: 'git-refs',
+    packageFile: '.gitmodules', depName: path, packageName: 'https://github.com/homeassistant-ai/skills.git',
+  });
+  if (path === 'other/submodule') {
+    assert.deepEqual(matched.postUpgradeTasks.commands, []);
+  } else {
+    assert.deepEqual(matched.postUpgradeTasks.commands, [bundleCommand]);
+    assert.ok(matched.postUpgradeTasks.fileFilters.some((pattern) =>
+      matchesGlob('custom_components/ha_mcp_tools/bundle/server.whl', pattern)));
+  }
+}
+
 async function exercise({
   script, command = `python3 -I scripts/${script}`, depName, pins, bumped, vendorDirs, extraFiles,
   packageFile = pinFile, seedFiles = {}, followUp = [], check, invalidBump,

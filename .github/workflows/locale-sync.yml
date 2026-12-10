@@ -47,10 +47,11 @@ name: Locale Sync
 # is down is a human: hand-translate, run generate_locales.py +
 # update_locale_baseline.py, and open an ordinary PR — hand-edits always win.
 #
-# Two jobs on purpose, as blast-radius reduction: the translate job executes
+# The translate job executes
 # everything `uv sync` resolves (a supply chain of hundreds of packages) and
 # holds no credential beyond the rotatable API key for its free-tier Gemini
-# project; the push job runs on a fresh runner against a fresh clone, executes
+# project. A separate read-only job builds the server wheel from a clean
+# checkout and the settings catalogs. The push job runs against a fresh clone, executes
 # only git (no hooks or project code), and refuses any patch touching files
 # outside the locale allowlist — data-only catalogs; settings_js/ is deliberately
 # not exportable (see the export step). A compromised dependency in the
@@ -324,9 +325,47 @@ jobs:
         fi
         exit 1
 
+  bundle:
+    name: Package the translated settings catalogs
+    needs: translate
+    # Partial translations can be published under the checks in the push job.
+    if: ${{ !cancelled() && needs.translate.outputs.have_patch == 'true' }}
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_id: ${{ steps.wheel.outputs.artifact-id }}
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        name: locale-sync-patch
+        path: ${{ runner.temp }}
+    - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        # renovate: datasource=github-releases depName=astral-sh/uv
+        version: "0.13.11"
+    - name: Build the wheel from the trusted source and catalog data
+      id: refresh_bundle
+      env:
+        SOURCE_DATE_EPOCH: "315532800"
+      run: |
+        git apply --index --include='src/ha_mcp/settings_ui/locales/*.json' "$RUNNER_TEMP/locale-sync.patch"
+        # JSON data and deletions are the only patch inputs to this build.
+        git diff --cached --raw --no-renames | awk '$2 != "100644" && $2 != "000000" {bad=1} END {exit bad}'
+        uv build --wheel --out-dir "$RUNNER_TEMP/locale-build"
+        cp "$RUNNER_TEMP"/locale-build/*.whl "$RUNNER_TEMP/server.whl"
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      id: wheel
+      with:
+        name: locale-sync-server-wheel-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/server.whl
+        retention-days: 1
+
   push:
     name: Push translations to master
-    needs: translate
+    needs: [translate, bundle]
     # always(): partial progress from a failed translate run must still land
     # (that is the resumability story). The one state that must NOT land is a
     # completed run whose CONTENT verification failed — the translations are
@@ -338,6 +377,7 @@ jobs:
     # the translate job without blocking the push.
     if: >-
       always() &&
+      needs.bundle.result == 'success' &&
       needs.translate.result != 'skipped' &&
       needs.translate.result != 'cancelled' &&
       needs.translate.outputs.have_patch == 'true' &&
@@ -395,6 +435,13 @@ jobs:
         name: locale-sync-patch
         path: ${{ runner.temp }}
 
+    - name: Download the wheel from the trusted build
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+      with:
+        artifact-ids: ${{ needs.bundle.outputs.artifact_id }}
+        path: ${{ runner.temp }}/locale-sync-wheel
+        merge-multiple: true
+
     - name: Verify, apply, commit, push
       # Runs only git and coreutils on a fresh clone — no project code, no
       # hooks. The allowlist check caps what a hijacked translate job could
@@ -434,10 +481,10 @@ jobs:
         git diff --staged --name-only --no-renames > /tmp/staged-files
         while IFS= read -r f; do
           case "$f" in
-            src/ha_mcp/settings_ui/locales/*) ;;
-            custom_components/ha_mcp_tools/translations/*) ;;
-            homeassistant-addon/translations/*) ;;
-            homeassistant-addon-dev/translations/*) ;;
+            src/ha_mcp/settings_ui/locales/*.json) ;;
+            custom_components/ha_mcp_tools/translations/*.json) ;;
+            homeassistant-addon/translations/*.yaml) ;;
+            homeassistant-addon-dev/translations/*.yaml) ;;
             tests/src/unit/locale_source_baseline.json) ;;
             tests/src/unit/locale_sync_progress.json) ;;
             *)
@@ -446,6 +493,10 @@ jobs:
               ;;
           esac
         done < /tmp/staged-files
+        git diff --staged --raw --no-renames | awk '$2 != "100644" && $2 != "000000" {bad=1} END {exit bad}'
+        wheel=custom_components/ha_mcp_tools/bundle/server.whl
+        cp "$RUNNER_TEMP/locale-sync-wheel/server.whl" "$wheel"
+        git add "$wheel"
         git config user.name "github-actions[bot]"
         git config user.email "github-actions[bot]@users.noreply.github.com"
         git commit -m "chore(internal): machine-translate locale updates"
