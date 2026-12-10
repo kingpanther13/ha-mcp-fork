@@ -209,14 +209,9 @@ def _instance_identity() -> dict[str, Any]:
 def websockets_dependency_state() -> dict[str, Any]:
     """Report the vendored websockets copy plus the shared copy's state.
 
-    ha-mcp runs on its private ``ha_mcp._vendor.websockets``, immune to the
-    shared site-packages copy that ~20 HA integration libraries contend
-    over (#2135/#2146). The vendored version proves what the server
-    actually runs; the shared copy's metadata version is ecosystem context
-    for triage (a torn shared copy no longer affects ha-mcp, but still
-    breaks the integrations that use it). Any probe failure is captured as
-    data — the bug-report path itself must never break on a broken
-    dependency.
+    The vendored version identifies the code the server runs. The public
+    distribution's metadata helps diagnose conflicts affecting other integrations
+    (#2135/#2146). Report lookup errors as diagnostic data.
     """
     state: dict[str, Any] = {}
     vendor_name = importlib.util.resolve_name(".._vendor.websockets", __package__)
