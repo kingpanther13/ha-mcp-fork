@@ -41,7 +41,7 @@ _DESCRIPTION = (
     "cannot be verified."
 )
 _QUERY_DESCRIPTION = (
-    "Marketplace preview A: entity name fragment, free-text configuration term, or exact entity_id. "
+    "Marketplace preview A2: entity name fragment, free-text configuration term, or exact entity_id. "
     "Use an exact entity_id for reference "
     "checks before a rename or deletion. Omit to enumerate entities by "
     "domain_filter, area_filter, and/or state_filter."
