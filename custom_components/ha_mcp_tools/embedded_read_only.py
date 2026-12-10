@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import sys
 import threading
+import zlib
 from collections.abc import Mapping
 from pathlib import Path
 from types import ModuleType
@@ -45,7 +46,7 @@ def _runtime_config() -> ModuleType:
         try:
             package = bundled_server.BUNDLE / "server.whl" / "ha_mcp"
             spec = zipimporter(str(package)).find_spec(RUNTIME_CONFIG_MODULE)
-        except (ImportError, OSError, ValueError) as err:
+        except (ImportError, OSError, ValueError, zlib.error) as err:
             raise ReadOnlyStateError(
                 f"the bundled server wheel is unreadable: {err}"
             ) from err

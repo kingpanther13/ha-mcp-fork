@@ -13,7 +13,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 from types import SimpleNamespace
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import pytest
 from homeassistant.components.switch.const import DATA_COMPONENT
@@ -142,6 +142,30 @@ def test_a_server_wheel_without_runtime_config_stops_the_start(
     )
 
     with pytest.raises(ReadOnlyStateError, match="no runtime configuration helper"):
+        load_runtime_config()
+
+
+def test_a_corrupt_runtime_config_in_the_server_wheel_stops_the_start(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    member = "ha_mcp/runtime_config.py"
+    wheel = tmp_path / "server.whl"
+    with ZipFile(wheel, "w", ZIP_DEFLATED) as damaged:
+        damaged.writestr("ha_mcp/__init__.py", "")
+        damaged.writestr(member, "".join(f"LINE_{n} = {n}\n" for n in range(400)))
+        start = damaged.getinfo(member).header_offset
+    data = bytearray(wheel.read_bytes())
+    # Past the local header and name: inside the compressed stream.
+    data[start + 30 + len(member) + 20] ^= 0xFF
+    wheel.write_bytes(bytes(data))
+    monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+    monkeypatch.delitem(
+        sys.modules,
+        "custom_components.ha_mcp_tools._bundled.ha_mcp.runtime_config",
+        raising=False,
+    )
+
+    with pytest.raises(ReadOnlyStateError, match="server wheel is unreadable"):
         load_runtime_config()
 
 
