@@ -63,7 +63,11 @@ def guest_disk(tmp_path, monkeypatch):
                 shutil.rmtree(guest / command[index + 1].lstrip("/"))
             elif op in ("copy-in", "copy-out"):
                 source, destination = map(Path, command[index + 1 : index + 3])
-                if op == "copy-in" and "disk-full" in failures:
+                if (
+                    op == "copy-in"
+                    and source.name == "ha_mcp_tools"
+                    and "disk-full" in failures
+                ):
                     raise subprocess.CalledProcessError(
                         1, command, stderr="copy-in: No space left on device"
                     )

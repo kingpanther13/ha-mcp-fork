@@ -29,6 +29,7 @@ from zipfile import BadZipFile, ZipFile
 from zipimport import zipimporter
 
 from . import _bundled
+from .const import BUNDLED_SERVER_VERSION
 from .native_bundle import native_directory
 
 BUNDLE = Path(__file__).parent / "bundle"
@@ -99,6 +100,17 @@ def _publish(
                 f"Could not create a temporary bundle directory: {err}"
             ) from err
         _extract(list(wheels), Path(pure))
+        if group == "server":
+            # Marketplace can replace the files while Core still has the
+            # previous component loaded and has yet to start its server.
+            server = next(distributions(name="ha-mcp", path=[pure]), None)
+            version = server.version if server else None
+            if version != BUNDLED_SERVER_VERSION:
+                raise ImportError(
+                    f"The loaded component expects server {BUNDLED_SERVER_VERSION}, "
+                    f"but the bundled wheel contains {version or 'no version'}. "
+                    "Restart Home Assistant to load the installed component."
+                )
         paths = [pure]
         if native:
             # Core installs the component at <config>/custom_components/ha_mcp_tools.
