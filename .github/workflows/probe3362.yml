@@ -1,0 +1,40 @@
+name: Wheel Core bump reproduction
+on:
+  push:
+    branches: ['test/3353-core-bump-*']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: '0.13.11'
+      - name: Prepare a valid wheel-branch seed on the preceding stable Core
+        run: |
+          set -euxo pipefail
+          mkdir "$RUNNER_TEMP"/{seed,snapshot,result}
+          git archive HEAD^ | tar -x -C "$RUNNER_TEMP/seed"
+          cd "$RUNNER_TEMP/seed"
+          sed -i 's/homeassistant==2026.12.1"/homeassistant==2026.12.0"/g' pyproject.toml
+          uv run --no-project --with packaging python -I scripts/sync_dev_integration_pins.py
+          uv lock
+          uv run --no-project --with packaging python -I scripts/check_ha_constraint_alignment.py --sync-lock
+          uv run --no-project --with packaging python -I scripts/bundle_component.py
+          test "$(jq -r .core scripts/component-image-pins.json)" = 2026.12.0
+          docker image rm ghcr.io/home-assistant/home-assistant:2026.12.0
+          docker run --rm -i --network=none --entrypoint python ghcr.io/home-assistant/home-assistant:2026.12.1 - < scripts/component_image.py > "$RUNNER_TEMP/snapshot/stable.json"
+      - name: Run the pinned Renovate post-upgrade executor
+        run: |
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          chmod 777 "$RUNNER_TEMP/result"
+          docker run --rm -v "$PWD:/source:ro" -v "$RUNNER_TEMP/seed:/seed:ro" -v "$RUNNER_TEMP/snapshot:/opt/ha-mcp-image:ro" -v "$RUNNER_TEMP/result:/result" "ghcr.io/renovatebot/renovate:$engine" node /source/fixture3362.mjs
+      - name: Check the collected update using PR Fast Checks
+        run: |
+          cd "$RUNNER_TEMP/result"
+          uv run --locked python scripts/bundle_component.py --check --inspect-image
