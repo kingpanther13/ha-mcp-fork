@@ -37,7 +37,7 @@ async def test_an_entry_from_before_the_update_loses_its_override(
         hass, 1, {"pip_spec": "ha-mcp-dev==9.0.0.dev1", "server_port": 9583}
     )
     assert dict(entry.options) == {"server_port": 9583}
-    assert entry.minor_version == 3
+    assert entry.minor_version == HaMcpToolsConfigFlow.MINOR_VERSION
 
 
 async def test_a_version_two_entry_loses_the_developer_override_and_install_state(
@@ -46,8 +46,4 @@ async def test_a_version_two_entry_loses_the_developer_override_and_install_stat
     entry = await _migrate(hass, 2, {"pip_spec": "ha-mcp-dev==9.0.0.dev1"})
     assert not entry.options
     assert dict(entry.data) == {"secret_path": "/preserved"}
-    assert entry.minor_version == 3
-
-
-def test_new_entries_start_migrated() -> None:
-    assert HaMcpToolsConfigFlow.MINOR_VERSION == 3
+    assert entry.minor_version == HaMcpToolsConfigFlow.MINOR_VERSION

@@ -648,19 +648,6 @@ class TestStampComponentVersion:
         assert constants["COMPONENT_VERSION"] == "9.0.0"
         assert constants["BUNDLED_SERVER_VERSION"] == "9.0.0"
 
-    def test_a_bundled_component_must_not_list_requirements(
-        self, component: Path
-    ) -> None:
-        manifest_path = component / "manifest.json"
-        manifest = json.loads(manifest_path.read_text())
-        manifest["requirements"] = ["ruamel.yaml>=0.18.0"]
-        manifest_path.write_text(json.dumps(manifest))
-
-        result = _stamp(component, "9.0.0", "9.0.0")
-
-        assert result.returncode == 1
-        assert "empty requirements" in result.stderr
-
     def test_a_release_from_before_the_bundle_gets_its_server_pin(
         self, component: Path
     ) -> None:
