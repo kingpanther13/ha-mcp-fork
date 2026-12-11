@@ -231,7 +231,7 @@ jobs:
               # A failed lookup fails the job: the branch stays for the next run.
               state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)
               if [ "$state" = closed ]; then
-                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/${ref#refs/}"
-                echo "Deleted ${ref#refs/}"
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/$ref"
+                echo "Deleted $ref"
               fi
             done
