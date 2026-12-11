@@ -57,9 +57,15 @@ def test_a_rewrite_whose_module_left_the_bundle_stops_generation(tmp_path):
         bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
 
 
-def test_the_server_archive_was_built_from_this_checkout():
+def test_the_server_archive_was_built_from_this_checkout(monkeypatch):
     """The committed archive is master's; CI builds this checkout's before the tests."""
     from custom_components.ha_mcp_tools.diagnostics import installed_server_source
+
+    # The unit job's container does not own the checkout, and the suite hides
+    # the global git config that says it is safe to read.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(bundle.ROOT))
 
     assert installed_server_source() == bundle.server_source(), (
         "bundle/server.whl was not built from this checkout's src/ha_mcp, so the "
