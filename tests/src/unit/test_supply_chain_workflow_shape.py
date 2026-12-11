@@ -668,6 +668,14 @@ def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
         for step in mirror["jobs"]["release"]["steps"]
         if step.get("name") == "Create release for tag"
     )
+    # The nightly lanes boot what git does not hold: the checkout's bundle is
+    # built, and a release that ships a ZIP is installed from it.
+    lanes = _workflow(_WORKFLOW_DIR / "embedded-component-compatibility.yml")
+    steps = {step.get("name"): step for step in lanes["jobs"]["install"]["steps"]}
+    assert steps["Build the checkout's bundle"]["if"] == "matrix.component == 'master'"
+    unpack = steps["Unpack the release's ZIP"]
+    assert unpack["if"] == "matrix.component == 'release'"
+    assert "gh release download" in unpack["run"] and "unzip -q" in unpack["run"]
     assert 'gh release download "${GITHUB_REF_NAME/-dev./.dev}"' in create
     assert "--repo homeassistant-ai/ha-mcp" in create
     assert '"${ASSET[@]}"' in create

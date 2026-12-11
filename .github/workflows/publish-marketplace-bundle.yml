@@ -28,7 +28,9 @@ jobs:
           HEAD_REPO: ${{ github.event.workflow_run.head_repository.id }}
           HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         run: |
-          # workflow_run.pull_requests may be empty for an external fork.
+          # Only a pull request from a branch of this repository is found here:
+          # GitHub lists none for a commit that lives on a fork, so nothing
+          # unreviewed from a fork is published under this repository's name.
           gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/pulls" |
             jq -rs --arg sha "$HEAD_SHA" --argjson repo "$HEAD_REPO" --arg branch "$HEAD_BRANCH" --arg base "$GITHUB_REPOSITORY" \
               'add[] | select(.state == "open" and .base.repo.full_name == $base and .head.repo.id == $repo and .head.sha == $sha and .head.ref == $branch) | .number' > numbers

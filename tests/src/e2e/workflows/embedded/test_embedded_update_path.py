@@ -67,6 +67,7 @@ _OPT_WEBHOOK_AUTH = "webhook_auth"
 _REPO_ROOT = Path(__file__).resolve().parents[5]
 _INITIAL_STATE = _REPO_ROOT / "tests" / "initial_test_state"
 _STABLE_TAG = "stable"
+_RELEASES = "https://github.com/homeassistant-ai/ha-mcp/releases/download"
 
 
 def _docker_probe_error() -> str | None:
@@ -85,6 +86,27 @@ def _docker_probe_error() -> str | None:
     except Exception as exc:  # noqa: BLE001
         return f"{type(exc).__name__}: {exc}"
     return None
+
+
+def _released_zip_url() -> str | None:
+    """The ``stable`` release's ZIP asset, or None for a release from before the ZIP."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(_REPO_ROOT), *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        ).stdout
+
+    manifest = json.loads(git("show", f"{_STABLE_TAG}:hacs.json"))
+    if not manifest.get("zip_release"):
+        return None
+    versions = git("tag", "--points-at", f"{_STABLE_TAG}^{{}}", "--list", "v*").split()
+    if len(versions) != 1:
+        pytest.fail(f"{_STABLE_TAG!r} names no single release tag: {versions}")
+    return f"{_RELEASES}/{versions[0]}/{manifest['filename']}"
 
 
 def _export_released_component(dest_dir: Path) -> Path:
@@ -122,6 +144,14 @@ def _export_released_component(dest_dir: Path) -> Path:
         # filter="data" rejects absolute/traversing member paths (safe extract).
         tar.extractall(dest_dir, filter="data")
     component = dest_dir / "custom_components" / _DOMAIN
+    if asset := _released_zip_url():
+        # A release that ships its bundle in a ZIP is what the Marketplace
+        # installs; the tag's tree holds neither the wheels nor the server.
+        shutil.rmtree(component)
+        reply = requests.get(asset, timeout=300)
+        reply.raise_for_status()
+        with ZipFile(io.BytesIO(reply.content)) as archive:
+            archive.extractall(component)
     if not component.is_dir():
         pytest.fail(
             f"the {_STABLE_TAG!r} archive did not contain custom_components/{_DOMAIN}"

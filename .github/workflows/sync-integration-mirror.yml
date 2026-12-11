@@ -117,7 +117,9 @@ jobs:
           if [ "$TRIGGER_WORKFLOW" = "SemVer Release" ]; then
             job="Semantic Release"; leg=stable
           else
-            job="Publish PyPI (dev channel)"; leg=dev
+            # The mirror's release copies the ZIP of this pre-release, which is
+            # created only after the standalone dev build reached PyPI.
+            job="Create GitHub pre-release"; leg=dev
           fi
           if ! conclusion=$(gh api \
             "repos/${{ github.repository }}/actions/runs/${TRIGGER_RUN_ID}/jobs?per_page=100" \

@@ -105,9 +105,9 @@ class TestMirrorSyncShape:
             if "name" in job
         }
         assert "Semantic Release" in jobs
-        assert "Publish PyPI (dev channel)" in jobs
+        assert "Create GitHub pre-release" in jobs
         assert 'job="Semantic Release"' in gate
-        assert 'job="Publish PyPI (dev channel)"' in gate
+        assert 'job="Create GitHub pre-release"' in gate
 
     def test_dev_leg_pins_the_version_the_dev_build_uploaded(self) -> None:
         # Recomputing the number in the mirror could name a build PyPI never

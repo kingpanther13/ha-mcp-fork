@@ -259,7 +259,7 @@ missing required live-testing evidence blocks merging, not requesting review.
 | `renovate-auto-merge.yml` | Renovate enables auto-merge or updates its PR | Approve the verified current head with the separate maintainer account; GitHub enforces merge requirements. |
 | `mirror-python-base.yml` | Push touching a Dockerfile or the workflow, weekly, or manual | Copy the Dockerfiles' pinned `python` base digests unchanged to `ghcr.io/homeassistant-ai/ha-mcp-python-base`, which CI image builds and the HAOS bake pull first. |
 | `e2e-tests.yml` | Push to `master` touching code, or manual | Full container-backend E2E validation on the pinned stable Core image, including the whole-run no-component and server-entry-only lanes that pull requests cover in a combined lane. |
-| `embedded-component-compatibility.yml` | Nightly, manual, or pull request | Boot the latest released and master components on stable and beta Core and check that installation preserves every image package version. On a pull request, its `preview` job builds the PR's bundle (the dependency wheels and the two source-derived archives) with a read-only token and uploads it as the `marketplace-preview-<attempt>` artifact. |
+| `embedded-component-compatibility.yml` | Nightly, manual, or pull request | Nightly and on a manual run, boot the latest released and master components on stable and beta Core and check that installation preserves every image package version. A pull request runs only its `preview` job, which builds the PR's bundle (the dependency wheels and the two source-derived archives) with a read-only token and uploads it as the `marketplace-preview-<attempt>` artifact. |
 | `publish-marketplace-bundle.yml` | Push to `master`; `workflow_run` after Embedded component compatibility | Publish each PR's `marketplace/pr-<number>` preview and delete the previews of closed PRs. See [Marketplace previews and bundle publication](#marketplace-previews-and-bundle-publication). |
 | `haos-e2e-tests.yml` | Pull request or manual | External, embedded and app HAOS lanes against a baked qcow2; embedded and app cover both tool-entry states. A dispatch picks one `lane` and can keep the tools entry absent (`topology: without-tools`). |
 | `demo-health.yml` | Daily or manual | Check that the public demo Home Assistant homepage responds. |
@@ -268,7 +268,7 @@ missing required live-testing evidence blocks merging, not requesting review.
 | `haos-e2e-beta-tests.yml` | Push to `master`, nightly, or manual | The inaddon and embedded HAOS lanes against the current beta OS, Supervisor, and Core; skipped on push and nightly only when all three equal stable. |
 | `e2e-beta-tests.yml` | PR validation (external Docker lane), push to `master`, nightly, or manual | The container-backend E2E jobs against the current beta Core image; skipped on push and nightly when beta equals the stable lane's pin. |
 | `publish-dev.yml` | Push to `master`, or manual; this repository only | Publish `ha-mcp-dev` and a Marketplace pre-release whose component ZIP is built from the same source. The `dev-version` artifact names that build for the mirror. |
-| `sync-integration-mirror.yml` | `workflow_run` after SemVer Release or Publish Dev Channel; docs pushes; manual | Publish the stable Marketplace snapshot after semantic-release. It can reach the mirror before the standalone package reaches PyPI. Dev snapshots wait for the matching dev PyPI job to succeed. |
+| `sync-integration-mirror.yml` | `workflow_run` after SemVer Release or Publish Dev Channel; docs pushes; manual | Publish the stable Marketplace snapshot after semantic-release. It can reach the mirror before the standalone package reaches PyPI. Dev snapshots wait for the matching pre-release, whose ZIP the mirror's release copies. |
 | `notify-dev-channel.yml` | Push to `master` touching `src/` | Development-testing notices. |
 | `semver-release.yml` | Biweekly or manual; this repository only | Stable version tag and GitHub release, with the component ZIP attached before the release is published. |
 | `release-publish.yml` | `workflow_run` after SemVer Release, or manual | Stable container images and MCP registry. |
@@ -306,7 +306,10 @@ head and artifact digest, then writes only the component, the bundle that
 build made and the HACS manifest to the base repository's
 `marketplace/pr-<number>` branch. Its first parent
 is the source commit. The publisher uses Git objects and never checks out PR
-code. Preview writes are serialized per PR. Each publish and each merge also
+code. A pull request from a fork gets no
+preview, so unreviewed code from a fork is never published under the base
+repository's name; a contributor previews a branch through a pull request
+inside their own fork. Preview writes are serialized per PR. Each publish and each merge also
 deletes the previews of closed PRs; a close has no event of its own, because
 GitHub restricts `pull_request_target` on public repositories by default.
 

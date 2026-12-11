@@ -130,10 +130,11 @@ image versions when updating shared dependencies.
 
 Renovate regenerates the locked dependency wheels and inventory. PR checks
 build the server wheel and private-import overlay from the checkout, including
-the skills submodule. The Marketplace preview and master publishers commit
-these two archives. Stable and dev release jobs build and verify the archives
-after stamping their versions. Native wheels target CPython 3.14 on musl x86-64
-and ARM64.
+the skills submodule. Neither archive is committed: a checkout holds them only
+after `scripts/bundle_component.py --check --archives build`. The Marketplace
+preview publisher writes them to a PR's preview branch, and stable and dev
+release jobs build and verify them after stamping their versions and ship them
+in the release ZIP. Native wheels target CPython 3.14 on musl x86-64 and ARM64.
 The scheduled compatibility workflow boots the released and master components
 on both the stable and beta images and checks every preinstalled distribution
 against its version before Core loaded the integration.
