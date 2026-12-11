@@ -1,0 +1,30 @@
+name: Build component ZIP (probe)
+on:
+  push:
+    branches: [test/3353-research-zip-builder]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+          enable-cache: false
+      - name: Build the bundle and zip the component flat
+        run: |
+          uv run --locked python scripts/bundle_component.py --check --archives build
+          cd custom_components/ha_mcp_tools
+          find . -name __pycache__ -prune -exec rm -rf {} +
+          zip -qr "$GITHUB_WORKSPACE/ha_mcp_tools.zip" .
+          unzip -l "$GITHUB_WORKSPACE/ha_mcp_tools.zip" | tail -1
+          sha256sum "$GITHUB_WORKSPACE/ha_mcp_tools.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: component-zip
+          path: ha_mcp_tools.zip
