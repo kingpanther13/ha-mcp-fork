@@ -7,8 +7,10 @@ the component's own, opened over Core's REST API.
 
 import logging
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
+from zipfile import ZipFile
 
 import pytest
 from homeassistant import config_entries, data_entry_flow
@@ -19,6 +21,7 @@ from homeassistant.helpers.http import current_request
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 
+from custom_components.ha_mcp_tools import bundled_server
 from custom_components.ha_mcp_tools.const import DOMAIN
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import (
@@ -74,6 +77,33 @@ class TestInfo:
         assert data["ha_version"] == HA_VERSION
         assert data["component_server_entry"] is None
         assert data["server_version"]
+
+    @pytest.mark.usefixtures("embedded")
+    @pytest.mark.parametrize(
+        ("comment", "source"),
+        [
+            (b"inventory-digest 0123abcd", "0123abcd"),
+            # An archive built before the source was recorded.
+            (b"inventory-digest", None),
+        ],
+    )
+    async def test_the_embedded_server_reports_the_source_it_was_built_from(
+        self,
+        hass: HomeAssistant,
+        core_client: HomeAssistantClient,
+        monkeypatch: pytest.MonkeyPatch,
+        tmp_path: Path,
+        comment: bytes,
+        source: str | None,
+    ) -> None:
+        """A source-branch download shows master's tree here, not the branch's."""
+        with ZipFile(tmp_path / "private-imports.zip", "w") as overlay:
+            overlay.comment = comment
+        monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+
+        result = await DevTools(core_client).ha_dev_manage_server(action="info")
+
+        assert result["data"]["installed_server_source"] == source
 
     @pytest.mark.legacy_component_fallback
     async def test_info_reports_the_server_entry_and_closes_every_probe_flow(

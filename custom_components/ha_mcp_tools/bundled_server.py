@@ -377,7 +377,8 @@ def _server_runtime() -> None:
     # against the overlay before the dependency audit attributes it to Core.
     try:
         with ZipFile(BUNDLE / "private-imports.zip") as overlay:
-            if overlay.comment != hashlib.sha256(index.encode()).hexdigest().encode():
+            digest = hashlib.sha256(index.encode()).hexdigest().encode()
+            if overlay.comment.split()[:1] != [digest]:
                 raise ImportError(
                     "Bundled wheels.json does not match private-imports.zip"
                 )

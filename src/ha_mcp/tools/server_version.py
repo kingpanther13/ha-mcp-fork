@@ -64,6 +64,11 @@ def running_version_report() -> tuple[dict[str, Any], list[str]]:
         "version_mismatch": mismatch,
         "is_dev_build": is_dev_version(__version__),
     }
+    if is_embedded():
+        from custom_components.ha_mcp_tools.diagnostics import installed_server_source
+
+        # Equals ``git rev-parse <commit>:src/ha_mcp`` for the commit it was built from.
+        fields["installed_server_source"] = installed_server_source()
     if installed is None:
         return fields, [
             "Could not read the installed server version; the running and "

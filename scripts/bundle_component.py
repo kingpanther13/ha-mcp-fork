@@ -205,6 +205,26 @@ def refresh_wheel(relative: str, url: str, digest: str, *, check: bool) -> None:
     path.write_bytes(payload)
 
 
+def server_source() -> str:
+    """Git's tree id of ``src/ha_mcp`` as checked out, uncommitted changes included.
+
+    ``git rev-parse <commit>:src/ha_mcp`` gives the same id for a commit.
+    """
+    with tempfile.TemporaryDirectory() as scratch:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
+        for command in (["read-tree", "HEAD"], ["add", "-u", "--", "src/ha_mcp"]):
+            subprocess.run(["git", *command], cwd=ROOT, env=env, check=True)
+        tree = subprocess.run(
+            ["git", "write-tree", "--prefix=src/ha_mcp/"],
+            cwd=ROOT,
+            env=env,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    return tree.stdout.strip()
+
+
 def build_archives(*, verify: bool) -> None:
     """Package this checkout, including the selected skills submodule."""
     subprocess.run(
@@ -234,7 +254,9 @@ def build_archives(*, verify: bool) -> None:
         build["write_relocations"]([wheel, *sorted(BUNDLE.glob("*/*.whl"))], changes)
         with ZipFile(changes, "a") as overlay:
             index = (BUNDLE / "wheels.json").read_text(encoding="utf-8")
-            overlay.comment = hashlib.sha256(index.encode()).hexdigest().encode()
+            # The inventory these archives belong to, then the source they are.
+            digest = hashlib.sha256(index.encode()).hexdigest()
+            overlay.comment = f"{digest} {server_source()}".encode()
         for source, name in ((wheel, "server.whl"), (changes, "private-imports.zip")):
             target = BUNDLE / name
             if verify:

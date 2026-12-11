@@ -136,6 +136,20 @@ def _entry_type(entry: ConfigEntry) -> str:
     return str(entry.data.get(CONF_ENTRY_TYPE) or ENTRY_TYPE_TOOLS)
 
 
+def installed_server_source() -> str | None:
+    """Git's tree id of the ``src/ha_mcp`` the installed server was built from.
+
+    A build records it; a download of a source branch carries the id of the
+    ``master`` commit its archive was last published for.
+    """
+    try:
+        with ZipFile(bundled_server.BUNDLE / "private-imports.zip") as overlay:
+            fields = overlay.comment.split()
+    except OSError, BadZipFile, UnicodeDecodeError:
+        return None
+    return fields[1].decode("ascii", "replace") if len(fields) > 1 else None
+
+
 def installed_server_version() -> str | None:
     """Read the physical wheel's version independently of the Marketplace stamp."""
     try:
