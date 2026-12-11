@@ -109,25 +109,26 @@ Run it **from your fork only**. The job refuses to run in
    developer mode.
    - Component and embedded server: no workflow publishes a branch's build.
      Push a snapshot of the commit to your fork and download that.
-     1. On the commit to load (for someone else's pull request, run
-        `gh pr checkout <number>` first), build the bundle and push it with
-        the commit as a snapshot branch:
+     1. Commit the change to load (for someone else's pull request, run
+        `gh pr checkout <number>` first), then build the bundle and push it
+        with that commit as a snapshot branch:
         ```bash
-        git switch --detach
-        uv run --locked python scripts/bundle_component.py --check --archives build
-        jq 'del(.zip_release, .filename, .hide_default_branch)' hacs.json > hacs.json.tmp && mv hacs.json.tmp hacs.json
-        git add -f hacs.json custom_components/ha_mcp_tools/bundle
-        git commit -m "Marketplace snapshot"
-        git push -f <fork-remote> HEAD:refs/heads/marketplace/<name>
-        git reset HEAD^ && git restore hacs.json && git switch -
+        uv run --locked python scripts/bundle_component.py --check --archives build && (
+          export GIT_INDEX_FILE="$(git rev-parse --git-dir)/snapshot-index"
+          git read-tree HEAD &&
+          git add -f custom_components/ha_mcp_tools/bundle &&
+          git update-index --cacheinfo "100644,$(git show HEAD:hacs.json | jq 'del(.zip_release, .filename, .hide_default_branch)' | git hash-object -w --stdin),hacs.json" &&
+          git push -f <fork-remote> "$(git commit-tree "$(git write-tree)" -p HEAD -m "Marketplace snapshot"):refs/heads/marketplace/<name>"
+        )
         ```
-        Git ignores the built bundle, hence `git add -f`. Without the three
-        `hacs.json` keys the Marketplace installs the branch's files; with
-        them it looks for a release ZIP under the branch's name, finds none
-        and refuses the install, which is why a source branch cannot be
-        downloaded. The last line returns to your branch and keeps the
-        built bundle for the next build. Delete the snapshot branch when
-        you are done.
+        The snapshot is `HEAD` plus the built bundle, written through an
+        index of its own: your working tree, index and branch stay as they
+        are, and nothing is pushed when the build fails. Git ignores the
+        built bundle, hence `git add -f`. Without the three `hacs.json` keys
+        the Marketplace installs the branch's files; with them it looks for
+        a release ZIP under the branch's name, finds none and refuses the
+        install, which is why a source branch cannot be downloaded. Delete
+        the snapshot branch when you are done.
      2. In Settings > Marketplace, add your fork as a custom integration repository and download `marketplace/<name>`. With the MCP tools, use `ha_manage_hacs(action="add_repository", repository="<you>/ha-mcp", category="integration")`, then `ha_manage_hacs(action="download", repository_id=<id>, version="marketplace/<name>")`. On a new run, read and accept the Marketplace warning first.
      3. Restart Core from the Marketplace Repairs card, then confirm the change through the server: `ha_dev_manage_server(action="info")` reports `running_server_source`, which equals `git rev-parse <sha>:src/ha_mcp` for the commit the running server was built from. `installed_server_source` is the archive on disk, and differs from it between a download and the restart. For each later commit, repeat step 1 with the same branch name, download the branch again and restart Core: the running server stays the old one until the restart.
    - App: install your branch's build as a second app and update it like
