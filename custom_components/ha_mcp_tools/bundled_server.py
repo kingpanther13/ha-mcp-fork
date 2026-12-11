@@ -105,16 +105,6 @@ def server_module(name: str) -> ModuleType:
     return bundled_module(f"ha_mcp.{name}")
 
 
-def stage_server_environment(config_dir: str) -> None:
-    """Set what the server reads at its first import, before that import.
-
-    The server caches its data directory on first use, so every path that
-    loads it, the worker and the offline settings transfer alike, calls this.
-    """
-    os.environ["HA_MCP_CONFIG_DIR"] = config_dir
-    os.environ["HA_MCP_EMBEDDED"] = "1"
-
-
 def import_embedded_fastmcp() -> None:
     """Disable FastMCP's own logging setup only as it initializes its settings."""
     key = "FASTMCP_LOG_ENABLED"

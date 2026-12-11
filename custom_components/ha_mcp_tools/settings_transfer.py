@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 from collections.abc import Awaitable, Callable
 from contextlib import AsyncExitStack, nullcontext
 from functools import partial
@@ -21,7 +22,7 @@ from homeassistant.data_entry_flow import FlowResultType
 from . import _apply_allowed_paths_locked
 from . import const as c
 from . import settings_transfer_schema as schema
-from .bundled_server import server_module, stage_server_environment
+from .bundled_server import server_module
 from .embedded_entry import _reload_relevant
 from .extra_yaml_keys import _apply_extra_yaml_keys_locked
 from .settings_transfer_schema import RefusalCode, TransferRefused
@@ -52,8 +53,12 @@ def _entries(hass: HomeAssistant) -> dict[str, ConfigEntry]:
 
 
 def _load_wheel(config_dir: str) -> ModuleType:
-    """Load the shipped settings transfer code on the executor."""
-    stage_server_environment(config_dir)
+    """Load the shipped settings transfer code on the executor.
+
+    The server caches its data directory the first time it is loaded, so that
+    directory is set here as the worker sets it.
+    """
+    os.environ["HA_MCP_CONFIG_DIR"] = config_dir
     try:
         settings_transfer = server_module("settings_transfer")
     except (ImportError, SyntaxError) as err:

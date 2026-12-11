@@ -46,7 +46,6 @@ from .bundled_server import (
     prepare_server,
     private_distribution,
     server_module,
-    stage_server_environment,
     verify_private_modules,
     verify_shared_distribution,
 )
@@ -464,7 +463,8 @@ class EmbeddedServerManager:
         """
         # Captured once, so a later start's fresh flag never reaches this worker.
         stop_requested = self._stop_requested
-        stage_server_environment(self._config_dir)
+        os.environ["HA_MCP_CONFIG_DIR"] = self._config_dir
+        os.environ["HA_MCP_EMBEDDED"] = "1"
 
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
