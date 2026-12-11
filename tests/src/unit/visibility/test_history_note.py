@@ -27,7 +27,6 @@ from ._chained_enforcement import _ChainedEnforcement, make_context, text_result
     [("Event Times", False), ("Query Bounds", False), ("Query Bounds", True)],
 )
 async def test_allowed_history_with_hidden_timestamp_note_name(
-    self,
     recorder_mock: Recorder,
     hass: HomeAssistant,
     component_core_client: HomeAssistantClient,
