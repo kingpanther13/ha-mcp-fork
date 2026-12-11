@@ -71,7 +71,9 @@ def running_version_report() -> tuple[dict[str, Any], list[str]]:
 
         # Each equals ``git rev-parse <commit>:src/ha_mcp`` for the commit it was
         # built from. Two builds of one version differ only here.
-        running = fields["running_server_source"] = bundled_server.RUNNING_SERVER_SOURCE
+        running = fields["running_server_source"] = (
+            bundled_server.running_server_source()
+        )
         on_disk = fields["installed_server_source"] = installed_server_source()
         if running and on_disk and running != on_disk:
             warnings.append(

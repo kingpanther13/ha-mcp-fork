@@ -108,6 +108,11 @@ def server_module(name: str) -> ModuleType:
     return bundled_module(f"ha_mcp.{name}")
 
 
+def running_server_source() -> str | None:
+    """Git's tree id of the ``src/ha_mcp`` this process's server was built from."""
+    return RUNNING_SERVER_SOURCE
+
+
 def import_embedded_fastmcp() -> None:
     """Disable FastMCP's own logging setup only as it initializes its settings."""
     key = "FASTMCP_LOG_ENABLED"
