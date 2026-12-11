@@ -1,0 +1,72 @@
+name: Build merged Marketplace snapshot
+on:
+  push:
+    branches: [test/3353-research-r7-final-builder]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: c11fda16b0ea811dfc5825a198535ad0e7c08199
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          # renovate: datasource=github-releases depName=astral-sh/uv
+          version: "0.13.11"
+          enable-cache: false
+      - name: Build and import the PR's embedded server
+        run: |
+          uv run --locked python scripts/bundle_component.py --check --archives build
+          uv run --locked pytest tests/src/unit/test_component_bundle_lifetime.py -k private_logging
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: marketplace-preview-${{ github.run_attempt }}
+          path: |
+            custom_components/ha_mcp_tools/bundle/server.whl
+            custom_components/ha_mcp_tools/bundle/private-imports.zip
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: preview
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: marketplace-preview-${{ github.run_attempt }}
+          path: archives
+      - name: Publish the two opaque files on the exact source commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$GITHUB_REPOSITORY" = kingpanther13/ha-mcp-fork
+          gh auth setup-git
+          git init --quiet database
+          cd database
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --no-tags --depth=1 origin refs/heads/refactor/3353-bundle-server
+          src=$(git rev-parse FETCH_HEAD)
+          test "$src" = c11fda16b0ea811dfc5825a198535ad0e7c08199
+          git read-tree --empty
+          git ls-tree -rz "$src" -- hacs.json custom_components/ha_mcp_tools | git update-index -z --index-info
+          for name in server.whl private-imports.zip; do
+            path=custom_components/ha_mcp_tools/bundle/$name
+            sha256sum "../archives/$name"
+            blob=$(git hash-object -w "../archives/$name")
+            git update-index --cacheinfo "100644,$blob,$path"
+          done
+          git diff --cached --name-only "$src"
+          git config user.name kingpanther13
+          git config user.email kingpanther13@users.noreply.github.com
+          snap=$(git commit-tree "$(git write-tree)" -p "$src" -m "test: publish the merged source bundle for Marketplace verification")
+          test "$(git ls-remote origin refs/heads/refactor/3353-bundle-server | cut -f1)" = "$src"
+          git push --force-with-lease=refs/heads/test/3353-research-r7-final-marketplace: origin "$snap:refs/heads/test/3353-research-r7-final-marketplace"
+          echo "Marketplace snapshot $snap from $src"
