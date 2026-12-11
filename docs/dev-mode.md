@@ -31,7 +31,7 @@ toggle in the same section — see [Security policy access](#security-policy-acc
 | `list_pending` | Lists the tool calls currently blocked on a tool-security-policy approval, with each one's token, arguments, and expiry. Reports an empty list when policies were off at startup (no approval queue exists). |
 | `approve` / `deny` | Decides one blocked call by `token`. Requires [security policy access](#security-policy-access). |
 
-To test an embedded server change, wait for the PR's Marketplace preview to publish. Download `marketplace/pr-<number>` from the PR's base repository in the Marketplace and restart Home Assistant. Repeat after each push. See the [dev environment instructions](dev-ha-env.md).
+To test an embedded server change, push a snapshot branch of the commit to your fork, download that branch in the Marketplace and restart Home Assistant. Repeat for each commit. See the [dev environment instructions](dev-ha-env.md).
 
 ### `ha_dev_manage_settings`
 

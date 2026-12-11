@@ -259,8 +259,7 @@ missing required live-testing evidence blocks merging, not requesting review.
 | `renovate-auto-merge.yml` | Renovate enables auto-merge or updates its PR | Approve the verified current head with the separate maintainer account; GitHub enforces merge requirements. |
 | `mirror-python-base.yml` | Push touching a Dockerfile or the workflow, weekly, or manual | Copy the Dockerfiles' pinned `python` base digests unchanged to `ghcr.io/homeassistant-ai/ha-mcp-python-base`, which CI image builds and the HAOS bake pull first. |
 | `e2e-tests.yml` | Push to `master` touching code, or manual | Full container-backend E2E validation on the pinned stable Core image, including the whole-run no-component and server-entry-only lanes that pull requests cover in a combined lane. |
-| `embedded-component-compatibility.yml` | Nightly, manual, or pull request | Nightly and on a manual run, boot the latest released and master components on stable and beta Core and check that installation preserves every image package version. A pull request runs only its `preview` job, which builds the PR's bundle (the dependency wheels and the two source-derived archives) with a read-only token and uploads it as the `marketplace-preview-<attempt>` artifact. |
-| `publish-marketplace-bundle.yml` | Push to `master`; `workflow_run` after Embedded component compatibility | Publish each PR's `marketplace/pr-<number>` preview and delete the previews of closed PRs. See [Marketplace previews and bundle publication](#marketplace-previews-and-bundle-publication). |
+| `embedded-component-compatibility.yml` | Nightly or manual | Boot the latest released and master components on stable and beta Core and check that installation preserves every image package version. |
 | `haos-e2e-tests.yml` | Pull request or manual | External, embedded and app HAOS lanes against a baked qcow2; embedded and app cover both tool-entry states. A dispatch picks one `lane` and can keep the tools entry absent (`topology: without-tools`). |
 | `demo-health.yml` | Daily or manual | Check that the public demo Home Assistant homepage responds. |
 | `stdio-unit-tests.yml` | Manual | Run the frozen Local stdio tests in `tests/src/manual_stdio/`, kept for reference. |
@@ -298,20 +297,7 @@ before anything that executes pull-request-controlled code. The AGENTS size
 check may precede them because it only reads a text file. Do not insert another
 step ahead of those validators without preserving that invariant.
 
-## Marketplace previews and bundle publication
-
-The embedded compatibility workflow builds each PR head using a read-only
-token. The separate preview publisher verifies the GitHub run, current PR
-head and artifact digest, then writes only the component, the bundle that
-build made and the HACS manifest to the base repository's
-`marketplace/pr-<number>` branch. Its first parent
-is the source commit. The publisher uses Git objects and never checks out PR
-code. A pull request from a fork gets no
-preview, so unreviewed code from a fork is never published under the base
-repository's name; a contributor previews a branch through a pull request
-inside their own fork. Preview writes are serialized per PR. Each publish and each merge also
-deletes the previews of closed PRs; a close has no event of its own, because
-GitHub restricts `pull_request_target` on public repositories by default.
+## Bundle publication
 
 Nothing built is committed: git holds the component's source and
 `bundle/wheels.json`, and ignores the dependency wheels and the two
@@ -321,9 +307,9 @@ attaches it before the release is published, because a published release is
 immutable. `hacs.json` names the ZIP (`zip_release`, `filename`) and hides the
 default branch, so the Marketplace installs a release's ZIP. The mirror's
 release job copies the ZIP from this repository's release of the same build.
-A preview is a branch, which the Marketplace installs from its tree: the
-publisher writes the built bundle into it and takes those keys out of its
-`hacs.json`.
+No workflow publishes a pull request's build. To load a branch's commit on a
+running dev environment, push a snapshot branch that holds the built bundle
+([dev environment guide](../dev-ha-env.md)).
 
 ## Dependency scans and release policy
 
