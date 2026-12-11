@@ -285,7 +285,7 @@ this before it became optional keep it on.
 **Pre-release** switch of the HA-MCP repository (on its Marketplace device,
 where the entity starts disabled). Turn the switch off to receive the next stable release.
 
-For a pull request, download `marketplace/pr-<number>` from the PR's base repository in the Marketplace. Each push publishes a preview containing the server built from that source revision. Once the preview's commit message names the pushed revision, redownload it and restart Home Assistant to try the change; a failed build leaves the previous preview in place. [Dev environment guide](dev-ha-env.md)
+A branch or pull request has no release. To try one, use the [dev environment](dev-ha-env.md), which builds it from source and loads later commits from a snapshot branch.
 
 ### Upgrading from component 2.x
 
