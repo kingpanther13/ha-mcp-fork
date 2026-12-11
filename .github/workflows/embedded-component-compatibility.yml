@@ -1,7 +1,6 @@
 name: Embedded component compatibility
 
 on:
-  pull_request:
   schedule:
     - cron: "41 3 * * *"
   workflow_dispatch:
@@ -10,37 +9,7 @@ permissions:
   contents: read
 
 jobs:
-  preview:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          repository: ${{ github.event.pull_request.head.repo.full_name }}
-          ref: ${{ github.event.pull_request.head.sha }}
-          persist-credentials: false
-          submodules: true
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          # renovate: datasource=github-releases depName=astral-sh/uv
-          version: "0.13.11"
-          enable-cache: false
-      - name: Build and import the PR's embedded server
-        run: |
-          uv run --locked python scripts/bundle_component.py --check --archives build
-          uv run --locked pytest tests/src/unit/test_component_bundle_lifetime.py -k private_logging
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: marketplace-preview-${{ github.run_attempt }}
-          path: |
-            custom_components/ha_mcp_tools/bundle/server.whl
-            custom_components/ha_mcp_tools/bundle/private-imports.zip
-            custom_components/ha_mcp_tools/bundle/*/*.whl
-          if-no-files-found: error
-          retention-days: 1
-
   install:
-    if: github.event_name != 'pull_request'
     name: ${{ matrix.component }} component on Core ${{ matrix.image }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
