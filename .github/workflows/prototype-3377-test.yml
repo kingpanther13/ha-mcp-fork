@@ -18,4 +18,4 @@ jobs:
         with:
           version: "0.13.11"
       - run: uv sync --frozen --all-extras --dev --python 3.14
-      - run: uv run --no-sync pytest -q --tb=short tests/src/unit/visibility/test_enforcement_scan.py tests/src/unit/test_tools_history.py
+      - run: uv run --no-sync pytest -q --tb=short tests/src/unit/visibility/ tests/src/unit/test_tools_history.py
