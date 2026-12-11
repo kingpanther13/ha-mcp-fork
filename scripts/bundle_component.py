@@ -212,7 +212,7 @@ def server_source() -> str:
     """
     with tempfile.TemporaryDirectory() as scratch:
         env = {**os.environ, "GIT_INDEX_FILE": str(Path(scratch) / "index")}
-        for command in (["read-tree", "HEAD"], ["add", "-u", "--", "src/ha_mcp"]):
+        for command in (["read-tree", "HEAD"], ["add", "-A", "--", "src/ha_mcp"]):
             subprocess.run(["git", *command], cwd=ROOT, env=env, check=True)
         tree = subprocess.run(
             ["git", "write-tree", "--prefix=src/ha_mcp/"],

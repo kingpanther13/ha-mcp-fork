@@ -166,6 +166,8 @@ def test_a_zero_padded_module_version_matches_its_normalized_metadata(
     (info / "RECORD").write_text("padded/__init__.py,,\n")
     monkeypatch.syspath_prepend(str(tmp_path))
     module = __import__("padded")
+    # Recorded as absent, so teardown removes it.
+    del sys.modules["padded"]
     monkeypatch.setitem(sys.modules, "padded", module)
     dist = distribution("padded")
 
