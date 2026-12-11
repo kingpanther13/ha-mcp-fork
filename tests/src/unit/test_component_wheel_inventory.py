@@ -216,3 +216,35 @@ def test_fetch_refuses_a_wheel_that_does_not_match_the_lock(tmp_path, monkeypatc
     with pytest.raises(ValueError, match="Wheel hash mismatch: " + relative):
         bundle.fetch_wheels({relative: (url, hashlib.sha256(b"published").hexdigest())})
     assert not list(tmp_path.glob("*/*.whl"))
+
+
+def test_the_release_zip_is_the_tracked_component_with_its_built_bundle(
+    tmp_path, monkeypatch
+):
+    # The unit container runs as another user than the checkout's owner.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(bundle.ROOT))
+    target = tmp_path / "ha_mcp_tools.zip"
+    bundle.write_release_zip(target)
+    with ZipFile(target) as archive:
+        names = set(archive.namelist())
+    inventory = json.loads((bundle.BUNDLE / "wheels.json").read_text())
+    built = {"wheels.json", "server.whl", "private-imports.zip", *inventory}
+    # Flat, as the Marketplace extracts it into the integration's directory.
+    assert {"manifest.json", "__init__.py"} <= names
+    assert {name.removeprefix("bundle/") for name in names if "bundle/" in name} == built
+    assert not [name for name in names if "__pycache__" in name]
+
+
+def test_the_release_zip_refuses_a_bundle_that_differs_from_its_inventory(
+    tmp_path, monkeypatch
+):
+    incomplete = tmp_path / "bundle"
+    incomplete.mkdir()
+    listed = ["common/absent-1-py3-none-any.whl"]
+    (incomplete / "wheels.json").write_text(json.dumps(listed))
+    monkeypatch.setattr(bundle, "BUNDLE", incomplete)
+    with pytest.raises(SystemExit, match="differs from its inventory"):
+        bundle.write_release_zip(tmp_path / "ha_mcp_tools.zip")
+    assert not (tmp_path / "ha_mcp_tools.zip").exists()

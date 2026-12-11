@@ -2,7 +2,8 @@
 
 Run from a checkout with the skills submodule initialized. The source wheel
 uses the same build backend and package data as the standalone distribution.
-Third-party wheel filenames and digests come exclusively from uv.lock.
+Third-party wheel filenames and digests come exclusively from uv.lock. Git
+holds none of the wheels or archives: a release ships them in its ZIP.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ import urllib.request
 from collections.abc import Iterable
 from pathlib import Path
 from urllib.parse import urlsplit
-from zipfile import ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import yaml  # type: ignore[import-untyped]
 from packaging.tags import compatible_tags, cpython_tags
@@ -264,6 +265,38 @@ def build_archives(*, verify: bool) -> None:
                 shutil.copyfile(source, target)
 
 
+def write_release_zip(target: Path) -> None:
+    """Write the release asset: the tracked component and its built bundle.
+
+    The Marketplace extracts it as the integration's directory.
+    """
+    component = BUNDLE.parent
+    inventory = json.loads((BUNDLE / "wheels.json").read_text(encoding="utf-8"))
+    expected = {"wheels.json", "server.whl", "private-imports.zip", *inventory}
+    found = {
+        path.relative_to(BUNDLE).as_posix()
+        for path in BUNDLE.rglob("*")
+        if path.is_file()
+    }
+    if found != expected:
+        raise SystemExit(
+            f"The bundle differs from its inventory: {sorted(found ^ expected)}"
+        )
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", component.relative_to(ROOT).as_posix()],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split("\0")
+    files = {ROOT / name for name in tracked if name} | {
+        BUNDLE / name for name in expected
+    }
+    with ZipFile(target, "w", ZIP_DEFLATED) as archive:
+        for path in sorted(files):
+            archive.write(path, path.relative_to(component).as_posix())
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -286,6 +319,12 @@ def main() -> None:
         choices=("build", "verify"),
         help="Build or verify the two source-derived archives",
     )
+    parser.add_argument(
+        "--zip",
+        type=Path,
+        metavar="PATH",
+        help="Write the release ZIP of the component with its built bundle",
+    )
     args = parser.parse_args()
     # Building the archives reads the wheels, so it fetches them too.
     refresh_dependencies(
@@ -295,6 +334,8 @@ def main() -> None:
     )
     if args.archives:
         build_archives(verify=args.archives == "verify")
+    if args.zip:
+        write_release_zip(args.zip)
 
 
 if __name__ == "__main__":

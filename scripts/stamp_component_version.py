@@ -22,6 +22,7 @@ SERVER_DISTS = server_pin.SERVER_DISTS
 _PLAIN_VERSION = re.compile(r"^\d+\.\d+\.\d+$")
 _PIN_VERSION = re.compile(r"^\d+\.\d+\.\d+(\.dev\d+)?$")
 _COMPONENT_VERSION = re.compile(r'^COMPONENT_VERSION = "[^"]*"$', re.MULTILINE)
+_BUNDLED_VERSION = re.compile(r"^BUNDLED_SERVER_VERSION = .+$", re.MULTILINE)
 
 
 def _is_server_requirement(requirement: str) -> bool:
@@ -41,7 +42,10 @@ def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> 
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     requirements = list(manifest.get("requirements", []))
     pinned = [r for r in requirements if _is_server_requirement(r)]
-    bundled = (component_dir / "bundle/server.whl").is_file()
+    const_path = component_dir / "const.py"
+    source = const_path.read_text(encoding="utf-8")
+    # A component that carries its server names the build it carries.
+    bundled = _BUNDLED_VERSION.search(source) is not None
     if bundled and requirements:
         raise ValueError("Bundled components must have an empty requirements list")
     if not bundled and len(pinned) != 1:
@@ -55,21 +59,17 @@ def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> 
     manifest["version"] = version
     manifest_path.write_text(json.dumps(manifest, indent=4) + "\n", encoding="utf-8")
 
-    const_path = component_dir / "const.py"
-    source = const_path.read_text(encoding="utf-8")
     stamped, count = _COMPONENT_VERSION.subn(f'COMPONENT_VERSION = "{version}"', source)
     if count != 1:
         raise ValueError(f"expected one COMPONENT_VERSION in {const_path}")
     if bundled:
-        stamped, count = re.subn(
-            r"^BUNDLED_SERVER_VERSION = .+$",
+        stamped, count = _BUNDLED_VERSION.subn(
             (
                 "BUNDLED_SERVER_VERSION = COMPONENT_VERSION"
                 if pin == version
                 else f'BUNDLED_SERVER_VERSION = "{pin}"'
             ),
             stamped,
-            flags=re.MULTILINE,
         )
         if count != 1:
             raise ValueError(f"expected one BUNDLED_SERVER_VERSION in {const_path}")

@@ -66,11 +66,12 @@ uv run hamcp-test-env
 uv run hamcp-test-env --no-interactive
 ```
 
-The committed `bundle/server.whl` and `private-imports.zip` are master's, not
-your branch's. The E2E session builds them from the checkout when it starts.
-A unit run does not: before unit tests that load the embedded server, run
+Git holds none of the component's bundle but `wheels.json`: the dependency
+wheels, `bundle/server.whl` and `private-imports.zip` are ignored. The E2E
+session builds them from the checkout when it starts. A unit run does not:
+before unit tests that load the embedded server, run
 `uv run python scripts/bundle_component.py --check --archives build`, as CI
-does, and leave the two rebuilt files out of your commit.
+does. It downloads the wheels and builds the two archives.
 
 Locally, `-n2` limits the number of simultaneous Home Assistant containers;
 more workers usually add memory pressure without proportional speed. CI uses

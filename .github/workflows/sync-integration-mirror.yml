@@ -277,9 +277,8 @@ jobs:
             rm -rf /tmp/mirror/custom_components/ha_mcp_tools/__pycache__
             # main takes master's component as is, like this repository's
             # master; a dev build's stamp goes on a commit only its tag names.
-            if [ "$CHANNEL" = dev ] && [ -f "$SRC/custom_components/ha_mcp_tools/bundle/server.whl" ]; then
-              cp "$RUNNER_TEMP"/dev-version/master-bundle/{server.whl,private-imports.zip} /tmp/mirror/custom_components/ha_mcp_tools/bundle/
-            fi
+            # The wheels and the server archives are in neither: each release
+            # ships them in its ZIP, which the mirror's release copies.
             if [ "$CHANNEL" = stable ]; then
               python3 scripts/stamp_component_version.py \
                 --component-dir /tmp/mirror/custom_components/ha_mcp_tools \
@@ -324,9 +323,6 @@ jobs:
           DIST: ${{ steps.release.outputs.dist }}
           SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
         run: |
-          if [ -f /tmp/mirror/custom_components/ha_mcp_tools/bundle/server.whl ]; then
-            cp "$RUNNER_TEMP"/dev-version/{server.whl,private-imports.zip} /tmp/mirror/custom_components/ha_mcp_tools/bundle/
-          fi
           python3 scripts/stamp_component_version.py \
             --component-dir /tmp/mirror/custom_components/ha_mcp_tools \
             --version "$VER" --pin "$PIN" --dist "$DIST"

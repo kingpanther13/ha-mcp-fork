@@ -9,16 +9,18 @@ the Marketplace) contains the embedded server; external servers install separate
 
 The Marketplace component contains the server and shares its release version.
 Semantic-release stamps the manifest, `COMPONENT_VERSION` and the server's
-`MIN_COMPONENT_VERSION` from `pyproject.toml` before rebuilding the bundle.
+`MIN_COMPONENT_VERSION` from `pyproject.toml` before building the release ZIP.
 The Component Version Gate checks the manifest and component versions. Never
-edit the stamped versions by hand, and do not commit a regenerated
-`server.whl` or `private-imports.zip` in a pull request: CI builds them for
-tests and the publishers commit them.
+edit the stamped versions by hand. Git ignores the dependency wheels,
+`server.whl` and `private-imports.zip`: CI builds them for tests, and a
+release ships them in the `ha_mcp_tools.zip` that `hacs.json` names, which is
+what the Marketplace installs.
 
-The stable release tag and distribution mirror ship the same component.
+The stable release and the distribution mirror's release carry the same ZIP.
 Publish Dev Channel stamps the plain next-release component version and the
-server's development version on the tag's commit. The mirror publishes the
-same snapshot as a pre-release. Existing server clients parse the component
+server's development version on the tag's commit and attaches the ZIP built
+from that stamp. The mirror publishes the same snapshot and ZIP as a
+pre-release. Existing server clients parse the component
 version as integers, so only the server build version carries the dev suffix.
 
 `MIN_COMPONENT_VERSION` is the component version every call to the File & YAML

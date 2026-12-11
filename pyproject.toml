@@ -561,7 +561,7 @@ hamcp-test-env = { path = "tests/test-env", editable = true }
 # Semantic versioning configuration
 [tool.semantic_release]
 version_toml = ["pyproject.toml:project.version"]
-# Stamp the component and server together before building the Marketplace bundle.
+# Stamp the component and server together before building the release ZIP.
 version_variables = [
     "custom_components/ha_mcp_tools/manifest.json:version",
     "custom_components/ha_mcp_tools/const.py:COMPONENT_VERSION",
@@ -570,8 +570,8 @@ version_variables = [
 build_command = """
 pip install uv && uv lock &&
 uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives build &&
-uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives verify &&
-git add uv.lock custom_components/ha_mcp_tools/bundle/server.whl custom_components/ha_mcp_tools/bundle/private-imports.zip
+uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives verify --zip ha_mcp_tools.zip &&
+git add uv.lock
 """
 
 # Commit message parsing

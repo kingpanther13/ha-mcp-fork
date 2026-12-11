@@ -3,9 +3,6 @@ name: Publish Marketplace bundle
 on:
   push:
     branches: [master]
-    paths-ignore:
-      - custom_components/ha_mcp_tools/bundle/server.whl
-      - custom_components/ha_mcp_tools/bundle/private-imports.zip
   workflow_run:
     workflows: [Embedded component compatibility]
     types: [completed]
@@ -14,99 +11,6 @@ permissions:
   contents: read
 
 jobs:
-  master-build:
-    if: github.event_name == 'push' && github.repository == 'homeassistant-ai/ha-mcp'
-    runs-on: ubuntu-latest
-    outputs:
-      source: ${{ steps.build.outputs.source }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: master
-          submodules: true
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          # renovate: datasource=github-releases depName=astral-sh/uv
-          version: "0.13.11"
-          enable-cache: false
-      # The build runs third-party build tools, so this job holds no write credential.
-      - name: Build the archives from the latest master
-        id: build
-        run: |
-          uv run --no-project --python 3.14 --with packaging --with pyyaml \
-            python scripts/bundle_component.py --check --archives build
-          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: master-bundle
-          path: |
-            custom_components/ha_mcp_tools/bundle/server.whl
-            custom_components/ha_mcp_tools/bundle/private-imports.zip
-          if-no-files-found: error
-
-  master:
-    needs: master-build
-    runs-on: ubuntu-latest
-    concurrency:
-      group: master-write
-      cancel-in-progress: false
-      queue: max
-    steps:
-      # A fresh runner: nothing the build ran is present when the token is.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          ref: ${{ needs.master-build.outputs.source }}
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: master-bundle
-          path: custom_components/ha_mcp_tools/bundle
-      - name: Commit the archives
-        id: build
-        run: |
-          git add -- custom_components/ha_mcp_tools/bundle/{server.whl,private-imports.zip}
-          if git diff --cached --quiet; then
-            echo "The committed archives already match master."
-            exit 0
-          fi
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'chore(internal): publish Marketplace bundle [skip ci]'
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
-        id: app
-        if: steps.build.outputs.changed == 'true'
-        continue-on-error: true
-        with:
-          app-id: ${{ secrets.RELEASE_APP_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
-      - name: Publish the archives
-        if: steps.build.outputs.changed == 'true'
-        env:
-          PUSH_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
-        run: |
-          remote="https://x-access-token:${PUSH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          archives=custom_components/ha_mcp_tools/bundle
-          for attempt in 1 2 3 4 5; do
-            if git push "$remote" HEAD:refs/heads/master; then
-              echo "Published the archives (attempt ${attempt})."
-              exit 0
-            fi
-            git fetch "$remote" refs/heads/master
-            # A push that changes what the archives are built from starts its
-            # own run of this job; these archives would be stale on top of it.
-            if ! git diff --quiet HEAD^ FETCH_HEAD -- . \
-                ":!$archives/server.whl" ":!$archives/private-imports.zip"; then
-              echo "master moved past the built source; its own run publishes the archives."
-              exit 0
-            fi
-            git rebase FETCH_HEAD
-          done
-          echo "::error::Could not push the archives after 5 attempts."
-          exit 1
-
   identify:
     if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
@@ -148,7 +52,7 @@ jobs:
       actions: read
     steps:
       # Never check out the PR, import its generator or execute its build output.
-      - name: Publish the current PR's component and two opaque archive blobs
+      - name: Publish the current PR's component with its built bundle as opaque blobs
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ matrix.number }}
@@ -156,6 +60,7 @@ jobs:
         shell: python
         run: |
           import hashlib, json, os, re, stat, subprocess, tempfile, zipfile
+          from pathlib import PurePosixPath
           from pathlib import Path
 
           repo = os.environ["GITHUB_REPOSITORY"]
@@ -188,7 +93,7 @@ jobs:
           artifact_name = f"marketplace-preview-{run['run_attempt']}"
           artifact, = [a for a in api(f"actions/runs/{run_id}/artifacts?name={artifact_name}")["artifacts"]
                        if a["name"] == artifact_name and not a["expired"]]
-          limit = 32 * 1024**2
+          limit = 96 * 1024**2
           require(0 < artifact["size_in_bytes"] <= limit, "Unexpected artifact size")
           with tempfile.TemporaryDirectory() as tmp:
               archive = Path(tmp) / "artifact.zip"
@@ -211,15 +116,31 @@ jobs:
                       "The component snapshot must consist of ordinary files")
               git("read-tree", "--empty")
               git("update-index", "-z", "--index-info", data=records)
-              names = {"server.whl", "private-imports.zip"}
+              def add(path, data):
+                  oid = git("hash-object", "-w", "--stdin", data=data).decode().strip()
+                  git("update-index", "--add", "--cacheinfo", f"100644,{oid},{path}")
+              # The preview is a branch, which the Marketplace installs from its tree:
+              # its hacs.json must not send the Marketplace to a release's ZIP.
+              manifest = json.loads(git("cat-file", "blob", f"{sha}:hacs.json"))
+              require(isinstance(manifest, dict), "hacs.json must be an object")
+              for key in ("zip_release", "filename", "hide_default_branch"):
+                  manifest.pop(key, None)
+              add("hacs.json", (json.dumps(manifest, indent=2, ensure_ascii=False) + "\n").encode())
+              # The artifact holds the bundle the PR's inventory names and nothing else.
+              inventory = json.loads(git("cat-file", "blob", f"{sha}:{component}/bundle/wheels.json"))
+              require(isinstance(inventory, list) and all(
+                  isinstance(name, str) and re.fullmatch(r"[A-Za-z0-9_]+(-[A-Za-z0-9_.]+)+\.whl", PurePosixPath(name).name)
+                  and re.fullmatch(r"common|cp314-musl-(x86_64|aarch64)", str(PurePosixPath(name).parent))
+                  for name in inventory), "Unexpected wheel inventory")
+              names = {"server.whl", "private-imports.zip", *inventory}
               with zipfile.ZipFile(archive) as payload:
                   files = payload.infolist()
-                  require(len(files) == 2 and {f.filename for f in files} == names
+                  require(len(files) == len(names) and {f.filename for f in files} == names
                           and all(0 < f.file_size <= limit and stat.S_IFMT(f.external_attr >> 16) in (0, stat.S_IFREG)
-                                  for f in files), "Unexpected archive members")
+                                  for f in files)
+                          and sum(f.file_size for f in files) <= limit, "Unexpected archive members")
                   for f in files:
-                      oid = git("hash-object", "-w", "--stdin", data=payload.read(f)).decode().strip()
-                      git("update-index", "--add", "--cacheinfo", f"100644,{oid},{component}/bundle/{f.filename}")
+                      add(f"{component}/bundle/{f.filename}", payload.read(f))
               git("config", "user.name", "github-actions[bot]")
               git("config", "user.email", "41898282+github-actions[bot]@users.noreply.github.com")
               subprocess.run(["gh", "auth", "setup-git"], check=True)
@@ -234,8 +155,8 @@ jobs:
                   print("This build has been superseded")
 
   sweep:
-    # After a publish or a merge. A closed pull request needs no event of its
-    # own, which GitHub restricts on public repositories.
+    # After a publish or a push to master. A closed pull request needs no event
+    # of its own, which GitHub restricts on public repositories.
     if: github.event_name == 'workflow_run' || github.event_name == 'push'
     runs-on: ubuntu-latest
     concurrency:

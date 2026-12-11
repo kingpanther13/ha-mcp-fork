@@ -78,29 +78,21 @@ jobs:
         env:
           VERSION: ${{ steps.version.outputs.dev_version }}
         run: |
-          component=custom_components/ha_mcp_tools
-          # Mirror main also needs the unstamped archives for this exact source.
           gen=(uv run --no-project --python 3.14 --with packaging --with pyyaml python scripts/bundle_component.py --check --archives)
-          "${gen[@]}" build
-          mkdir master-bundle
-          cp "$component"/bundle/{server.whl,private-imports.zip} master-bundle/
           uv version --no-sync "$VERSION"
-          python3 scripts/stamp_component_version.py --component-dir "$component" \
+          python3 scripts/stamp_component_version.py --component-dir custom_components/ha_mcp_tools \
             --version "${VERSION%.dev*}" --pin "$VERSION" --dist ha-mcp-dev
           "${gen[@]}" build
-          "${gen[@]}" verify
-          cp "$component"/bundle/{server.whl,private-imports.zip} .
+          "${gen[@]}" verify --zip ha_mcp_tools.zip
 
-      # Both Marketplace tags install the same wheel from this checkout.
+      # Both Marketplace pre-releases ship this ZIP.
       - name: Hand the dev version to the mirror sync
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dev-version
           path: |
             dev-version.txt
-            server.whl
-            private-imports.zip
-            master-bundle/
+            ha_mcp_tools.zip
             pyproject.toml
             uv.lock
           retention-days: 7
@@ -211,10 +203,10 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      # The Marketplace installs a pre-release from the commit its tag names, so that
-      # commit must carry the component stamped with this build's version and
-      # its embedded server version (#2763). The stamp goes on a commit of its own that
-      # only the tag references; master is untouched.
+      # The Marketplace installs a pre-release from the ZIP attached below and
+      # reads hacs.json and manifest.json from the commit its tag names, so that
+      # commit carries the same stamp as the ZIP (#2763). The stamp goes on a
+      # commit of its own that only the tag references; master is untouched.
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -230,7 +222,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           cp "$RUNNER_TEMP"/dev-version/{pyproject.toml,uv.lock} .
-          cp "$RUNNER_TEMP"/dev-version/{server.whl,private-imports.zip} custom_components/ha_mcp_tools/bundle/
           python3 scripts/stamp_component_version.py \
             --component-dir custom_components/ha_mcp_tools \
             --version "${VERSION%.dev*}" --pin "$VERSION" --dist ha-mcp-dev
@@ -275,7 +266,8 @@ jobs:
             --verify-tag \
             --title "Dev Build $VERSION" \
             --notes-file release_notes.md \
-            --prerelease
+            --prerelease \
+            "$RUNNER_TEMP/dev-version/ha_mcp_tools.zip"
 
           echo "✓ Created pre-release $TAG"
 

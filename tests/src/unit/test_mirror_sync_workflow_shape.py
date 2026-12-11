@@ -243,7 +243,14 @@ class TestMirrorSyncShape:
         git("clone", "-q", f"file://{remote}", str(clone))
         git("commit", "-q", "--allow-empty", "-m", "previous", cwd=clone)
         git("push", "-q", "origin", "main", cwd=clone)
-        shutil.copytree(_COMPONENT, src / "custom_components" / "ha_mcp_tools")
+        # As git holds it: the wheels and the two archives are built, not committed.
+        shutil.copytree(
+            _COMPONENT,
+            src / "custom_components" / "ha_mcp_tools",
+            ignore=shutil.ignore_patterns(
+                "*.whl", "private-imports.zip", "__pycache__"
+            ),
+        )
         for name in ("hacs.json", "LICENSE"):
             shutil.copy(_REPO_ROOT / name, src / name)
         # The tag step's release notes need the main repository's history.
@@ -255,13 +262,6 @@ class TestMirrorSyncShape:
         (stub / "python3").chmod(0o755)
         dev_build = tmp_path / "dev-version"
         dev_build.mkdir()
-        (dev_build / "server.whl").write_bytes(b"wheel from the dev build")
-        (dev_build / "private-imports.zip").write_bytes(b"dev overlay")
-        (dev_build / "master-bundle").mkdir()
-        for archive in ("server.whl", "private-imports.zip"):
-            shutil.copy(
-                _COMPONENT / "bundle" / archive, dev_build / "master-bundle" / archive
-            )
         env = {
             "RUNNER_TEMP": str(tmp_path),
             "PATH": f"{Path(sys.executable).parent}:/usr/bin:/bin",
@@ -308,14 +308,12 @@ class TestMirrorSyncShape:
         assert on_main == json.loads((_COMPONENT / "manifest.json").read_text())
         assert tagged["version"] == "99.0.0"
         assert tagged["requirements"] == []
-        wheel = "custom_components/ha_mcp_tools/bundle/server.whl"
-        assert git("rev-parse", f"v99.0.0-dev.7:{wheel}", cwd=remote) == git(
-            "hash-object", str(dev_build / "server.whl"), cwd=remote
-        )
-        overlay = "custom_components/ha_mcp_tools/bundle/private-imports.zip"
-        assert git("rev-parse", f"v99.0.0-dev.7:{overlay}", cwd=remote) == git(
-            "hash-object", str(dev_build / "private-imports.zip"), cwd=remote
-        )
+        # The release's ZIP carries the bundle; the branch and the tag only pin it.
+        bundle = "custom_components/ha_mcp_tools/bundle"
+        for ref in ("main", "v99.0.0-dev.7"):
+            assert git("ls-tree", "-r", "--name-only", ref, "--", bundle, cwd=remote) == (
+                f"{bundle}/wheels.json"
+            )
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote
         )
@@ -583,8 +581,6 @@ def component(tmp_path: Path) -> Path:
     target.mkdir()
     for name in ("manifest.json", "const.py"):
         shutil.copy(_COMPONENT / name, target / name)
-    (target / "bundle").mkdir()
-    shutil.copy(_COMPONENT / "bundle/server.whl", target / "bundle/server.whl")
     return target
 
 
@@ -652,7 +648,14 @@ class TestStampComponentVersion:
         self, component: Path
     ) -> None:
         """The mirror can still re-tag a release whose manifest pins the server."""
-        (component / "bundle/server.whl").unlink()
+        const = component / "const.py"
+        const.write_text(
+            "".join(
+                line
+                for line in const.read_text().splitlines(keepends=True)
+                if not line.startswith("BUNDLED_SERVER_VERSION = ")
+            )
+        )
         manifest_path = component / "manifest.json"
         manifest = json.loads(manifest_path.read_text())
         manifest["requirements"] = ["ruamel.yaml>=0.18.0", "ha-mcp==8.0.0"]

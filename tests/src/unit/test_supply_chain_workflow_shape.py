@@ -393,6 +393,8 @@ else:
         ("digest", "Artifact digest mismatch"),
         ("symlink", "ordinary files"),
         ("extra_member", "Unexpected archive members"),
+        ("missing_wheel", "Unexpected archive members"),
+        ("wheel_outside_the_bundle", "Unexpected wheel inventory"),
     ],
 )
 def test_preview_publisher_writes_only_a_verified_build(
@@ -434,9 +436,16 @@ def test_preview_publisher_writes_only_a_verified_build(
 
     git("init", "--bare", "-q", str(origin))
     git("init", "-q", str(work))
-    (work / component).mkdir(parents=True)
+    wheels = [
+        "common/dep-1.0-py3-none-any.whl",
+        "cp314-musl-x86_64/native-1.0-cp314-cp314-musllinux_1_2_x86_64.whl",
+    ]
+    listed = ["../../evil.whl"] if defect == "wheel_outside_the_bundle" else wheels
+    (work / component / "bundle").mkdir(parents=True)
     (work / component / "manifest.json").write_text("{}")
-    (work / "hacs.json").write_text("{}")
+    (work / component / "bundle/wheels.json").write_text(json.dumps(listed))
+    release = {"zip_release": True, "filename": "x.zip", "hide_default_branch": True}
+    (work / "hacs.json").write_text(json.dumps({"name": "n", **release}))
     git("add", ".", cwd=work)
     if defect == "symlink":
         target = git("hash-object", "-w", "--stdin", cwd=work, data=b"/etc/passwd")
@@ -450,7 +459,9 @@ def test_preview_publisher_writes_only_a_verified_build(
     gh = state / "gh"
     gh.write_text(_FAKE_GH.format(python=sys.executable))
     gh.chmod(0o755)
-    members = ["server.whl", "private-imports.zip"]
+    members = ["server.whl", "private-imports.zip", *listed]
+    if defect == "missing_wheel":
+        members.pop()
     with ZipFile(state / "artifact.zip", "w") as archive:
         for name in [*members, *(["run.sh"] if defect == "extra_member" else [])]:
             archive.writestr(name, name)
@@ -516,11 +527,18 @@ def test_preview_publisher_writes_only_a_verified_build(
         assert git(
             "ls-tree", "-r", "--name-only", preview, cwd=origin
         ).splitlines() == [
+            f"{component}/bundle/common/dep-1.0-py3-none-any.whl",
+            f"{component}/bundle/cp314-musl-x86_64/native-1.0-cp314-cp314-musllinux_1_2_x86_64.whl",
             f"{component}/bundle/private-imports.zip",
             f"{component}/bundle/server.whl",
+            f"{component}/bundle/wheels.json",
             f"{component}/manifest.json",
             "hacs.json",
         ]
+        # A branch is installed from its tree, never from a release's ZIP.
+        assert json.loads(git("show", f"{preview}:hacs.json", cwd=origin)) == {
+            "name": "n"
+        }
     else:
         assert not git("ls-remote", str(origin), preview)
         # A superseded build is not an error; every other refusal fails the job.
@@ -550,15 +568,14 @@ def test_marketplace_preview_build_and_write_have_separate_credentials() -> None
     assert 'git("checkout"' not in script
     assert 'artifact["digest"]' in script
 
-    # master: the build runs third-party tools, so it gets a runner of its own
-    # and the runner that holds the token builds nothing.
-    build_job = publisher["jobs"]["master-build"]
-    assert "secrets." not in str(build_job) and "token" not in str(build_job)
-    master = publisher["jobs"]["master"]
-    assert master["needs"] == "master-build"
-    assert master["steps"][0]["with"]["persist-credentials"] is False
-    assert "bundle_component" not in str(master) and "setup-uv" not in str(master)
-    assert "PUSH_TOKEN" in master["steps"][-1]["env"]
+    # Nothing built is committed to master: a release ships it in its ZIP.
+    assert set(publisher["jobs"]) == {"identify", "preview", "sweep"}
+    assert "secrets." not in str(publisher)
+    uploaded = preview["steps"][-1]["with"]["path"].split()
+    assert uploaded == [
+        f"custom_components/ha_mcp_tools/bundle/{name}"
+        for name in ("server.whl", "private-imports.zip", "*/*.whl")
+    ]
     # GitHub restricts pull_request_target on public repositories by default.
     assert "pull_request_target" not in _triggers(publisher)
     sweep = publisher["jobs"]["sweep"]
@@ -610,6 +627,48 @@ def test_the_dev_release_tags_the_component_stamped_for_its_build() -> None:
     assert 'git tag -f "$TAG" HEAD' in create
     assert "git push --quiet --force" in create
     assert "--verify-tag" in create
+    # The Marketplace installs the release's ZIP, built from the same stamp.
+    built = _workflow(_WORKFLOW_DIR / "publish-dev.yml")["jobs"]["prepare"]["steps"]
+    build = next(s["run"] for s in built if "--zip" in s.get("run", ""))
+    assert build.index("stamp_component_version.py") < build.index(
+        "--zip ha_mcp_tools.zip"
+    )
+    release = create[create.index('gh release create "$TAG"') :]
+    assert '--prerelease \\\n  "$RUNNER_TEMP/dev-version/ha_mcp_tools.zip"' in release
+
+
+def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
+    manifest = json.loads((_REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))
+    assert manifest["zip_release"] is True and manifest["hide_default_branch"] is True
+    asset = manifest["filename"]
+    ignored = (_REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert {
+        "custom_components/ha_mcp_tools/bundle/*/",
+        "custom_components/ha_mcp_tools/bundle/server.whl",
+        "custom_components/ha_mcp_tools/bundle/private-imports.zip",
+    } <= set(ignored)
+
+    stable = _workflow(_WORKFLOW_DIR / "semver-release.yml")["jobs"]["semantic-release"]
+    names = [step.get("name") for step in stable["steps"]]
+    draft = stable["steps"][names.index("Create draft GitHub release")]["run"]
+    # An immutable release takes no asset once published: it goes up with the draft.
+    assert draft[draft.index("--draft") :].split()[:3] == ["--draft", "\\", asset]
+    assert names.index("Create draft GitHub release") < names.index(
+        "Publish GitHub release"
+    )
+    project = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert f"--archives verify --zip {asset}" in project
+    assert "bundle/server.whl" not in project
+
+    mirror = _workflow(_REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml")
+    create = next(
+        step["run"]
+        for step in mirror["jobs"]["release"]["steps"]
+        if step.get("name") == "Create release for tag"
+    )
+    assert 'gh release download "${GITHUB_REF_NAME/-dev./.dev}"' in create
+    assert "--repo homeassistant-ai/ha-mcp" in create
+    assert '"${ASSET[@]}"' in create
 
 
 def test_renovate_can_write_the_status_check_it_publishes() -> None:

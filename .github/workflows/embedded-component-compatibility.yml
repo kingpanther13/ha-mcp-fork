@@ -35,6 +35,7 @@ jobs:
           path: |
             custom_components/ha_mcp_tools/bundle/server.whl
             custom_components/ha_mcp_tools/bundle/private-imports.zip
+            custom_components/ha_mcp_tools/bundle/*/*.whl
           if-no-files-found: error
           retention-days: 1
 
