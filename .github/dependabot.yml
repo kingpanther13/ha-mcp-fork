@@ -70,6 +70,8 @@ updates:
       - dependency-name: "psutil"
       - dependency-name: "py-key-value-aio"
       - dependency-name: "pycparser"
+      - dependency-name: "pydantic-monty-client"
+      - dependency-name: "pydantic-monty-runtime"
       - dependency-name: "pydantic-settings"
       - dependency-name: "pygments"
       - dependency-name: "pyperclip"
