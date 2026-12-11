@@ -310,8 +310,8 @@ deletes the previews of closed PRs; a close has no event of its own, because
 GitHub restricts `pull_request_target` on public repositories by default.
 
 After a merge, the release App publishes the two source-derived archives on
-the `master-write` queue. The build holds no write credential; only the push
-step does. If master advances by a commit that leaves the archives' sources
+the `master-write` queue. The build runs in a job with no write credential; a second job on a
+fresh runner commits and pushes them. If master advances by a commit that leaves the archives' sources
 unchanged, the publisher rebases onto it. A commit that changes them starts
 its own run. Stable and development releases build their own version-stamped
 snapshots.

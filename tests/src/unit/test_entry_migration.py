@@ -7,7 +7,6 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_mcp_tools import entry_migration
 from custom_components.ha_mcp_tools.config_flow import HaMcpToolsConfigFlow
 from custom_components.ha_mcp_tools.const import DOMAIN
 
@@ -26,7 +25,8 @@ async def _migrate(
         },
     )
     entry.add_to_hass(hass)
-    assert await entry_migration.async_migrate_entry(hass, entry) is True
+    # Core finds the component's migration hook itself, as it does at setup.
+    assert await entry.async_migrate(hass) is True
     return entry
 
 

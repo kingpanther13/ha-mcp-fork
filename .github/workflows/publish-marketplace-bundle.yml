@@ -14,13 +14,11 @@ permissions:
   contents: read
 
 jobs:
-  master:
+  master-build:
     if: github.event_name == 'push' && github.repository == 'homeassistant-ai/ha-mcp'
     runs-on: ubuntu-latest
-    concurrency:
-      group: master-write
-      cancel-in-progress: false
-      queue: max
+    outputs:
+      source: ${{ steps.build.outputs.source }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,12 +30,41 @@ jobs:
           # renovate: datasource=github-releases depName=astral-sh/uv
           version: "0.13.11"
           enable-cache: false
-      # The build runs third-party build tools, so it gets no write credential.
+      # The build runs third-party build tools, so this job holds no write credential.
       - name: Build the archives from the latest master
         id: build
         run: |
           uv run --no-project --python 3.14 --with packaging --with pyyaml \
             python scripts/bundle_component.py --check --archives build
+          echo "source=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: master-bundle
+          path: |
+            custom_components/ha_mcp_tools/bundle/server.whl
+            custom_components/ha_mcp_tools/bundle/private-imports.zip
+          if-no-files-found: error
+
+  master:
+    needs: master-build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: master-write
+      cancel-in-progress: false
+      queue: max
+    steps:
+      # A fresh runner: nothing the build ran is present when the token is.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.master-build.outputs.source }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: master-bundle
+          path: custom_components/ha_mcp_tools/bundle
+      - name: Commit the archives
+        id: build
+        run: |
           git add -- custom_components/ha_mcp_tools/bundle/{server.whl,private-imports.zip}
           if git diff --cached --quiet; then
             echo "The committed archives already match master."

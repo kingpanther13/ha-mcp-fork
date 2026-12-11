@@ -345,7 +345,18 @@ async def test_an_offline_export_stages_the_servers_data_directory(
 
     monkeypatch.setenv("HA_MCP_CONFIG_DIR", "/somewhere/else")
     add_server_entry(hass)
+    load = settings_transfer.server_module
+    seen: list[str] = []
+
+    def load_recording_the_directory(name: str) -> ModuleType:
+        seen.append(os.environ["HA_MCP_CONFIG_DIR"])
+        return load(name)
+
+    monkeypatch.setattr(
+        settings_transfer, "server_module", load_recording_the_directory
+    )
 
     await settings_transfer.async_export(hass)
 
-    assert os.environ["HA_MCP_CONFIG_DIR"] == hass.config.path(".ha_mcp")
+    # Already in place when the server package is first loaded.
+    assert seen == [hass.config.path(".ha_mcp")]

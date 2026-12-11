@@ -550,15 +550,15 @@ def test_marketplace_preview_build_and_write_have_separate_credentials() -> None
     assert 'git("checkout"' not in script
     assert 'artifact["digest"]' in script
 
-    # master: the build runs third-party tools, so only the push holds the token.
-    master = publisher["jobs"]["master"]["steps"]
-    assert master[0]["with"]["persist-credentials"] is False
-    built = next(i for i, step in enumerate(master) if step.get("id") == "build")
-    assert all(
-        "secrets." not in str(step) and "steps.app" not in str(step)
-        for step in master[: built + 1]
-    )
-    assert "PUSH_TOKEN" in master[-1]["env"]
+    # master: the build runs third-party tools, so it gets a runner of its own
+    # and the runner that holds the token builds nothing.
+    build_job = publisher["jobs"]["master-build"]
+    assert "secrets." not in str(build_job) and "token" not in str(build_job)
+    master = publisher["jobs"]["master"]
+    assert master["needs"] == "master-build"
+    assert master["steps"][0]["with"]["persist-credentials"] is False
+    assert "bundle_component" not in str(master) and "setup-uv" not in str(master)
+    assert "PUSH_TOKEN" in master["steps"][-1]["env"]
     # GitHub restricts pull_request_target on public repositories by default.
     assert "pull_request_target" not in _triggers(publisher)
     sweep = publisher["jobs"]["sweep"]
