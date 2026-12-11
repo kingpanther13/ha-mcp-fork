@@ -64,20 +64,29 @@ def running_version_report() -> tuple[dict[str, Any], list[str]]:
         "version_mismatch": mismatch,
         "is_dev_build": is_dev_version(__version__),
     }
+    warnings: list[str] = []
     if is_embedded():
+        from custom_components.ha_mcp_tools import bundled_server
         from custom_components.ha_mcp_tools.diagnostics import installed_server_source
 
-        # Equals ``git rev-parse <commit>:src/ha_mcp`` for the commit it was built from.
-        fields["installed_server_source"] = installed_server_source()
+        # Each equals ``git rev-parse <commit>:src/ha_mcp`` for the commit it was
+        # built from. Two builds of one version differ only here.
+        running = fields["running_server_source"] = bundled_server.RUNNING_SERVER_SOURCE
+        on_disk = fields["installed_server_source"] = installed_server_source()
+        if running and on_disk and running != on_disk:
+            warnings.append(
+                "The installed server archive was built from other source than "
+                "the running server; restart Home Assistant to run it."
+            )
     if installed is None:
-        return fields, [
+        warnings.append(
             "Could not read the installed server version; the running and "
             "installed versions were not compared."
-        ]
-    if not mismatch:
-        return fields, []
-    restart = "Home Assistant" if is_embedded() else "the server"
-    return fields, [
-        f"Running {__version__}, but {installed} is installed; restart "
-        f"{restart} to finish applying the update."
-    ]
+        )
+    elif mismatch:
+        restart = "Home Assistant" if is_embedded() else "the server"
+        warnings.append(
+            f"Running {__version__}, but {installed} is installed; restart "
+            f"{restart} to finish applying the update."
+        )
+    return fields, warnings

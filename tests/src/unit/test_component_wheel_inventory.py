@@ -57,6 +57,17 @@ def test_a_rewrite_whose_module_left_the_bundle_stops_generation(tmp_path):
         bundle_imports.write_relocations([wheel], tmp_path / "private-imports.zip")
 
 
+def test_the_server_archive_was_built_from_this_checkout():
+    """The committed archive is master's; CI builds this checkout's before the tests."""
+    from custom_components.ha_mcp_tools.diagnostics import installed_server_source
+
+    assert installed_server_source() == bundle.server_source(), (
+        "bundle/server.whl was not built from this checkout's src/ha_mcp, so the "
+        "embedded-server tests would exercise another server. Run "
+        "`uv run python scripts/bundle_component.py --check --archives build`."
+    )
+
+
 def test_embedded_inventory_keeps_memory_store_without_cli_and_client_backends():
     pins = set(json.loads(bundle.IMAGE_PINS.read_text())["exact"])
     wheels = bundle.locked_wheels(pins | bundle.SHARED_BOUNDARIES)

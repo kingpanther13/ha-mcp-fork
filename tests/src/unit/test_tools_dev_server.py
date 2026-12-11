@@ -80,11 +80,13 @@ class TestInfo:
 
     @pytest.mark.usefixtures("embedded")
     @pytest.mark.parametrize(
-        ("comment", "source"),
+        ("comment", "source", "warned"),
         [
-            (b"inventory-digest 0123abcd", "0123abcd"),
+            # Downloaded, not yet restarted: the archive on disk is another build.
+            (b"inventory-digest 0123abcd", "0123abcd", True),
+            (b"inventory-digest feedc0de", "feedc0de", False),
             # An archive built before the source was recorded.
-            (b"inventory-digest", None),
+            (b"inventory-digest", None, False),
         ],
     )
     async def test_the_embedded_server_reports_the_source_it_was_built_from(
@@ -95,15 +97,19 @@ class TestInfo:
         tmp_path: Path,
         comment: bytes,
         source: str | None,
+        warned: bool,
     ) -> None:
         """A source-branch download shows master's tree here, not the branch's."""
         with ZipFile(tmp_path / "private-imports.zip", "w") as overlay:
             overlay.comment = comment
         monkeypatch.setattr(bundled_server, "BUNDLE", tmp_path)
+        monkeypatch.setattr(bundled_server, "RUNNING_SERVER_SOURCE", "feedc0de")
 
         result = await DevTools(core_client).ha_dev_manage_server(action="info")
 
+        assert result["data"]["running_server_source"] == "feedc0de"
         assert result["data"]["installed_server_source"] == source
+        assert any("built from other source" in w for w in result["warnings"]) is warned
 
     @pytest.mark.legacy_component_fallback
     async def test_info_reports_the_server_entry_and_closes_every_probe_flow(

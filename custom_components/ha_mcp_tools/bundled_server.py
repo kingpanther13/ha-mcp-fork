@@ -37,6 +37,9 @@ from .native_bundle import native_directory
 
 BUNDLE = Path(__file__).parent / "bundle"
 RUNTIME_CONFIG_MODULE = f"{_bundled.__name__}.ha_mcp.runtime_config"
+# Git's tree id of the ``src/ha_mcp`` this process's server was built from; a
+# download before the restart changes the archive on disk, not this.
+RUNNING_SERVER_SOURCE: str | None = None
 _LOCK = threading.Lock()
 
 
@@ -378,10 +381,14 @@ def _server_runtime() -> None:
     try:
         with ZipFile(BUNDLE / "private-imports.zip") as overlay:
             digest = hashlib.sha256(index.encode()).hexdigest().encode()
-            if overlay.comment.split()[:1] != [digest]:
+            recorded = overlay.comment.split()
+            if recorded[:1] != [digest]:
                 raise ImportError(
                     "Bundled wheels.json does not match private-imports.zip"
                 )
     except (OSError, BadZipFile, UnicodeDecodeError) as err:
         raise ImportError(f"Could not read private-imports.zip: {err}") from err
     _publish("server", wheels, native_wheels)
+    global RUNNING_SERVER_SOURCE
+    if len(recorded) > 1:
+        RUNNING_SERVER_SOURCE = recorded[1].decode("ascii", "replace")

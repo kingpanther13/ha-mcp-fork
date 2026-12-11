@@ -145,8 +145,8 @@ async def check_entries(hass):
         expected = {"no-temp": "unavailable-temp-dir", "missing-wheel": "ruamel_yaml", "encrypted": "encrypted",
                     "invalid-name": "utf-8", "invalid-source": "invalid syntax"}
         assert expected[sys.argv[1]] in detail, detail
-        storage = issue.translation_key == "bundle_storage_unavailable"
-        assert storage == (sys.argv[1] == "no-temp"), issue.translation_key
+        key = "bundle_storage_unavailable" if sys.argv[1] == "no-temp" else ISSUE_PACKAGE_FAILED
+        assert issue.translation_key == key, issue.translation_key
         catalog = json.loads(Path("custom_components/ha_mcp_tools/strings.json").read_text())
         if kind == "tools":
             assert "server" not in catalog["issues"][issue.translation_key]["title"].lower()
