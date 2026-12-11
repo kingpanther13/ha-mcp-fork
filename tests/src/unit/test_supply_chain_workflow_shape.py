@@ -559,9 +559,11 @@ def test_marketplace_preview_build_and_write_have_separate_credentials() -> None
         for step in master[: built + 1]
     )
     assert "PUSH_TOKEN" in master[-1]["env"]
-    cleanup = publisher["jobs"]["cleanup"]
-    assert publisher[True]["pull_request_target"] == {"types": ["closed"]}
-    assert all("uses" not in step for step in cleanup["steps"])
+    # GitHub restricts pull_request_target on public repositories by default.
+    assert "pull_request_target" not in _triggers(publisher)
+    sweep = publisher["jobs"]["sweep"]
+    assert all("uses" not in step for step in sweep["steps"])
+    assert '"$state" = closed' in sweep["steps"][0]["run"]
 
 
 def test_dev_release_tag_cleanup_uses_authenticated_github_api() -> None:

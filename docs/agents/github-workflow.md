@@ -260,7 +260,7 @@ missing required live-testing evidence blocks merging, not requesting review.
 | `mirror-python-base.yml` | Push touching a Dockerfile or the workflow, weekly, or manual | Copy the Dockerfiles' pinned `python` base digests unchanged to `ghcr.io/homeassistant-ai/ha-mcp-python-base`, which CI image builds and the HAOS bake pull first. |
 | `e2e-tests.yml` | Push to `master` touching code, or manual | Full container-backend E2E validation on the pinned stable Core image, including the whole-run no-component and server-entry-only lanes that pull requests cover in a combined lane. |
 | `embedded-component-compatibility.yml` | Nightly, manual, or pull request | Boot the latest released and master components on stable and beta Core and check that installation preserves every image package version. On a pull request, its `preview` job builds the PR's two archives with a read-only token and uploads them as the `marketplace-preview-<attempt>` artifact. |
-| `publish-marketplace-bundle.yml` | Push to `master`; `workflow_run` after Embedded component compatibility; pull request closed | Commit the two source-derived archives to `master`, publish each PR's `marketplace/pr-<number>` preview, and delete it when the PR closes. See [Marketplace previews and bundle publication](#marketplace-previews-and-bundle-publication). |
+| `publish-marketplace-bundle.yml` | Push to `master`; `workflow_run` after Embedded component compatibility | Commit the two source-derived archives to `master`, publish each PR's `marketplace/pr-<number>` preview, and delete the previews of closed PRs. See [Marketplace previews and bundle publication](#marketplace-previews-and-bundle-publication). |
 | `haos-e2e-tests.yml` | Pull request or manual | External, embedded and app HAOS lanes against a baked qcow2; embedded and app cover both tool-entry states. A dispatch picks one `lane` and can keep the tools entry absent (`topology: without-tools`). |
 | `demo-health.yml` | Daily or manual | Check that the public demo Home Assistant homepage responds. |
 | `stdio-unit-tests.yml` | Manual | Run the frozen Local stdio tests in `tests/src/manual_stdio/`, kept for reference. |
@@ -305,8 +305,9 @@ token. The separate preview publisher verifies the GitHub run, current PR
 head and artifact digest, then writes only the component and HACS manifest
 to the base repository's `marketplace/pr-<number>` branch. Its first parent
 is the source commit. The publisher uses Git objects and never checks out PR
-code. Preview writes are serialized per PR, and the branch is deleted when
-the PR closes.
+code. Preview writes are serialized per PR. Each publish and each merge also
+deletes the previews of closed PRs; a close has no event of its own, because
+GitHub restricts `pull_request_target` on public repositories by default.
 
 After a merge, the release App publishes the two source-derived archives on
 the `master-write` queue. The build holds no write credential; only the push

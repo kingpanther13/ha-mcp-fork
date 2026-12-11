@@ -9,8 +9,6 @@ on:
   workflow_run:
     workflows: [Embedded component compatibility]
     types: [completed]
-  pull_request_target:
-    types: [closed]
 
 permissions:
   contents: read
@@ -208,27 +206,32 @@ jobs:
               else:
                   print("This build has been superseded")
 
-  cleanup:
-    if: github.event_name == 'pull_request_target'
+  sweep:
+    # After a publish or a merge. A closed pull request needs no event of its
+    # own, which GitHub restricts on public repositories.
+    if: github.event_name == 'workflow_run' || github.event_name == 'push'
     runs-on: ubuntu-latest
-    # After any publication still running for this pull request.
     concurrency:
-      group: marketplace-preview-${{ github.event.pull_request.number }}
+      group: marketplace-sweep
       cancel-in-progress: false
-      queue: max
     permissions:
       contents: write
+      pull-requests: read
     steps:
-      # No checkout: nothing from the pull request runs here.
-      - name: Delete the closed pull request's preview branch
+      # No checkout: nothing from a pull request runs here.
+      - name: Delete the preview branches of closed pull requests
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          ref="heads/marketplace/pr-$PR_NUMBER"
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent 2>/dev/null; then
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/$ref"
-            echo "Deleted $ref"
-          else
-            echo "No preview branch for pull request $PR_NUMBER"
-          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/heads/marketplace/pr-" --jq '.[].ref' |
+            while read -r ref; do
+              number=${ref##*/pr-}
+              case "$number" in ''|*[!0-9]*) continue ;; esac
+              # A failed lookup fails the job: the branch stays for the next run.
+              state=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" --jq .state)
+              if [ "$state" = closed ]; then
+                gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/${ref#refs/}"
+                echo "Deleted ${ref#refs/}"
+              fi
+            done
