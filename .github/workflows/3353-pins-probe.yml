@@ -1,0 +1,33 @@
+name: Regenerate component image pins (probe)
+on:
+  push:
+    branches: [test/3353-research-pins122]
+permissions:
+  contents: read
+jobs:
+  regen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.11"
+          enable-cache: false
+      - name: Regenerate with the same command Renovate runs
+        run: |
+          uv run --no-project --with packaging --with pyyaml python -I scripts/bundle_component.py
+          git status --short | head -60
+          git diff --stat | tail -3
+          git diff -- scripts/component-image-pins.json > pins.diff || true
+          git status --short | awk '{print $2}' > changed.txt
+          tar czf regen.tgz -T changed.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: regen
+          path: |
+            regen.tgz
+            pins.diff
+            changed.txt
