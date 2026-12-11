@@ -78,3 +78,4 @@ __all__ = [
     "get_error_code",
     "get_error_message",
 ]
+# snapshot proof marker
