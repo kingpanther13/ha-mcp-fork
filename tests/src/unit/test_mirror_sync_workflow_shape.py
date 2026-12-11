@@ -311,9 +311,9 @@ class TestMirrorSyncShape:
         # The release's ZIP carries the bundle; the branch and the tag only pin it.
         bundle = "custom_components/ha_mcp_tools/bundle"
         for ref in ("main", "v99.0.0-dev.7"):
-            assert git("ls-tree", "-r", "--name-only", ref, "--", bundle, cwd=remote) == (
-                f"{bundle}/wheels.json"
-            )
+            assert git(
+                "ls-tree", "-r", "--name-only", ref, "--", bundle, cwd=remote
+            ) == (f"{bundle}/wheels.json")
         stamped = git(
             "show", "v99.0.0-dev.7:custom_components/ha_mcp_tools/const.py", cwd=remote
         )

@@ -139,8 +139,7 @@ def _entry_type(entry: ConfigEntry) -> str:
 def installed_server_source() -> str | None:
     """Git's tree id of the ``src/ha_mcp`` the installed server was built from.
 
-    A build records it; a download of a source branch carries the id of the
-    ``master`` commit its archive was last published for.
+    A build records it.
     """
     try:
         with ZipFile(bundled_server.BUNDLE / "private-imports.zip") as overlay:

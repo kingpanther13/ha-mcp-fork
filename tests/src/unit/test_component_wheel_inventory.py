@@ -233,7 +233,9 @@ def test_the_release_zip_is_the_tracked_component_with_its_built_bundle(
     built = {"wheels.json", "server.whl", "private-imports.zip", *inventory}
     # Flat, as the Marketplace extracts it into the integration's directory.
     assert {"manifest.json", "__init__.py"} <= names
-    assert {name.removeprefix("bundle/") for name in names if "bundle/" in name} == built
+    assert {
+        name.removeprefix("bundle/") for name in names if "bundle/" in name
+    } == built
     assert not [name for name in names if "__pycache__" in name]
 
 

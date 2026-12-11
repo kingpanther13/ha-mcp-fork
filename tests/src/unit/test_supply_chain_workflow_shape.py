@@ -660,7 +660,9 @@ def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
     assert f"--archives verify --zip {asset}" in project
     assert "bundle/server.whl" not in project
 
-    mirror = _workflow(_REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml")
+    mirror = _workflow(
+        _REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml"
+    )
     create = next(
         step["run"]
         for step in mirror["jobs"]["release"]["steps"]
