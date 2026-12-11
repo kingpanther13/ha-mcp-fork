@@ -265,24 +265,33 @@ class TestProxyUnwrap:
 
 
 class TestOutboundScan:
+    @pytest.mark.parametrize(
+        ("hidden_name", "recorded_reference"),
+        [("Event Times", False), ("Query Bounds", False), ("Query Bounds", True)],
+    )
     async def test_allowed_history_with_hidden_timestamp_note_name(
         self,
         hass: HomeAssistant,
         recorder_mock: Recorder,
         component_core_client: HomeAssistantClient,
         set_config: Callable[..., VisibilityConfig],
+        hidden_name: str,
+        recorded_reference: bool,
     ) -> None:
         """A name in the timestamp explanation cannot hide a clean recorder row."""
         assert await async_setup_component(hass, "history", {})
         hass.states.async_set(
-            "input_boolean.event_times", "off", {"friendly_name": "Event Times"}
+            "input_boolean.private_helper", "off", {"friendly_name": hidden_name}
         )
+        attributes = {"unit_of_measurement": "W"}
+        if recorded_reference:
+            attributes["source_name"] = hidden_name
         await record_states(
             hass,
             "sensor.power",
-            ("100", {"unit_of_measurement": "W"}, datetime.now(UTC).timestamp()),
+            ("100", attributes, datetime.now(UTC).timestamp()),
         )
-        enforce_hiding(set_config, "input_boolean.event_times")
+        enforce_hiding(set_config, "input_boolean.private_helper")
         args: dict[str, Any] = {
             "entity_ids": "sensor.power",
             "start_time": "1h",
@@ -293,9 +302,14 @@ class TestOutboundScan:
             payload = await HistoryTools(component_core_client).ha_get_history(**args)
             return text_result(json.dumps(payload), structured=payload)
 
-        result = await _ChainedEnforcement(lambda: component_core_client).on_call_tool(
-            make_context("ha_get_history", args), run_history
-        )
+        chain = _ChainedEnforcement(lambda: component_core_client)
+        read = chain.on_call_tool(make_context("ha_get_history", args), run_history)
+        if recorded_reference:
+            with pytest.raises(ToolError) as exc:
+                await read
+            assert error_code(exc) == "ENTITY_VISIBILITY_ENFORCED"
+            return
+        result = await read
         assert "note" not in result.structured_content["metadata"]
         assert (
             result.structured_content["data"]["entities"][0]["states"][-1]["state"]

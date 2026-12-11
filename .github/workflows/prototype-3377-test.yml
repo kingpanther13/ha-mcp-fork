@@ -1,0 +1,21 @@
+name: Issue 3377 history and visibility tests
+on:
+  push:
+    branches: [prototype/3377-history-note]
+permissions:
+  contents: read
+jobs:
+  regression:
+    if: github.repository == 'kingpanther13/ha-mcp-fork'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          version: "0.13.11"
+      - run: uv sync --frozen --all-extras --dev --python 3.14
+      - run: uv run --no-sync pytest -q --tb=short tests/src/unit/visibility/test_enforcement_scan.py tests/src/unit/test_tools_history.py
