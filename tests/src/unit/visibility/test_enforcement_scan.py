@@ -10,9 +10,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
+from homeassistant.components.recorder import Recorder
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -20,8 +22,10 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.errors import create_entity_not_found_error
 from ha_mcp.tools.helpers import BP_WARNINGS_SUGGESTION_PREFIX
+from ha_mcp.tools.tools_history import HistoryTools
 from ha_mcp.visibility.model import VisibilityConfig
 
+from .._recorded_history import record_states
 from .._tool_errors import error_body
 from .._visibility_core import enforce_hiding, error_code, unreached_call_next
 from ._chained_enforcement import (
@@ -261,6 +265,43 @@ class TestProxyUnwrap:
 
 
 class TestOutboundScan:
+    async def test_allowed_history_with_hidden_timestamp_note_name(
+        self,
+        hass: HomeAssistant,
+        recorder_mock: Recorder,
+        component_core_client: HomeAssistantClient,
+        set_config: Callable[..., VisibilityConfig],
+    ) -> None:
+        """A name in the timestamp explanation cannot hide a clean recorder row."""
+        assert await async_setup_component(hass, "history", {})
+        hass.states.async_set(
+            "input_boolean.event_times", "off", {"friendly_name": "Event Times"}
+        )
+        await record_states(
+            hass,
+            "sensor.power",
+            ("100", {"unit_of_measurement": "W"}, datetime.now(UTC).timestamp()),
+        )
+        enforce_hiding(set_config, "input_boolean.event_times")
+        args: dict[str, Any] = {
+            "entity_ids": "sensor.power",
+            "start_time": "1h",
+            "limit": 5,
+        }
+
+        async def run_history(_context: Any) -> Any:
+            payload = await HistoryTools(component_core_client).ha_get_history(**args)
+            return text_result(json.dumps(payload), structured=payload)
+
+        result = await _ChainedEnforcement(lambda: component_core_client).on_call_tool(
+            make_context("ha_get_history", args), run_history
+        )
+        assert "note" not in result.structured_content["metadata"]
+        assert (
+            result.structured_content["data"]["entities"][0]["states"][-1]["state"]
+            == "100"
+        )
+
     async def test_text_content_hit_refused_without_naming_entity(
         self, mw: _ChainedEnforcement, set_config: Callable[..., VisibilityConfig]
     ) -> None:

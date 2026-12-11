@@ -46,10 +46,14 @@ def _readable_row(row: dict[str, Any], timezone: tzinfo) -> dict[str, Any]:
     return result
 
 
-def format_history_response(response: dict[str, Any]) -> dict[str, Any]:
+async def format_history_response(
+    response: dict[str, Any], client: Any
+) -> dict[str, Any]:
     """Localize only history event times, leaving attributes and query bounds intact."""
     if response["data"].get("source") != "history":
         return response
+    from ..visibility.enforcement import active_hidden_matcher
+
     metadata = response["metadata"]
     timezone, name = resolve_local_timezone(
         metadata.get("home_assistant_timezone", "UTC")
@@ -71,6 +75,12 @@ def format_history_response(response: dict[str, Any]) -> dict[str, Any]:
             " UTC is used if HA's timezone is unavailable."
         ),
     )
+    # A hidden friendly name can coincide with this tool's stock explanation.
+    # Drop only that explanation; the outbound middleware still scans all output.
+    note = metadata["note"]
+    matcher = await active_hidden_matcher(client, note)
+    if matcher and matcher.embeds(note):
+        del metadata["note"]
     return response
 
 

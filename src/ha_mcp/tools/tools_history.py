@@ -525,7 +525,7 @@ class HistoryTools:
             _r = await add_timezone_metadata(
                 self._client, inner, convert_timestamps=False
             )
-            _r = format_history_response(_r)
+            _r = await format_history_response(_r, self._client)
             _r["data"] = project_fields(
                 _r["data"],
                 parsed_fields,
