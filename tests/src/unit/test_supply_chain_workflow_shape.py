@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -627,58 +628,83 @@ def test_the_dev_release_tags_the_component_stamped_for_its_build() -> None:
     assert 'git tag -f "$TAG" HEAD' in create
     assert "git push --quiet --force" in create
     assert "--verify-tag" in create
-    # The Marketplace installs the release's ZIP, built from the same stamp.
+    # The Marketplace installs the release's ZIP: it is built after the stamp and
+    # goes up with the release, under the name hacs.json gives it.
+    asset = json.loads((_REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))[
+        "filename"
+    ]
     built = _workflow(_WORKFLOW_DIR / "publish-dev.yml")["jobs"]["prepare"]["steps"]
-    build = next(s["run"] for s in built if "--zip" in s.get("run", ""))
-    assert build.index("stamp_component_version.py") < build.index(
-        "--zip ha_mcp_tools.zip"
+    build = next(
+        s["run"] for s in built if "stamp_component_version.py" in s.get("run", "")
     )
-    release = create[create.index('gh release create "$TAG"') :]
-    assert '--prerelease \\\n  "$RUNNER_TEMP/dev-version/ha_mcp_tools.zip"' in release
+    assert build.index("stamp_component_version.py") < build.index(asset)
+    assert asset in create[create.index("gh release create") :]
 
 
-def test_every_release_ships_the_zip_its_hacs_manifest_names() -> None:
+def test_every_release_ships_the_zip_its_hacs_manifest_names(monkeypatch) -> None:
     manifest = json.loads((_REPO_ROOT / "hacs.json").read_text(encoding="utf-8"))
     assert manifest["zip_release"] is True and manifest["hide_default_branch"] is True
     asset = manifest["filename"]
-    ignored = (_REPO_ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
-    assert {
-        "custom_components/ha_mcp_tools/bundle/*/",
-        "custom_components/ha_mcp_tools/bundle/server.whl",
-        "custom_components/ha_mcp_tools/bundle/private-imports.zip",
-    } <= set(ignored)
 
+    # Git ignores everything the bundle build writes, so none of it is committed.
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+    monkeypatch.setenv("GIT_CONFIG_KEY_0", "safe.directory")
+    monkeypatch.setenv("GIT_CONFIG_VALUE_0", str(_REPO_ROOT))
+    bundle = "custom_components/ha_mcp_tools/bundle"
+    wheels = json.loads((_REPO_ROOT / bundle / "wheels.json").read_text())
+    built = [asset, f"{bundle}/server.whl", f"{bundle}/private-imports.zip"]
+    built += [f"{bundle}/{wheel}" for wheel in wheels]
+    ignored = subprocess.run(
+        ["git", "check-ignore", "--no-index", *built],
+        cwd=_REPO_ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.split()
+    assert sorted(ignored) == sorted(built)
+
+    # An immutable release takes no asset once published: the stable job builds
+    # the ZIP hacs.json names and attaches it to the draft.
     stable = _workflow(_WORKFLOW_DIR / "semver-release.yml")["jobs"]["semantic-release"]
-    names = [step.get("name") for step in stable["steps"]]
-    draft = stable["steps"][names.index("Create draft GitHub release")]["run"]
-    # An immutable release takes no asset once published: it goes up with the draft.
-    assert draft[draft.index("--draft") :].split()[:3] == ["--draft", "\\", asset]
-    assert names.index("Create draft GitHub release") < names.index(
-        "Publish GitHub release"
-    )
-    project = (_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    assert f"--archives verify --zip {asset}" in project
-    assert "bundle/server.whl" not in project
+    position = {
+        "draft": next(
+            i for i, s in enumerate(stable["steps"]) if "--draft" in s.get("run", "")
+        ),
+        "publish": next(
+            i
+            for i, s in enumerate(stable["steps"])
+            if "--draft=false" in s.get("run", "")
+        ),
+    }
+    assert asset in stable["steps"][position["draft"]]["run"]
+    assert position["draft"] < position["publish"]
+    project = tomllib.loads((_REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    command = project["tool"]["semantic_release"]["build_command"]
+    assert asset in command
+    assert not re.search(r"git add[^\n]*bundle/", command)
 
+    # The mirror's release takes the asset's name from its own hacs.json and has
+    # the file before it creates the release.
     mirror = _workflow(
         _REPO_ROOT / ".github/integration-mirror-workflows/release-on-tag.yml"
     )
     create = next(
-        step["run"]
-        for step in mirror["jobs"]["release"]["steps"]
-        if step.get("name") == "Create release for tag"
+        s["run"]
+        for s in mirror["jobs"]["release"]["steps"]
+        if "gh release create" in s.get("run", "")
     )
+    assert ".zip_release" in create and ".filename" in create
+    assert create.index("gh release download") < create.index("gh release create")
+
     # The nightly lanes boot what git does not hold: the checkout's bundle is
-    # built, and a release that ships a ZIP is installed from it.
+    # built whatever started the run, and a release is installed from the ZIP
+    # its hacs.json names.
     lanes = _workflow(_WORKFLOW_DIR / "embedded-component-compatibility.yml")
-    steps = {step.get("name"): step for step in lanes["jobs"]["install"]["steps"]}
-    assert steps["Build the checkout's bundle"]["if"] == "matrix.component == 'master'"
-    unpack = steps["Unpack the release's ZIP"]
-    assert unpack["if"] == "matrix.component == 'release'"
-    assert "gh release download" in unpack["run"] and "unzip -q" in unpack["run"]
-    assert 'gh release download "${GITHUB_REF_NAME/-dev./.dev}"' in create
-    assert "--repo homeassistant-ai/ha-mcp" in create
-    assert '"${ASSET[@]}"' in create
+    steps = lanes["jobs"]["install"]["steps"]
+    build = next(s for s in steps if "bundle_component.py" in s.get("run", ""))
+    assert "github." not in build["if"]
+    unpack = next(s for s in steps if "released/hacs.json" in s.get("run", ""))
+    assert ".zip_release" in unpack["run"] and ".filename" in unpack["run"]
 
 
 def test_renovate_can_write_the_status_check_it_publishes() -> None:
