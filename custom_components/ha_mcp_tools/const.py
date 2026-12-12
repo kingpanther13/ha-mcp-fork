@@ -456,6 +456,9 @@ ISSUE_LEGACY_OAUTH_RESTART = "legacy_oauth_restart"
 # are both marked installed for this integration, which the Marketplace
 # refuses to update or uninstall (#2993). Its fix forgets the duplicate.
 ISSUE_STORE_RECORDS_CONFLICT = "store_records_conflict"
+# Notice: the update removed a saved server package override, so the entry now
+# runs the server its component ships. The user dismisses it.
+ISSUE_OVERRIDE_REMOVED = "server_override_removed"
 
 # How long the in-process server's listener keeps an idle keep-alive connection
 # (uvicorn's default). The webhook relay drops its pooled connections sooner, or
