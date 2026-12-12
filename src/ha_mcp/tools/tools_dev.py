@@ -82,10 +82,8 @@ def is_dev_mode_enabled() -> bool:
     Reads through :func:`config.get_global_settings` so the same
     env-var / override-file / default precedence path applies as
     every other runtime-editable Settings field. ``getattr`` with a
-    False default, not attribute access: during an in-process package
-    update the cached settings singleton can predate this field
-    (issues #1783/#1785), and that stale read must mean "dev mode
-    off", never AttributeError.
+    False default, not attribute access: a settings object without
+    this field must mean "dev mode off", never AttributeError.
     """
     from ..config import get_global_settings
 

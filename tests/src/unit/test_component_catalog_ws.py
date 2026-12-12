@@ -147,7 +147,7 @@ async def test_the_server_entry_is_found_by_its_marker_alone(
     server = add_server_entry(
         hass,
         data={"access_token": "TOKEN"},
-        options={"channel": "dev"},
+        options={"server_port": 9584},
     )
 
     result = await ws_result(component_ws, "ha_mcp_tools/server_entry")

@@ -60,7 +60,7 @@ _READY_POLL_S = 5
 # The module-scoped fixture's bring-up wait runs during the FIRST test item, so
 # that item's pytest-timeout must exceed the poll budget. pyproject.toml's
 # global timeout=300 is fine on the fast container lane (which never waits that
-# long) but would kill a legitimately slower HAOS install mid-poll; override it
+# long) but would kill a legitimately slower HAOS bring-up mid-poll; override it
 # to sit just above _READY_TIMEOUT_S. The fixture's own 600s AssertionError still
 # fires first with an actionable message; this is only the safety ceiling above it.
 pytestmark = [
@@ -285,7 +285,7 @@ for name in ("watchfiles._rust_notify", "rpds.rpds", "psutil._psutil_linux"):
             )
 
 
-# A self-restart reinstalls nothing (warm start) but does tear the worker down
+# A self-restart is a warm start, but it does tear the worker down
 # and set the entry back up; on a loaded QEMU guest that is seconds, not the
 # multi-minute first bring-up.
 _RESTART_RECOVER_TIMEOUT_S = 180

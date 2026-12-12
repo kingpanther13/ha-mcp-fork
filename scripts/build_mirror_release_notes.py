@@ -126,7 +126,7 @@ def format_release_notes(
     else:
         lines.append(
             f"No changes to {_COMPONENT_PATH} in this release; it updates the "
-            "server the component installs."
+            "server the component carries."
         )
 
     lines.append("")
@@ -231,7 +231,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Write a development pre-release's notes for this build (e.g. 9.0.0.dev3100)",
     )
     parser.add_argument(
-        "--dist", default="ha-mcp-dev", help="Distribution the build installs"
+        "--dist", default="ha-mcp-dev", help="Distribution name of the server build"
     )
     parser.add_argument(
         "--source",

@@ -24,8 +24,8 @@ from ...utilities.wait_helpers import wait_for_condition
 # ``not_on_embedded``: this test boots its OWN dedicated in-process MCP server container to
 # prove the install method end to end. The embedded backend (E2E_BACKEND=embedded)
 # already exercises that exact path as its session backend for every test in the
-# suite, so running this here would redundantly repeat a full container boot + pip
-# install. It keeps running on the plain container lane (where the session server
+# suite, so running this here would redundantly repeat a full container boot.
+# It keeps running on the plain container lane (where the session server
 # is in-process, not the embedded integration), which is its real home.
 pytestmark = [
     pytest.mark.slow,
@@ -98,7 +98,6 @@ def _seed_config(config_path: Path, *, server_disabled: bool = False) -> None:
             "minor_version": 2,
             "modified_at": "2025-09-07T23:56:28.040747+00:00",
             "options": {
-                # file:// wheel + PyPI-resolved deps under HA's constraints file.
                 "server_port": _SERVER_PORT,
                 "bind_host": "127.0.0.1",
                 "webhook_auth": "none",
@@ -230,9 +229,9 @@ def embedded_ha():
 
         _wait_http_ok(f"{base_url}/api/", headers, timeout=120)
 
-        # Poll until the bring-up (runtime pip install of the fastmcp tree, then
-        # server start + webhook registration) completes and MCP initialize
-        # returns a valid JSON-RPC result.
+        # Poll until the bring-up (loading the bundled server, then server
+        # start + webhook registration) completes and MCP initialize returns a
+        # valid JSON-RPC result.
         deadline = time.monotonic() + _READY_TIMEOUT_S
         session_id: str | None = None
         ready = False
@@ -414,9 +413,8 @@ class TestEmbeddedServerEndToEnd:
         MCP ``initialize`` succeeded, which is past server start and so past
         the lifespan.
 
-        NOTE (skip-ceiling coupling): see
-        ``test_invalidate_caches_recovers_from_editable_finder_keyerror``
-        above — this module is ``container_only`` + ``not_on_embedded``, so
+        NOTE (skip-ceiling coupling): this module is ``container_only`` +
+        ``not_on_embedded``, so
         adding a test here bumps the haos, haos_inaddon, haos_embedded and
         embedded ceilings in
         tests/src/e2e/basic/test_backend_dispatch_smoke.py by one.

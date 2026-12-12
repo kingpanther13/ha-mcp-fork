@@ -784,9 +784,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
     runs-on: ${{ matrix.os }}
     # 25: the x64 row adds a live component install and Core restart per
-    # worker, and the in-process-server test (workflows/embedded/
-    # test_embedded_server.py) pip-installs the wheel's dependency tree inside
-    # its HA container on first bring-up.
+    # worker.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -980,19 +978,14 @@ jobs:
         HAMCP_ENV_FILE: "tests/.env.test"
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # Update-path e2e lane (#1783/#1785): reproduces the in-place server update
-  # that broke on real installs. Each run parametrizes over the component source
-  # — the released ``stable`` git tag (proves a new server release won't break
-  # existing installs) AND this PR's working tree (proves the PR's own update
-  # machinery still works) — with the ha-mcp server installed from PyPI stable in
-  # both. The test then drives the in-process update that installs THIS PR's
-  # freshly built wheel over the running server — exercising the real
-  # reload/purge/restart path — and asserts the server survives. A single
-  # ubuntu-latest lane runs both scenarios serially (no -n), not the parallel
-  # suite. fetch-depth 0 is REQUIRED — the default shallow checkout omits the
-  # ``stable`` tag the stable scenario checks out from. Gated like the other e2e
-  # lanes: skips on docs/website-only PRs (needs.changes) and folds into
-  # e2e-validation-gate.
+  # Update-path e2e lane (#1783/#1785): the update a released install goes
+  # through. The one test boots the component of the released ``stable`` tag,
+  # replaces it with this PR's working tree, restarts Core and asserts the
+  # server answers with this build. It runs on its own ubuntu-latest lane (no
+  # -n), not in the parallel suite. fetch-depth 0 is REQUIRED — the default
+  # shallow checkout omits the ``stable`` tag the released component comes
+  # from. Gated like the other e2e lanes: skips on docs/website-only PRs
+  # (needs.changes) and folds into e2e-validation-gate.
   e2e-validation-update-path:
     name: E2E Validation (update path)
     needs: changes
@@ -1004,11 +997,8 @@ jobs:
     # if they diverge, the gate demands success from a lane that never ran.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
     runs-on: ubuntu-latest
-    # 30m: each of the two scenarios (component@stable and component@working-tree)
-    # does a first bring-up that installs ha-mcp plus the full fastmcp dependency
-    # tree from PyPI stable before the in-process update swaps in the PR wheel. The
-    # two containers run sequentially in this one job (observed ~50s per scenario),
-    # so 30m still fits comfortably.
+    # 30m: the one test boots the released component, replaces it with the
+    # checkout's and restarts Core.
     timeout-minutes: 30
 
     steps:
@@ -1084,7 +1074,7 @@ jobs:
       # backend, but conftest's autouse session fixture boots one regardless —
       # the default container backend avoids starting an additional embedded server.
       run: |
-        echo "🚀 Running the update-path e2e lane (released component + PyPI server → PR wheel)..."
+        echo "🚀 Running the update-path e2e lane (released component → this checkout's component)..."
         cd tests
         uv run pytest src/e2e/workflows/embedded/test_embedded_update_path.py \
           -m update_path \

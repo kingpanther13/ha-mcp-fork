@@ -134,30 +134,14 @@ class SessionDisconnectLogFilter(logging.Filter):
 
 
 def _add_filter_once(logger: logging.Logger, filter_cls: type[logging.Filter]) -> None:
-    """Attach one ``filter_cls`` instance to ``logger``, replacing any stale one.
+    """Attach one ``filter_cls`` instance to ``logger`` unless it has one.
 
     ``install_sdk_log_filters()`` can run more than once per process: the
     in-process embedded server calls it on every ``_serve()`` reload without
-    a process restart, and process-wide ``logging`` state (including each
-    named logger's filter list) persists across those reloads. Each reload
-    also re-imports this module from scratch (the embedded server purges
-    ``ha_mcp.*`` from ``sys.modules`` before reinstalling -- see
-    ``purge_ha_mcp_modules``), so ``filter_cls`` is a BRAND NEW class object
-    each time, even though its name is unchanged. A same-``isinstance``-check
-    against a filter instance from a PREVIOUS generation would therefore
-    never match, letting filters accumulate one more stale instance per
-    reload forever. Match by ``(module, qualname)`` instead -- stable across
-    reloads of the same module path -- and drop every stale-generation match
-    before attaching the current one, so a logger never carries more than
-    one filter of a given conceptual type, and it's always this generation's.
+    a process restart, and a logger's filter list outlives those reloads.
     """
-    identity = (filter_cls.__module__, filter_cls.__qualname__)
-    logger.filters[:] = [
-        f
-        for f in logger.filters
-        if (type(f).__module__, type(f).__qualname__) != identity
-    ]
-    logger.addFilter(filter_cls())
+    if not any(isinstance(f, filter_cls) for f in logger.filters):
+        logger.addFilter(filter_cls())
 
 
 def install_sdk_log_filters() -> None:

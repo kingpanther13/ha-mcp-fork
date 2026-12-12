@@ -160,7 +160,7 @@ def _export_released_component(dest_dir: Path) -> Path:
 
 
 def _seed_config(config_path: Path, component_src: Path) -> None:
-    """Install the RELEASED component + seed a server entry that installs from PyPI."""
+    """Install the RELEASED component and seed its server entry."""
     shutil.copytree(_INITIAL_STATE, config_path, dirs_exist_ok=True)
 
     dest = config_path / "custom_components" / _DOMAIN
@@ -245,8 +245,7 @@ def _server_version(base_url: str) -> tuple[str | None, str | None]:
     """Run an MCP ``initialize`` and return ``(serverInfo.version, session_id)``.
 
     ``version`` is None when the server has not answered with a valid JSON-RPC
-    result yet (still installing / restarting). See the module docstring for why
-    ``serverInfo.version`` is the authoritative live-code surface.
+    result yet (still starting or restarting).
     """
     resp = _mcp_post(
         base_url,
@@ -396,7 +395,7 @@ def update_path_ha():
         # its baseline is not a usable transition anchor.
         if phase1_version in (None, "unknown"):
             raise AssertionError(
-                "the PyPI-installed in-process server never reported a usable "
+                "the released in-process server never reported a usable "
                 f"version within {_PHASE1_READY_TIMEOUT_S}s (got "
                 f"{phase1_version!r}). Container logs:\n{_dump_logs(container)}"
                 f"{_dump_ha_log(config_path)}"
@@ -448,7 +447,7 @@ class TestEmbeddedUpdatePath:
         )
         assert version == expected_version, _dump_logs(container)
 
-        # (3) The reinstalled server serves the full tool inventory over MCP.
+        # The replaced server serves the full tool inventory over MCP.
         resp = _mcp_post(
             base_url,
             {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},

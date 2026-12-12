@@ -205,10 +205,9 @@ def _find_server_config_entry(hass: HomeAssistant) -> Any | None:
     """Return the component's OWN server config entry, or ``None`` if absent.
 
     Picks the single ``DOMAIN`` entry stamped with
-    ``entry.data[CONF_ENTRY_TYPE] == ENTRY_TYPE_SERVER`` (one of the two
-    ``entry.data`` keys this package reads, the data-minimization exception
-    documented under ``server_entry`` in the package docstring;
-    :func:`_server_entry_prep` reads the other). Shared by every server-entry
+    ``entry.data[CONF_ENTRY_TYPE] == ENTRY_TYPE_SERVER`` (the
+    data-minimization exception documented under ``server_entry`` in the
+    package docstring). Shared by every server-entry
     reader in this package, so all discriminate the entry identically.
     """
     for entry in _iter_config_entries(hass):

@@ -9,15 +9,15 @@ under test (the same version the e2e lanes run against — renovate keeps it
 current, so drift on either side fails the very PR that introduces it):
 
 1. HA pins the package exactly (``==V``): our specifier must admit ``V``.
-   The embedded install then reuses HA's copy — or fails loudly at resolve
-   time, never silently. Rules out an ha-mcp exact pin drifting from HA's.
+   The embedded server uses HA's copy, so an ha-mcp exact pin must not
+   drift from HA's.
 2. HA constrains it loosely (floor/range): our specifier must NOT be a lone
-   exact pin — an exact pin above whatever the image shipped is precisely
-   the forced in-place replacement that tears packages (websockets, #2146).
+   exact pin, which would demand a version the image may not ship
+   (websockets, #2146).
    This rule is SHAPE-only by necessity: constraints files don't say which
    version an image actually ships, so a range that still excludes the
    shipped version passes here. The value-level backstop is the embedded
-   e2e no-stomp guard, which diffs the real install against the real image.
+   e2e no-stomp guard, which diffs the image's packages before and after.
 
 With ``--lock uv.lock`` a third rule applies, for the Core version the dev
 group and the e2e image share:

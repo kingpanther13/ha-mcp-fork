@@ -10,9 +10,8 @@ name = "ha-mcp"
 version = "9.5.0"
 description = "Configure and automate Home Assistant with Claude, ChatGPT, and other AI assistants."
 readme = "README.md"
-# Upper bound widened to <3.15 so the package installs on Home Assistant's
-# interpreter when run in-process by the ha_mcp_tools component (HA
-# core-2026.7 ships Python 3.14).
+# Home Assistant's interpreter: the ha_mcp_tools component runs this code
+# in-process (HA core-2026.7 ships Python 3.14).
 requires-python = ">=3.14,<3.15"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -91,11 +90,9 @@ dependencies = [
     # (Core and other integrations install it), so what keeps us off it is the
     # vendored import path, not the absence of this line — and the embedded no-stomp e2e guard is
     # what proves no install of ours ever replaces the shared copy.
-    # Range (not a hard pin) so the resolver can satisfy Home Assistant's own
-    # cryptography constraint when ha-mcp is installed into the HA venv for
-    # in-process embedding (HA 2026.6 pins cryptography==48.0.0, 2026.7 pins
-    # 48.0.1 — the floor must admit every supported core's pin; live-found on
-    # the embedded e2e lane against the HA 2026.6.4 image).
+    # Range (not a hard pin): the in-process server uses the copy Home
+    # Assistant ships, so the range must admit every supported Core's pin
+    # (HA 2026.6 pins cryptography==48.0.0, 2026.7 pins 48.0.1).
     # Only the vendored fastmcp and mcp trees import cryptography; our own code does not.
     "cryptography>=48.0.0,<51",
     "pydantic-monty==0.0.18",
@@ -381,14 +378,14 @@ markers = [
     "zone: zone management tests",
     "group: entity group management tests",
     "hacs: Marketplace (store tools) tests",
-    "update_path: component (stable tag + working tree) x new-server in-process update-path e2e (dedicated lane; runs only with E2E_UPDATE_PATH=1; #1783/#1785)",
+    "update_path: released component replaced by the working tree's, then a Core restart (dedicated lane; runs only with E2E_UPDATE_PATH=1; #1783/#1785)",
     "core: core tool tests (state, service, bulk control, history, templates)",
     "config: configuration management tests (helpers, labels)",
     "filesystem: filesystem access tools tests",
     "haos_only: skip unless HAOS_TEST_IMAGE_PATH is set (HAOS-QEMU backend required; #1281)",
     "beta_haos_only: beta HAOS image lanes with Supervisor/Core version expectations configured",
     "container_only: skip when HAOS backend is active (testcontainer-specific behavior; #1281)",
-    "embedded_only: only the embedded testcontainer backend (E2E_BACKEND=embedded), the one lane that installs ha-mcp into the HA image (#2245)",
+    "embedded_only: only the embedded testcontainer backend (E2E_BACKEND=embedded), the one lane whose session Core runs the in-process server (#2245)",
     "external_only: in-process-server tiers only - skip for inaddon, stdio, container-embedded, and HAOS-embedded servers; #1349, #1527, #2233",
     "inaddon_only: HAOS inaddon mode only - exercises is_running_in_addon()=True paths; #1349",
     "haos_stdio_only: HAOS stdio mode only - exercises the installed ha-mcp command over a real stdio subprocess transport; #2233",
@@ -488,7 +485,7 @@ dev = [
     "pytest-rerunfailures>=15.0",
     # Real voluptuous-openapi for the embedded e2e LLM-API test: it converts
     # the REAL tool-schema catalog exactly like llm_api.py does at runtime.
-    # Core does not ship it; the component manifest is what installs it.
+    # Core does not ship it; the component loads its bundled copy.
     # aiohttp, voluptuous and probatio (what Core converts with) come with
     # homeassistant above.
     "voluptuous-openapi>=0.4.1",

@@ -833,7 +833,7 @@ def stage_embedded_server_feature_flags_in_qcow2(
     pre-created dir + file is picked up rather than clobbered (proven on the
     container embedded lane, which pre-seeds the identical files).
 
-    Unlike the best-effort wheel staging, a failure here RAISES: the whole
+    A failure here RAISES: the whole
     haos_embedded suite depends on these overrides, so failing session setup
     loudly with a clear message beats letting dozens of feature-gated tests
     fail confusingly downstream.

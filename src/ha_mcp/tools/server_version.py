@@ -29,9 +29,8 @@ def detect_installed_version() -> str | None:
     try:
         importlib.invalidate_caches()
     except KeyError as e:
-        # Python 3.14 with an editable homeassistant install (the official
-        # container image, where the in-process server runs) raises here
-        # (#1891); a read without the refresh still beats none.
+        # Python 3.14 raises here beside an editable install whose finder
+        # is stale (#1891); a read without the refresh still beats none.
         logger.warning("importlib.invalidate_caches() failed: %s", e)
     try:
         version = get_version()

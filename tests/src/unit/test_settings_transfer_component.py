@@ -107,8 +107,7 @@ async def test_mirror_backup_restores_connection_and_permissions_on_main(
     await hass.config_entries.async_remove(tools_entry.entry_id)
     hass.config_entries.async_update_entry(
         server,
-        # A destination configured through the sidebar has already completed
-        # the one-time 1.2 migration that cleared pre-upgrade pip overrides.
+        # A destination configured through the sidebar is already migrated.
         minor_version=HaMcpToolsConfigFlow.MINOR_VERSION,
         data={
             "access_enabled": False,
@@ -118,7 +117,6 @@ async def test_mirror_backup_restores_connection_and_permissions_on_main(
             "admin_token": "main-only",
         },
         options={
-            "pip_spec": "ha-mcp-dev==9.2.1.dev2",
             "server_url": "https://local.example",
             "server_port": 1234,
             # A pending rotation would replace the imported secrets on reload.
@@ -138,7 +136,6 @@ async def test_mirror_backup_restores_connection_and_permissions_on_main(
         "enable_webhook": True,
         "webhook_auth": "legacy",
         "external_url": "mcp.example.org",
-        "pip_spec": "ha-mcp-dev==9.2.1.dev2",
         "server_url": "https://local.example",
     }
     assert len(hass.config_entries.async_entries(DOMAIN)) == 2

@@ -16,8 +16,8 @@ from ..._conftest_embedded import (
     _embedded_initialize_ok,
 )
 
-# The freeze snapshots exist only where the entrypoint installs ha-mcp into
-# the HA image: the embedded testcontainer lane. Collection-time marker
+# The freeze snapshots exist only where the session Core runs the in-process
+# server: the embedded testcontainer lane. Collection-time marker
 # rather than a runtime skip, so the mass-skip ceiling accounts for these
 # (the ``embedded_only`` gate lives in conftest's collection hook; #2245).
 pytestmark = pytest.mark.embedded_only

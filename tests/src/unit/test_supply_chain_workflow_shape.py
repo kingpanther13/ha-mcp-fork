@@ -389,9 +389,8 @@ def test_dev_release_tag_cleanup_uses_authenticated_github_api() -> None:
 
 
 def test_the_dev_release_tags_the_component_stamped_for_its_build() -> None:
-    # The Marketplace installs a pre-release from the commit its tag names (#2763), so that
-    # commit must pin the ha-mcp-dev build the release installs, not master's
-    # stable pin.
+    # A pre-release's tag names the commit stamped for its build (#2763), so the
+    # stamp comes before the release.
     job = _workflow(_WORKFLOW_DIR / "publish-dev.yml")["jobs"]["create-prerelease"]
     steps = job["steps"]
     names = [step.get("name") for step in steps]
@@ -405,7 +404,6 @@ def test_the_dev_release_tags_the_component_stamped_for_its_build() -> None:
         "Create pre-release"
     )
     assert "stamp_component_version.py" in stamp
-    assert "--dist ha-mcp-dev" in stamp
     assert 'git tag -f "$TAG" HEAD' in create
     assert "git push --quiet --force" in create
     assert "--verify-tag" in create

@@ -144,7 +144,7 @@ def test_qcow2_injector_is_noop_without_token(
     marketplace_token.inject_marketplace_token_in_qcow2(tmp_path / "image.qcow2")
 
 
-# set_embedded_server_pip_spec (#1527): matched by entry_id, because the
+# set_embedded_admin_token (#1527): matched by entry_id, because the
 # server entry shares its domain with the tools entry.
 
 

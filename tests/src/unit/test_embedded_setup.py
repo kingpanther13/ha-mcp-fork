@@ -18,7 +18,6 @@ import asyncio
 import logging
 import sys
 from collections.abc import AsyncIterator, Mapping
-from types import ModuleType
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -117,17 +116,6 @@ class Collaborators:
 def server_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     """The ha-mcp package is not importable, so no component minimum is read."""
     monkeypatch.setitem(sys.modules, SERVER_MODULE, None)
-
-
-def server_requires_component(
-    monkeypatch: pytest.MonkeyPatch, version: str | None
-) -> None:
-    """The installed server declares ``version`` as its minimum component, or
-    ``None`` for an older server layout that declares no minimum."""
-    module = ModuleType(SERVER_MODULE)
-    if version is not None:
-        module.__dict__["MIN_COMPONENT_VERSION"] = version
-    monkeypatch.setitem(sys.modules, SERVER_MODULE, module)
 
 
 async def set_internal_url(hass: HomeAssistant, url: str) -> None:
