@@ -986,7 +986,9 @@ dimension. What it covers:
   device would otherwise close every listing of that device, so that lock's
   name and state are returned), nor where the output repeats an argument of the
   call that held it. A name of a single word is not
-  scanned for: it cannot be told from ordinary text.
+  scanned for: it cannot be told from ordinary text. Neither can the name
+  "Home Assistant", which Home Assistant gives its built-in conversation
+  agent (`conversation.home_assistant`).
 - **Writes naming a hidden entity are concealed too.** The inbound argument scan
   applies to *every* tool, including service calls: a `ha_call_service` targeting
   a hidden entity_id is concealed as not-found, so an agent cannot confirm the

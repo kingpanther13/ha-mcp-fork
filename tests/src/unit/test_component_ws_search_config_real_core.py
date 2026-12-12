@@ -583,6 +583,10 @@ async def test_an_enforcing_search_finds_a_hidden_id_as_the_output_scan_does(
             id="part-of-a-visible-name",
         ),
         pytest.param("Home", "Home Assistant started", True, id="single-word"),
+        # Core's own name for its conversation agent (#3377).
+        pytest.param(
+            "Home Assistant", "Home Assistant started", True, id="product-name"
+        ),
     ],
 )
 async def test_an_enforcing_search_finds_a_hidden_name_as_the_output_scan_does(

@@ -576,6 +576,26 @@ class TestHiddenNames:
 
         assert not matcher.embeds("Home Assistant is restarting")
 
+    async def test_an_allowlist_does_not_close_every_result_naming_home_assistant(
+        self,
+        hass: HomeAssistant,
+        core_client: HomeAssistantClient,
+        set_config: Callable[..., VisibilityConfig],
+    ) -> None:
+        """Core names its conversation agent "Home Assistant" and an allowlist
+        hides it, which refused every result that told the user to restart
+        Home Assistant (#3377)."""
+        assert await async_setup_component(hass, "homeassistant", {})
+        assert await async_setup_component(hass, "conversation", {})
+        hass.states.async_set("sensor.power", "100")
+        set_config(enabled=True, enforce=True, allow_entity_ids=["sensor.power"])
+
+        matcher = await active_hidden_matcher(core_client)
+
+        assert matcher is not None
+        assert matcher.exact("conversation.home_assistant")
+        assert not matcher.embeds("Install it and restart Home Assistant.")
+
     @pytest.mark.parametrize("query", ["Überwachung Batterie", "überwachung batterie"])
     async def test_name_the_caller_typed_is_not_a_leak_when_repeated(
         self,

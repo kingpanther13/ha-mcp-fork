@@ -12,7 +12,8 @@ with and without the component, which cannot import the server package:
   runs the script, and differs from the entity_id once that was renamed.
 - A hidden entity's friendly name of several words counts as a phrase of its
   own, except where it is, or is part of, a visible entity's, a device's or an
-  area's name.
+  area's name. "Home Assistant", Core's name for its conversation agent, does
+  not count.
 
 Keys count as much as values: a scene keys its states by entity_id.
 """
@@ -34,6 +35,8 @@ from .registry import (
 _WORD = frozenset(string.ascii_letters + string.digits + "_")
 _ESCAPE_TAIL = re.compile(r"[bfnrt]|u[0-9a-f]{4}")
 _ESCAPE_BEFORE = re.compile(r"\\(?:[bfnrt]|u[0-9a-f]{4})\Z", re.IGNORECASE)
+# Core's name for its built-in conversation agent.
+_PRODUCT_NAME = ["home", "assistant"]
 
 
 def _words_around(text: str, first: int, last: int, reach: int) -> set[str]:
@@ -117,12 +120,17 @@ def _place_names(view: _RegistryView) -> set[str]:
     }
 
 
+def _ordinary_text(name: str) -> bool:
+    """Whether ``name`` cannot be told from ordinary text: a single word
+    ("Home"), or the product's own name."""
+    return len(words := name.lower().split()) < 2 or words == _PRODUCT_NAME
+
+
 def _scanned_names(
     hidden: set[str], names: Mapping[str, str], places: Iterable[str]
 ) -> dict[str, tuple[str, ...]]:
-    """The hidden entities' names of several words, lowercased, each with the
-    visible names that contain it. A single word ("Home") cannot be told from
-    ordinary text."""
+    """The hidden entities' names that can be told from ordinary text,
+    lowercased, each with the visible names that contain it."""
     visible = {
         _fold(name) for entity_id, name in names.items() if entity_id not in hidden
     }
@@ -130,7 +138,7 @@ def _scanned_names(
     return {
         folded: tuple(longer for longer in visible if folded in longer)
         for entity_id in hidden
-        if len((name := names.get(entity_id, "")).split()) > 1
+        if not _ordinary_text(name := names.get(entity_id, ""))
         for folded in [_fold(name)]
     }
 

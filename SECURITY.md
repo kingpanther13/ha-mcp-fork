@@ -259,7 +259,9 @@ entity, not a cryptographic guarantee: enforcement scans for the hidden
 entity_id and for the hidden entity's friendly name, so a Jinja template or
 sandbox-adjacent computation that *derives* a hidden entity's state without
 naming its entity_id or its name cannot be caught. The name scan has two gaps
-of its own. A name of a single word is not scanned for. A name does not count
+of its own. A name of a single word is not scanned for, nor is the name
+"Home Assistant", which Home Assistant gives its built-in conversation agent
+(`conversation.home_assistant`). A name does not count
 where it is, or is part of, a visible entity's, a device's or an area's name:
 a hidden entity named exactly like its device, the default for a device's main
 entity such as a lock without an entity name of its own, is therefore returned
