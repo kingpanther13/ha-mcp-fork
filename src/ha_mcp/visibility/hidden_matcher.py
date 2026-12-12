@@ -16,11 +16,11 @@ judged with and without that tail.
 A hidden entity's friendly name counts in output too, as a phrase of its own
 (``Front Door Lock Battery | 87``), so that a list of names and states is
 refused like a list of ids. A name does not count where it is, or is part of, a
-visible entity's, a device's or an area's name: a lock named after its device
-would otherwise close every listing of that device. A name of a single word
-("Home") is not scanned for, as it cannot be told from ordinary text; nor is
-"Home Assistant", which Core names its conversation agent and nearly every
-result says. A state alone (``87``) names nothing.
+visible entity's, a device's or an area's name or a config entry's title: a
+lock named after its device would otherwise close every listing of that
+device. A name of a single word ("Home") is not scanned for, as it cannot be
+told from ordinary text, nor is the product's name, "Home Assistant", which
+Core gives its conversation agent. A state alone (``87``) names nothing.
 """
 
 from __future__ import annotations
@@ -38,7 +38,6 @@ from .identifier_aliases import IdentifierAliases
 _WORD = frozenset(string.ascii_letters + string.digits + "_")
 _ESCAPE_TAIL = re.compile(r"[bfnrt]|u[0-9a-f]{4}")
 _ESCAPE_BEFORE = re.compile(r"\\(?:[bfnrt]|u[0-9a-f]{4})\Z", re.IGNORECASE)
-# Core's name for its built-in conversation agent.
 _PRODUCT_NAME = ["home", "assistant"]
 
 
@@ -119,8 +118,7 @@ def _typed_forms(text: str) -> set[str]:
 
 
 def _ordinary_text(name: str) -> bool:
-    """Whether ``name`` cannot be told from ordinary text: a single word
-    ("Home"), or the product's own name."""
+    """Whether ``name`` is a single word or the product's name."""
     return len(words := name.lower().split()) < 2 or words == _PRODUCT_NAME
 
 

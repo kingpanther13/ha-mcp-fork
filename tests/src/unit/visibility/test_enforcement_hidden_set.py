@@ -583,8 +583,8 @@ class TestHiddenNames:
         set_config: Callable[..., VisibilityConfig],
     ) -> None:
         """Core names its conversation agent "Home Assistant" and an allowlist
-        hides it, which refused every result that told the user to restart
-        Home Assistant (#3377)."""
+        hides it; that must not close every result naming Home Assistant
+        (#3377)."""
         assert await async_setup_component(hass, "homeassistant", {})
         assert await async_setup_component(hass, "conversation", {})
         hass.states.async_set("sensor.power", "100")
@@ -595,6 +595,19 @@ class TestHiddenNames:
         assert matcher is not None
         assert matcher.exact("conversation.home_assistant")
         assert not matcher.embeds("Install it and restart Home Assistant.")
+
+    async def test_a_longer_name_starting_with_home_assistant_is_scanned_for(
+        self,
+        hass: HomeAssistant,
+        core_client: HomeAssistantClient,
+        set_config: Callable[..., VisibilityConfig],
+    ) -> None:
+        """Only the product's name itself is not looked for."""
+        matcher = await self._hiding(
+            hass, core_client, set_config, "update.core", "Home Assistant Core Update"
+        )
+
+        assert matcher.embeds("Home Assistant Core Update | on")
 
     @pytest.mark.parametrize("query", ["Überwachung Batterie", "überwachung batterie"])
     async def test_name_the_caller_typed_is_not_a_leak_when_repeated(
