@@ -119,17 +119,6 @@ def server_not_installed(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(sys.modules, SERVER_MODULE, None)
 
 
-def server_requires_component(
-    monkeypatch: pytest.MonkeyPatch, version: str | None
-) -> None:
-    """The installed server declares ``version`` as its minimum component, or
-    ``None`` for an older server layout that declares no minimum."""
-    module = ModuleType(SERVER_MODULE)
-    if version is not None:
-        module.__dict__["MIN_COMPONENT_VERSION"] = version
-    monkeypatch.setitem(sys.modules, SERVER_MODULE, module)
-
-
 async def set_internal_url(hass: HomeAssistant, url: str) -> None:
     """Configure Home Assistant's internal URL through Core's own config."""
     await async_process_ha_core_config(hass, {"internal_url": url})

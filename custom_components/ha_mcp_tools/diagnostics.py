@@ -13,8 +13,8 @@ The output is built from an explicit set of fields and never dumps
 ``entry.data`` / ``entry.options``: those hold the provisioned access token,
 OAuth credentials, signing keys and the secret webhook id and path, and a
 secret key added later must not leak by default. None of those values is
-emitted; of the options that can embed credentials, the file reports two
-(package override, external URL), and only as "is it set" booleans. Both entry
+emitted; of the options that can embed credentials, the file reports one
+(external URL), and only as an "is it set" boolean. Both entry
 types return the same component-wide summary, so the tools entry's download
 still shows a server entry whose setup raised (HA offers the download only for
 a loaded entry).

@@ -230,9 +230,9 @@ def embedded_ha():
 
         _wait_http_ok(f"{base_url}/api/", headers, timeout=120)
 
-        # Poll until the bring-up (runtime pip install of the fastmcp tree, then
-        # server start + webhook registration) completes and MCP initialize
-        # returns a valid JSON-RPC result.
+        # Poll until the bring-up (loading the bundled server, then server
+        # start + webhook registration) completes and MCP initialize returns a
+        # valid JSON-RPC result.
         deadline = time.monotonic() + _READY_TIMEOUT_S
         session_id: str | None = None
         ready = False

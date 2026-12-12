@@ -784,9 +784,7 @@ jobs:
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
     runs-on: ${{ matrix.os }}
     # 25: the x64 row adds a live component install and Core restart per
-    # worker, and the in-process-server test (workflows/embedded/
-    # test_embedded_server.py) pip-installs the wheel's dependency tree inside
-    # its HA container on first bring-up.
+    # worker.
     timeout-minutes: 25
     strategy:
       fail-fast: false
@@ -1004,11 +1002,8 @@ jobs:
     # if they diverge, the gate demands success from a lane that never ran.
     if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.run != 'false') }}
     runs-on: ubuntu-latest
-    # 30m: each of the two scenarios (component@stable and component@working-tree)
-    # does a first bring-up that installs ha-mcp plus the full fastmcp dependency
-    # tree from PyPI stable before the in-process update swaps in the PR wheel. The
-    # two containers run sequentially in this one job (observed ~50s per scenario),
-    # so 30m still fits comfortably.
+    # 30m: the one test boots the released component, replaces it with the
+    # checkout's and restarts Core.
     timeout-minutes: 30
 
     steps:
