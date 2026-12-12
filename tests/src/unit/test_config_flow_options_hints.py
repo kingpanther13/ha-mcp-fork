@@ -39,7 +39,6 @@ from ._config_flow_core import (
     start_options_flow,
 )
 
-PAIRED = "(installed with this component release)"
 WITH_SECRET = {DATA_WEBHOOK_ID: WEBHOOK_ID, DATA_SECRET_PATH: "/private_x"}
 
 

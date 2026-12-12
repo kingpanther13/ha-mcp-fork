@@ -80,9 +80,9 @@ async def async_setup_server_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
 
     On the entry's first setup in a Home Assistant run,
     ``OPT_ACCESS_OFF_AFTER_RESTART`` turns access off before the switch platform
-    is forwarded, so the switch starts out off. The bring-up (an override's pip
-    install of the fastmcp tree, token checks, thread start, webhook
-    registration) can take minutes, so it must not stall HA startup. It runs as
+    is forwarded, so the switch starts out off. The bring-up (loading the
+    bundled server, token checks, thread start, webhook registration) must
+    not stall HA startup. It runs as
     a config-entry background task — automatically cancelled on unload. The
     secret webhook id and secret path are generated first, before
     the update listener is registered, so those ``entry.data`` writes never
@@ -126,9 +126,9 @@ async def async_setup_server_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
     # entry.data, and those writes must not self-reload.
     domain_data[DATA_LAST_OPTIONS] = dict(entry.options)
 
-    # The server package arrives with the component release the Marketplace delivers
-    # (the manifest pins it), so the server update entity, its PyPI poll and
-    # the automatic reinstall are gone. Drop the entity they left behind.
+    # The server ships inside the component, so the server update entity, its
+    # PyPI poll and the automatic reinstall are gone. Drop the entity they left
+    # behind.
     _remove_retired_update_entity(hass, entry)
     await async_register_entry_device(
         hass, entry, name=SERVER_ENTRY_TITLE, model="ha-mcp (in-process server)"
