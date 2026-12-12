@@ -1,0 +1,1124 @@
+"""
+Configuration management tools for Home Assistant scripts.
+
+This module provides tools for retrieving, creating, updating, and removing
+Home Assistant script configurations.
+"""
+
+import functools
+import logging
+from typing import Annotated, Any, Literal, NoReturn, cast
+
+from pydantic import Field
+
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
+from ha_mcp._vendor.fastmcp.tools import tool
+
+from ..client.rest_client import (
+    HomeAssistantAPIError,
+    HomeAssistantAuthError,
+    HomeAssistantConnectionError,
+)
+from ..errors import ErrorCode, create_error_response
+from ..strict_bps import BestPracticeKeyParam
+from ..utils.config_hash import compute_config_hash
+from ..utils.python_sandbox import (
+    PythonSandboxError,
+    format_sandbox_error,
+    get_security_documentation,
+)
+from .auto_backup import with_auto_backup
+from .automation_errors import raise_if_core_rejected
+from .automation_registry_details import registry_details
+from .best_practice_checker import (
+    BestPracticeCheckResult,
+)
+from .best_practice_checker import (
+    check_script_config as _check_best_practices,
+)
+from .blueprint_substitute import (
+    TakenControl,
+    take_control_config,
+    validate_write_modes,
+)
+from .coercion import JSON_STRING_COERCION, parse_json_param
+from .component_automation import automation_lookup
+from .config_helpers.registry import validate_registry_ids
+from .config_replace_guard import (
+    ForceReplaceParam,
+    reject_force_without_config,
+    require_replace_hash,
+)
+from .config_write_helpers import (
+    attach_skill_content,
+    augment_error_dict_with_skill_content,
+    augment_tool_error_with_skill_content,
+    entry_category,
+    merge_validation_meta,
+    refuse_write_by_bare_id_of_another_key,
+    reject_malformed_config,
+    transform_config,
+)
+from .entity_registration import (
+    LOOKUP_ERRORS,
+    script_entity_id,
+    script_entity_or_warning,
+)
+from .helpers import (
+    bp_warnings_suggestion,
+    exception_to_structured_error,
+    log_tool_usage,
+    raise_tool_error,
+    register_tool_methods,
+    validate_identifier_not_empty,
+)
+from .loaded_config import (
+    STORAGE_SOURCE,
+    LoadedDefinition,
+    YamlDefinedError,
+    raise_if_script_in_yaml,
+)
+from .reference_validator import validate_config_references as ref_check
+from .script_sequence_run import refuse_misused_run_control, run_script_sequence
+from .script_write_finalize import finalize_script_write
+from .tool_hints import read_only_hints, write_hints
+from .util_helpers import list_visible_registry_ids
+from .ws_waiters import verify_entity_removed
+
+logger = logging.getLogger(__name__)
+
+
+# Scripts attach the same files as automations: a script sequence uses
+# actions, conditions and ``wait_for_trigger``. The actions file comes first
+# because the strict-mode block error names the first entry.
+_SCRIPT_SKILL_FILES: tuple[str, ...] = (
+    "references/automation-actions.md",
+    "references/triggers-and-conditions.md",
+    "references/template-guidelines.md",
+)
+
+
+def _strip_empty_script_fields(config: dict[str, Any]) -> dict[str, Any]:
+    """
+    Strip empty sequence array from script config.
+
+    Blueprint-based scripts should not have a sequence field since this comes
+    from the blueprint itself. If an empty array is present, it overrides the
+    blueprint's configuration and breaks the script.
+
+    Args:
+        config: Script configuration dict
+
+    Returns:
+        Configuration with empty sequence array removed
+    """
+    cleaned = config.copy()
+
+    # Remove empty sequence array for blueprint scripts
+    if "sequence" in cleaned and cleaned["sequence"] == []:
+        del cleaned["sequence"]
+
+    return cleaned
+
+
+def _skip_script_run_backup(kwargs: dict[str, Any]) -> bool:
+    """Skip config snapshots for a run (no config change)."""
+    return kwargs.get("run") is not None or kwargs.get("run_sequence") is not None
+
+
+class ConfigScriptTools:
+    """Script configuration management tools for Home Assistant."""
+
+    def __init__(self, client: Any) -> None:
+        self._client = client
+
+    @tool(
+        name="ha_config_get_script",
+        tags={"Scripts"},
+        annotations=read_only_hints("Get Script Config", open_world=False),
+    )
+    @log_tool_usage
+    async def ha_config_get_script(
+        self,
+        script_id: Annotated[
+            str,
+            Field(
+                description="Script identifier — bare storage key ('morning_routine') or entity_id ('script.morning_routine'); a bare id names the script stored under that key even when another script's entity is 'script.<id>'."
+            ),
+        ],
+    ) -> dict[str, Any]:
+        """
+        Get Home Assistant script configuration.
+
+        Returns the complete configuration for a script, including sequence, mode, fields, and other settings.
+
+        `source.kind` is `storage` for a script Home Assistant's UI and ha_config_set_script store. It is `yaml` for one defined in a package or another YAML file: `config` is then the definition Home Assistant has loaded, `source` names its file and line (with the ha_mcp_tools component), and the config tools cannot change it.
+
+        The returned `config_hash` stays the same across consecutive reads of an unchanged config.
+
+        `entity` is the script's entity registry row, `validation` holds Home Assistant's status and error when the script failed to load (None when it loaded), and `references` lists the entities, devices, areas, floors, labels and blueprint it uses. `references` is None without the ha_mcp_tools component's lookup, while Home Assistant has not loaded the script (its entity is disabled or it failed to load), and before Home Assistant registers an entity for a new script (`entity` is None then); `warnings` says which.
+
+        The returned `script_id` is the canonical bare storage key resolved by the REST client (matching what `ha_config_set_script` / `ha_config_remove_script` expect), falling back to the input identifier on the rare path where the REST envelope omits it. A bare id names the script stored under that key first; `script.<x>` names that entity's script, or the script stored under key `<x>` when no entity has that id.
+
+        EXAMPLES:
+        - Get script (bare form): ha_config_get_script("morning_routine")
+        - Get script (entity_id form): ha_config_get_script("script.morning_routine")
+
+        For detailed script configuration help, use ha_get_skill_guide.
+        """
+        try:
+            # The client tells a bare storage key from ``script.<x>``, so the
+            # id keeps its form; a bare ``"script."`` is refused as empty
+            # (#1312, #1313) instead of 404-ing.
+            validate_identifier_not_empty(
+                script_id.removeprefix("script."),
+                "script_id",
+                suggestions=[
+                    "Pass a script identifier (e.g. 'morning_routine')",
+                    "Use ha_search(domain_filter='script') to list scripts",
+                ],
+            )
+
+            # A stored body comes from the REST config endpoint, which reads
+            # the config file; the entity's raw_config lags it until the
+            # reload after a write completes.
+            try:
+                return await self._legacy_get_script(script_id)
+            except YamlDefinedError as err:
+                return await self._legacy_get_script(script_id, err.definition)
+        except ToolError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            exception_to_structured_error(
+                e,
+                context={"script_id": script_id},
+                suggestions=[
+                    "Verify script_id exists using ha_search(domain_filter='script')",
+                    "Check Home Assistant connection",
+                    "Use ha_get_skill_guide for help",
+                ],
+            )
+            return None  # unreachable: exception_to_structured_error always raises
+
+    async def _legacy_get_script(
+        self, script_id: str, loaded: LoadedDefinition | None = None
+    ) -> dict[str, Any]:
+        """Assemble the script-get response: the body from REST, or ``loaded``
+        for a YAML-defined script; the registry row, load failure and
+        references from the component's lookup, or, without it, the row and
+        load failure from Core's registry and repairs commands."""
+        look = functools.partial(automation_lookup, self._client, domain="script")
+        if loaded is None:
+            config_result = await self._fetch_script_config_envelope(script_id)
+            actual_config = config_result.get("config", config_result)
+            key = config_result.get("script_id")
+            lookup = await look(unique_id=key) if key else None
+        else:
+            actual_config = loaded.config
+            lookup = await look(entity_id=loaded.entity_id)
+            row = (lookup or {}).get("entity") or {}
+            key = row.get("unique_id") or loaded.entity_id.removeprefix("script.")
+        # The category is injected after hashing so a failed registry read
+        # does not change the hash.
+        config_hash_value = compute_config_hash(actual_config)
+        warnings: list[str] = loaded.warnings if loaded else []
+        entity_id: str | None = loaded.entity_id if loaded else None
+        if lookup is None:
+            entity_id = entity_id or await script_entity_or_warning(
+                self._client, script_id, key, warnings, "registry entry unavailable"
+            )
+        elif lookup.get("found") is False:
+            warnings.append(
+                "registry entry, validation and references unavailable: Home "
+                "Assistant has no script entity for this config yet"
+            )
+        entity, validation, references = await registry_details(
+            self._client,
+            lookup,
+            entity_id,
+            warnings,
+            domain="script",
+            related_fallback=False,
+        )
+        cat_id = entry_category(entity, "script")
+        if cat_id:
+            actual_config["category"] = cat_id
+
+        # The canonical storage key, for later ha_config_*_script calls; an
+        # envelope without it is a client contract violation, logged.
+        if key is None:
+            logger.warning(
+                "get_script_config envelope missing 'script_id' for "
+                "input %r; falling back to caller input. This indicates "
+                "a rest_client contract violation.",
+                script_id,
+            )
+            key = script_id
+
+        response: dict[str, Any] = {
+            "success": True,
+            "action": "get",
+            "script_id": key,
+            # The script body, not the REST envelope, as the automation get
+            # returns it; the hash is computed over the body too.
+            "config": actual_config,
+            "config_hash": config_hash_value,
+            "source": loaded.source if loaded else STORAGE_SOURCE,
+            "entity": entity,
+            "validation": validation,
+            "references": references,
+        }
+        if warnings:
+            response["warnings"] = warnings
+        return response
+
+    async def _raise_script_not_found(
+        self, script_id: str, *, bare_key: bool = False
+    ) -> NoReturn:
+        """Raise for a script Core's config API stores nothing for, on reads
+        and writes alike: CONFIG_NOT_FOUND for one defined in YAML, else
+        RESOURCE_NOT_FOUND with up to 10 ``available_script_ids``. ``bare_key``:
+        the id was read only as a storage key, so the suggestions name its
+        entity form.
+        """
+        await raise_if_script_in_yaml(self._client, script_id)
+        available_ids = await list_visible_registry_ids(self._client, "script")
+        suggestions = ["Use ha_search(domain_filter='script') to find existing scripts"]
+        if bare_key:
+            suggestions.insert(
+                0,
+                f"A bare script_id is read as a storage key; if the script you "
+                f"mean has the entity script.{script_id}, pass 'script.{script_id}'",
+            )
+        raise_tool_error(
+            create_error_response(
+                ErrorCode.RESOURCE_NOT_FOUND,
+                f"Script not found: {script_id}",
+                context={
+                    "script_id": script_id,
+                    "available_script_ids": available_ids,
+                },
+                suggestions=suggestions,
+            )
+        )
+
+    async def _fetch_script_config_envelope(self, script_id: str) -> dict[str, Any]:
+        """The REST client's ``{success, script_id, config}`` envelope; a 404
+        raises through ``_raise_script_not_found``."""
+        try:
+            return cast(dict[str, Any], await self._client.get_script_config(script_id))
+        except HomeAssistantAPIError as e:
+            if e.status_code == 404:
+                await self._raise_script_not_found(script_id)
+            raise
+
+    async def _get_script_config_internal(
+        self, script_id: str
+    ) -> tuple[dict[str, Any], str, str | None]:
+        """``(body, config_hash, resolved_id)`` for a write: the stored body
+        and the storage key the REST client resolved the input to, which the
+        upsert reuses. ``resolved_id`` is None only if the envelope omits
+        ``script_id``; the write then resolves the caller's id again. A script
+        with nothing stored raises through ``_fetch_script_config_envelope``.
+        """
+        config_result = await self._fetch_script_config_envelope(script_id)
+        actual_config = config_result.get("config", config_result)
+        config_hash_value = compute_config_hash(actual_config)
+        resolved_id = config_result.get("script_id")
+        return actual_config, config_hash_value, resolved_id
+
+    async def _fetch_and_verify_hash(
+        self, script_id: str, config_hash: str, action: str
+    ) -> tuple[dict[str, Any], str | None]:
+        """Fetch current script config and verify config_hash for optimistic locking.
+
+        Returns ``(actual_config, resolved_id)`` — the inner script body and the
+        storage key the REST client resolved the input to. Threading
+        ``resolved_id`` lets the upsert call site skip a second lookup; it is
+        ``None`` when the envelope omitted the key, so the upsert resolves the
+        id again rather than writing to the caller slug. Raises
+        ToolError when a bare ``script_id`` resolved to another script's key, or
+        when the hash does not match (conflict).
+        """
+        (
+            actual_config,
+            current_hash,
+            resolved_id,
+        ) = await self._get_script_config_internal(script_id)
+        refuse_write_by_bare_id_of_another_key("script", script_id, resolved_id)
+        if current_hash != config_hash:
+            raise_tool_error(
+                create_error_response(
+                    ErrorCode.SERVICE_CALL_FAILED,
+                    "Script modified since last read (conflict)",
+                    suggestions=[
+                        "Call ha_config_get_script() again",
+                        "Use the fresh config_hash from that response",
+                    ],
+                    context={"action": action, "script_id": script_id},
+                )
+            )
+        return actual_config, resolved_id
+
+    async def _upsert_script(
+        self,
+        config: dict[str, Any],
+        script_id: str,
+        resolved_id: str | None,
+        bp_warnings: BestPracticeCheckResult,
+    ) -> dict[str, Any]:
+        """Upsert, threading a pre-resolved storage key when available.
+
+        ``script_id`` is always the CALLER's identifier (used to default a
+        missing alias). ``resolved_id``, the storage key the tool resolved, is
+        passed as the write target so the REST client skips the redundant
+        entity-registry lookup; ``None`` lets the REST
+        client resolve. Passing the caller id separately keeps a renamed
+        script's alias caller-facing. A 400 carrying the config view's
+        verdict is raised with Core's text and its hints, as for automations;
+        any other API error propagates unchanged.
+        """
+        try:
+            result: dict[str, Any] = await self._client.upsert_script_config(
+                config, script_id, resolved_id=resolved_id
+            )
+        except HomeAssistantAPIError as e:
+            await raise_if_core_rejected(
+                self._client,
+                e,
+                config,
+                context={"script_id": script_id},
+                bp_warnings=bp_warnings,
+                domain="script",
+            )
+            raise
+        return result
+
+    @staticmethod
+    def _validate_script_config(
+        config: str | dict[str, Any],
+        script_id: str,
+        category: str | None,
+    ) -> tuple[dict[str, Any], str | None]:
+        """Parse and validate script config, returning (config_dict, effective_category).
+
+        Parses JSON string config, validates it is a dict, extracts category,
+        drops an empty ``sequence`` beside ``use_blueprint`` and refuses a
+        ``sequence`` sent as ``{"item": ...}`` or ``""``. Core's config API
+        judges the rest.
+        """
+        # Parse JSON config if provided as string
+        try:
+            parsed_config = parse_json_param(config, "config")
+        except ValueError as e:
+            raise_tool_error(
+                create_error_response(
+                    ErrorCode.VALIDATION_INVALID_JSON,
+                    f"Invalid config parameter: {e}",
+                    context={
+                        "script_id": script_id,
+                        "provided_config_type": type(config).__name__,
+                    },
+                )
+            )
+
+        # Ensure config is a dict
+        if parsed_config is None or not isinstance(parsed_config, dict):
+            raise_tool_error(
+                create_error_response(
+                    ErrorCode.VALIDATION_INVALID_PARAMETER,
+                    "Config parameter must be a JSON object",
+                    context={
+                        "script_id": script_id,
+                        "provided_type": type(parsed_config).__name__,
+                    },
+                )
+            )
+
+        config_dict = cast(dict[str, Any], parsed_config)
+        reject_malformed_config(config_dict, ("sequence",), {"script_id": script_id})
+
+        # Extract category before sending to HA REST API (which rejects unknown keys).
+        # Parameter takes precedence over config dict value.
+        config_category = config_dict.pop("category", None)
+        effective_category = category if category is not None else config_category
+
+        if "use_blueprint" in config_dict:
+            # Strip empty sequence array that would override blueprint
+            config_dict = _strip_empty_script_fields(config_dict)
+
+        return config_dict, effective_category
+
+    @tool(
+        name="ha_config_set_script",
+        tags={"Scripts"},
+        annotations=write_hints(
+            "Create or Update Script",
+            destructive=True,
+            idempotent=False,
+            open_world=False,
+        ),
+    )
+    @with_auto_backup(
+        domain="script", id_param="script_id", skip_fn=_skip_script_run_backup
+    )
+    @log_tool_usage
+    async def ha_config_set_script(
+        self,
+        script_id: Annotated[
+            str,
+            Field(
+                description="Script identifier — bare storage key ('morning_routine') or entity_id ('script.morning_routine'); a bare id writes the script stored under that key; when none is but another script's entity is 'script.<id>', the write is refused (pass 'script.<id>' for that script)."
+            ),
+        ],
+        config: Annotated[
+            dict[str, Any] | None,
+            JSON_STRING_COERCION,
+            Field(
+                description="Script configuration dictionary. "
+                "Mutually exclusive with python_transform.",
+                default=None,
+            ),
+        ] = None,
+        python_transform: Annotated[
+            str | None,
+            Field(
+                description="Python expression to transform existing script config. "
+                "Mutually exclusive with config. "
+                "WARNING: Expressions with infinite loops will hang the server. "
+                "Examples: "
+                "Simple: python_transform=\"config['sequence'][0]['data']['message'] = 'Hello'\" "
+                "Pattern: python_transform=\"for step in config['sequence']: "
+                "if step.get('alias') == 'My Step': step['data']['value'] = 100\" "
+                "\n\n" + get_security_documentation(),
+            ),
+        ] = None,
+        config_hash: Annotated[
+            str | None,
+            Field(
+                description="Config hash from ha_config_get_script for optimistic locking. Required"
+                " for python_transform and for replacing an existing script with config, "
+                "unless force_replace is set; checked whenever provided.",
+            ),
+        ] = None,
+        force_replace: ForceReplaceParam = False,
+        take_control_of_blueprint: Annotated[
+            bool,
+            Field(
+                description="Convert a blueprint-backed script into an editable "
+                'standalone one -- the UI\'s "Take control". Renders the blueprint '
+                "with its current inputs and saves the result over the same script, "
+                "which keeps its script_id, alias and description and then has its "
+                "own sequence and no 'use_blueprint'. Mutually exclusive with config "
+                "and python_transform.",
+                default=False,
+            ),
+        ] = False,
+        category: Annotated[
+            str | None,
+            Field(
+                description="Category ID to assign to this script. Use ha_config_get_category(scope='script') to list available categories, or ha_config_set_category() to create one.",
+                default=None,
+            ),
+        ] = None,
+        wait: Annotated[
+            bool,
+            Field(
+                description="Wait for script to be queryable before returning; entity_id is in the "
+                "reply only with this or a category, once the entity resolves. Set to False for bulk operations.",
+                default=True,
+            ),
+        ] = True,
+        run: Annotated[
+            Literal["start", "stop"] | None,
+            Field(
+                description=(
+                    "Run control, used alone with script_id (no config, "
+                    "python_transform or take_control_of_blueprint): 'start' runs "
+                    "the script (script.turn_on; returns once it has started, "
+                    "without waiting for it to finish), 'stop' stops its running "
+                    "executions (script.turn_off). Stopping does not disable the "
+                    "script; Home Assistant has no script enable/disable."
+                ),
+                default=None,
+            ),
+        ] = None,
+        run_sequence: Annotated[
+            list[dict[str, Any]] | None,
+            JSON_STRING_COERCION,
+            Field(
+                description=(
+                    "Run these actions now without storing them, as the script "
+                    "editor's Run on a single action does (Core's execute_script, "
+                    "admin token only). Waits up to 30 s for the run to end; "
+                    "`response` is what a `stop` step with `response_variable` "
+                    "returned. A failed condition, or a `stop` with `error: "
+                    "true`, ends the run early with the same success reply."
+                ),
+                default=None,
+            ),
+        ] = None,
+        variables: Annotated[
+            dict[str, Any] | None,
+            JSON_STRING_COERCION,
+            Field(
+                description=(
+                    "With run='start' or run_sequence: the run's variables (for "
+                    "run='start', values for the script's fields)."
+                ),
+                default=None,
+            ),
+        ] = None,
+        MandatoryBPS: Annotated[
+            bool,
+            Field(default=True),
+        ] = True,
+        # BestPracticeKey (#1779): consumed by StrictBpsMiddleware, never read
+        # here — see strict_bps.py for the declaration contract.
+        BestPracticeKey: BestPracticeKeyParam = None,
+    ) -> dict[str, Any]:
+        """Create or update a Home Assistant script.
+
+        MUST call ha_get_skill_guide OR refer to your locally installed skills first.
+
+        Prefer native actions (`choose` / `if`, `wait_for_trigger`, `repeat`,
+        `for:`) over templates in logic positions; templates belong only in
+        `data.*`, notification text, `event_data` and `variables`. The
+        best-practice checker reports violations under `best_practice_warnings`.
+        `automation-actions.md`, `triggers-and-conditions.md` and
+        `template-guidelines.md` ship under `skill_content` by default.
+
+        Scripts use 'sequence', NOT 'trigger' or 'action'; for trigger-based
+        execution use ha_config_set_automation.
+
+        MODES (pick one):
+        - python_transform: surgical edits to an existing script. Requires
+          config_hash from ha_config_get_script(), e.g.
+          python_transform="config['sequence'].append({'delay': {'seconds': 5}})"
+        - config: new scripts or full restructures. Needs 'sequence' (regular) or
+          'use_blueprint' {path, input} (blueprint-based).
+        - take_control_of_blueprint: convert a blueprint-backed script into a
+          standalone one. Takes no config of its own.
+        - run (alone with script_id): 'start' runs the script (optional
+          variables), 'stop' stops its running executions. Write config changes
+          in a separate call first: Home Assistant signals no completion of the
+          script reload a write triggers.
+        - run_sequence (alone with script_id, which is not sent): run actions
+          without storing them, e.g. one step of the script; the script's own
+          variables and field defaults do not apply, so pass what the steps
+          read in variables.
+
+        EXAMPLES:
+        - Create: ha_config_set_script(script_id="blink_light", config={"alias": "Light Blink", "sequence": [{"action": "light.turn_on", "target": {"entity_id": "light.living_room"}}, {"delay": {"seconds": 2}}, {"action": "light.turn_off", "target": {"entity_id": "light.living_room"}}]})
+        - From a blueprint: ha_config_set_script(script_id="notification_script", config={"alias": "My Notification Script", "use_blueprint": {"path": "notification_script.yaml", "input": {"message": "Hello World"}}})
+        - Take control: ha_config_set_script(script_id="notification_script", take_control_of_blueprint=True)
+
+        TAKE CONTROL is one-way: later blueprint edits stop reaching the script;
+        to change an input value, update 'use_blueprint.input' instead. It does
+        NOT free the blueprint — Home Assistant keeps counting the converted
+        script as a user, so deleting that blueprint stays refused until the
+        script is removed. To preview the rendering without writing anything,
+        use ha_manage_blueprints(action="substitute", domain="script", path=..., input=...).
+        """
+        bp_warnings: BestPracticeCheckResult = BestPracticeCheckResult()
+        try:
+            # The client resolves both forms (a ``script.<x>`` write never
+            # lands under that literal key); ``"script."`` is refused as empty.
+            validate_identifier_not_empty(
+                script_id.removeprefix("script."),
+                "script_id",
+                suggestions=[
+                    "Pass a script identifier (e.g. 'morning_routine')",
+                    "Use ha_search(domain_filter='script') to list scripts",
+                ],
+                context={"action": "set"},
+            )
+            reject_force_without_config(
+                force_replace=force_replace, has_config=config is not None
+            )
+            if run is not None or run_sequence is not None or variables is not None:
+                return await self._run_script_control(
+                    script_id,
+                    run,
+                    variables,
+                    run_sequence,
+                    has_write=config is not None
+                    or python_transform is not None
+                    or take_control_of_blueprint,
+                    category=category,
+                    MandatoryBPS=MandatoryBPS,
+                )
+            validate_write_modes(
+                "script",
+                "script_id",
+                script_id,
+                config,
+                python_transform,
+                take_control_of_blueprint,
+            )
+
+            detached_blueprint: str | None = None
+            if take_control_of_blueprint:
+                taken = await self._take_control_config(script_id)
+                config = taken.config
+                detached_blueprint = taken.blueprint_path
+                # Take control is a read-modify-write the TOOL performs, so it
+                # owns the consistency guarantee the caller could not supply:
+                # without this, an edit landing between that read and this
+                # write is silently overwritten. An explicit caller hash wins.
+                config_hash = taken.config_hash if config_hash is None else config_hash
+
+            # Handle python_transform mode
+            if python_transform is not None:
+                transformed_config, resolved_id = await self._prepare_script_transform(
+                    script_id, config_hash, python_transform
+                )
+                # Mirror the automations transform path (issue #2159): honor
+                # the category param and a transform-set "category" key (the
+                # REST API rejects unknown keys), validate before the write,
+                # and apply post-upsert.
+                transform_category = transformed_config.pop("category", None)
+                effective_category = (
+                    category if category is not None else transform_category
+                )
+                await validate_registry_ids(
+                    self._client,
+                    None,
+                    None,
+                    {"script": effective_category},
+                    fail_closed=True,
+                )
+                bp_warnings = _check_best_practices(transformed_config)
+                return await self._commit_script_transform(
+                    script_id,
+                    transformed_config,
+                    resolved_id,
+                    python_transform,
+                    bp_warnings,
+                    MandatoryBPS,
+                    wait,
+                    effective_category,
+                )
+
+            if config is None:
+                raise_tool_error(
+                    create_error_response(
+                        ErrorCode.VALIDATION_INVALID_PARAMETER,
+                        "Either config or python_transform must be provided",
+                        suggestions=[
+                            "config: Full script configuration for create/replace",
+                            "python_transform: Python expression for surgical edits",
+                        ],
+                        context={"action": "set", "script_id": script_id},
+                    )
+                )
+
+            config_dict, effective_category = self._validate_script_config(
+                config,
+                script_id,
+                category,
+            )
+
+            # The storage key is resolved here, by the hash check when it runs,
+            # and threaded through so the upsert doesn't resolve it again.
+            if config_hash is not None:
+                _, resolved_key = await self._fetch_and_verify_hash(
+                    script_id, config_hash, "set"
+                )
+                stored = True
+            else:
+                resolved_key, stored = await self._resolve_unhashed_write(
+                    script_id, force_replace
+                )
+
+            # Pre-check for best-practice issues.
+            bp_warnings = _check_best_practices(config_dict)
+
+            # Issue #2159: the category is applied post-upsert via
+            # ``apply_entity_category``, which HA accepts unchecked. Reject an
+            # unknown one here so no script is created under it.
+            await validate_registry_ids(
+                self._client,
+                None,
+                None,
+                {"script": effective_category},
+                fail_closed=True,
+            )
+
+            return await self._commit_script_config(
+                config_dict,
+                script_id,
+                effective_category,
+                resolved_key,
+                wait,
+                bp_warnings,
+                MandatoryBPS,
+                detached_blueprint,
+                operation="updated" if stored else "created",
+            )
+
+        except ToolError as te:
+            raise augment_tool_error_with_skill_content(te, bp_warnings) from None
+        except Exception as e:  # noqa: BLE001
+            suggestions = [
+                "Use ha_search(domain_filter='script') to find scripts",
+                "Use ha_get_skill_guide for help",
+            ]
+            if bp_warnings:
+                suggestions.append(bp_warnings_suggestion(bp_warnings))
+            # 404 during update only — the create path raises on its own when
+            # the upsert hits an unknown identifier server-side.
+            if isinstance(e, HomeAssistantAPIError) and e.status_code == 404:
+                await self._raise_script_not_found(script_id)
+            error = exception_to_structured_error(
+                e,
+                context={"script_id": script_id},
+                suggestions=suggestions,
+                raise_error=False,
+            )
+            augment_error_dict_with_skill_content(error, bp_warnings)
+            raise_tool_error(error)
+
+    async def _resolve_unhashed_write(
+        self, script_id: str, force_replace: bool
+    ) -> tuple[str, bool]:
+        """``(storage_key, stored)`` for a config write with no config_hash.
+
+        A stored script is refused unless ``force_replace`` is set; a
+        YAML-defined one keeps its own error first.
+        """
+        resolved_key = await self._client._resolve_script_id(script_id)
+        refuse_write_by_bare_id_of_another_key("script", script_id, resolved_key)
+        stored = await self._client._config_exists("script", resolved_key)
+        await raise_if_script_in_yaml(
+            self._client, script_id, resolved_key, stored=stored
+        )
+        if stored:
+            require_replace_hash(
+                "script",
+                "script_id",
+                script_id,
+                read="ha_config_get_script",
+                edit_modes="python_transform",
+                force_replace=force_replace,
+            )
+        return resolved_key, stored
+
+    async def _run_target(self, script_id: str, run: str | None) -> str:
+        """The entity a run calls: one registry lookup, not a registration poll."""
+        try:
+            entity_id = await script_entity_id(self._client, script_id)
+        except LOOKUP_ERRORS as exc:
+            exception_to_structured_error(
+                exc,
+                context={"action": run, "script_id": script_id},
+                suggestions=[
+                    "Nothing was started: the entity registry lookup failed; retry"
+                ],
+            )
+            raise  # unreachable: exception_to_structured_error always raises
+        return entity_id or await self._raise_script_not_found(script_id)
+
+    async def _run_script_control(
+        self,
+        script_id: str,
+        run: str | None,
+        variables: dict[str, Any] | None,
+        run_sequence: list[dict[str, Any]] | None,
+        *,
+        has_write: bool,
+        category: str | None,
+        MandatoryBPS: bool,
+    ) -> dict[str, Any]:
+        """Start or stop a script, or run actions, without touching its config."""
+        refuse_misused_run_control(
+            script_id,
+            run,
+            variables,
+            run_sequence,
+            has_write=has_write,
+            category=category,
+        )
+        if run_sequence is not None:
+            return await run_script_sequence(self._client, run_sequence, variables)
+        entity_id = await self._run_target(script_id, run)
+        # HA's script services are a silent no-op on an unknown entity.
+        try:
+            await self._client.get_entity_state(entity_id)
+        except HomeAssistantAPIError as e:
+            if e.status_code == 404:
+                await self._raise_script_not_found(script_id)
+            raise
+        data: dict[str, Any] = {"entity_id": entity_id}
+        if variables:
+            data["variables"] = variables
+        service = "turn_on" if run == "start" else "turn_off"
+        try:
+            await self._client.call_service("script", service, data)
+        except (
+            HomeAssistantAPIError,
+            HomeAssistantAuthError,
+            HomeAssistantConnectionError,
+        ) as exc:
+            exception_to_structured_error(
+                exc,
+                context={"action": run, "script_id": script_id, "entity_id": entity_id},
+            )
+        response: dict[str, Any] = {
+            "success": True,
+            "action": run,
+            "script_id": script_id,
+            "entity_id": entity_id,
+        }
+        attach_skill_content(
+            response,
+            MandatoryBPS=MandatoryBPS,
+            canonical_files=_SCRIPT_SKILL_FILES,
+            referenced_files=None,
+        )
+        return response
+
+    async def _prepare_script_transform(
+        self, script_id: str, config_hash: str | None, python_transform: str
+    ) -> tuple[dict[str, Any], str | None]:
+        """Validate + run a script python_transform.
+
+        Returns ``(transformed_config, resolved_id)``. Enforces config_hash,
+        fetches + hash-verifies and executes the sandboxed transform, and
+        refuses a transformed ``sequence`` shaped ``{"item": ...}`` or ``""``.
+        Raises a structured ToolError on any violation.
+        """
+        if config_hash is None:
+            raise_tool_error(
+                create_error_response(
+                    ErrorCode.VALIDATION_INVALID_PARAMETER,
+                    "config_hash is required for python_transform",
+                    suggestions=[
+                        "Call ha_config_get_script() first",
+                        "Use the config_hash from that response",
+                    ],
+                    context={
+                        "action": "python_transform",
+                        "script_id": script_id,
+                    },
+                )
+            )
+
+        # Fetch current config and verify hash
+        actual_config, resolved_id = await self._fetch_and_verify_hash(
+            script_id, config_hash, "python_transform"
+        )
+
+        # Apply Python transformation on the actual script config
+        try:
+            transformed_config, held = transform_config(python_transform, actual_config)
+        except PythonSandboxError as e:
+            message, suggestions = format_sandbox_error(e, python_transform)
+            raise_tool_error(
+                create_error_response(
+                    ErrorCode.VALIDATION_FAILED,
+                    message,
+                    suggestions=suggestions,
+                    context={
+                        "action": "python_transform",
+                        "script_id": script_id,
+                    },
+                )
+            )
+
+        reject_malformed_config(
+            transformed_config,
+            ("sequence",),
+            {"action": "python_transform", "script_id": script_id},
+            held=held,
+            source="python_transform",
+        )
+        return transformed_config, resolved_id
+
+    async def _commit_script_transform(
+        self,
+        script_id: str,
+        transformed_config: dict[str, Any],
+        resolved_id: str | None,
+        python_transform: str,
+        bp_warnings: BestPracticeCheckResult,
+        MandatoryBPS: bool,
+        wait: bool,
+        effective_category: str | None = None,
+    ) -> dict[str, Any]:
+        """Validate references, upsert, finalize (hash, wait, category), and build the response."""
+        references = await ref_check(self._client, transformed_config, "script")
+        # Save transformed config. ``_fetch_and_verify_hash`` already
+        # resolved the storage key; pass it as the write target so the
+        # upsert skips a second entity-registry lookup.
+        # ``script_id`` stays the caller id (the fetched config already
+        # carries an alias here, so the default is a no-op, but keep the
+        # contract consistent).
+        result = await self._upsert_script(
+            transformed_config, script_id, resolved_id, bp_warnings
+        )
+        await finalize_script_write(
+            self._client, result, script_id, resolved_id, wait, effective_category
+        )
+
+        response: dict[str, Any] = {
+            "success": True,
+            "action": "python_transform",
+            "script_id": script_id,
+            "operation": "updated",
+            "python_expression": python_transform,
+            "message": f"Script {script_id} updated via Python transform",
+            # Merge upsert result, excluding "success" (we set it ourselves)
+            **{k: v for k, v in result.items() if k != "success"},
+        }
+        if bp_warnings:
+            response["best_practice_warnings"] = list(bp_warnings)
+        merge_validation_meta(response, references)
+        attach_skill_content(
+            response,
+            MandatoryBPS=MandatoryBPS,
+            canonical_files=_SCRIPT_SKILL_FILES,
+            referenced_files=bp_warnings.referenced_files,
+        )
+        return response
+
+    async def _take_control_config(self, script_id: str) -> TakenControl:
+        """Render a blueprint script into the config that replaces it.
+
+        The hash is of the config this read saw, so the write locks against it. Produces a
+        config for the ordinary replacement path rather than
+        writing it here, so the rendering goes through the same validation,
+        best-practice checks and skill-content attachment as every other
+        script write.
+        """
+        current_config, fetched_hash, _ = await self._get_script_config_internal(
+            script_id
+        )
+        taken, blueprint_path = await take_control_config(
+            self._client, "script", script_id, current_config
+        )
+        return TakenControl(taken, blueprint_path, fetched_hash)
+
+    async def _commit_script_config(
+        self,
+        config_dict: dict[str, Any],
+        script_id: str,
+        effective_category: str | None,
+        resolved_key: str | None,
+        wait: bool,
+        bp_warnings: BestPracticeCheckResult,
+        MandatoryBPS: bool,
+        detached_blueprint: str | None = None,
+        *,
+        operation: str,
+    ) -> dict[str, Any]:
+        """Validate references, upsert, finalize (hash, wait, category), and build the response."""
+        references = await ref_check(self._client, config_dict, "script")
+        result = await self._upsert_script(
+            config_dict, script_id, resolved_key, bp_warnings
+        )
+
+        await finalize_script_write(
+            self._client, result, script_id, resolved_key, wait, effective_category
+        )
+
+        if bp_warnings:
+            result["best_practice_warnings"] = list(bp_warnings)
+
+        merge_validation_meta(result, references)
+
+        response = {"success": True, "operation": operation, **result}
+        if detached_blueprint:
+            response["took_control_of_blueprint"] = detached_blueprint
+        # attach AFTER the outer dict is built so hint lands at
+        # position 0 of the FINAL response (see BAT history in
+        # config_write_helpers._SKILL_CONTENT_OPTOUT_HINT).
+        attach_skill_content(
+            response,
+            MandatoryBPS=MandatoryBPS,
+            canonical_files=_SCRIPT_SKILL_FILES,
+            referenced_files=bp_warnings.referenced_files,
+        )
+        return response
+
+    @tool(
+        name="ha_config_remove_script",
+        tags={"Scripts"},
+        annotations=write_hints(
+            "Remove Script", destructive=True, idempotent=True, open_world=False
+        ),
+    )
+    @with_auto_backup(domain="script", id_param="script_id")
+    @log_tool_usage
+    async def ha_config_remove_script(
+        self,
+        script_id: Annotated[
+            str,
+            Field(
+                description="Script identifier to delete — bare storage key ('old_script') or entity_id ('script.old_script'); a bare id deletes only the script stored under that key, even when another script's entity is 'script.<id>'."
+            ),
+        ],
+        wait: Annotated[
+            bool,
+            Field(
+                description="Wait for script to be fully removed before returning.",
+                default=True,
+            ),
+        ] = True,
+    ) -> dict[str, Any]:
+        """Delete a Home Assistant script.
+
+        EXAMPLE: ha_config_remove_script("old_script")
+
+        Deletes a script from Home Assistant's editable script storage
+        (``scripts.yaml``, as the UI and ha_config_set_script write it); a
+        script defined elsewhere in YAML is refused, naming its file.
+
+        WARNING: Deleting a script that is used by automations may cause those automations to fail.
+        """
+        # The client deletes a bare id under that key, unresolved.
+        bare = not script_id.startswith("script.")
+        try:
+            # Empty/whitespace would surface as a misleading HA delete-failure.
+            validate_identifier_not_empty(
+                script_id.removeprefix("script."),
+                "script_id",
+                suggestions=[
+                    "Use ha_search(domain_filter='script') to find existing script_ids"
+                ],
+                context={"operation": "remove_script"},
+            )
+            # The delete goes by the key; the wait needs the entity, which is
+            # gone from the registry once its script is deleted.
+            key = script_id if bare else None
+            unverified: list[str] = []
+            entity_id = wait and await script_entity_or_warning(
+                self._client, script_id, key, unverified, "Deletion not verified"
+            )
+            result = await self._client.delete_script_config(script_id)
+            if entity_id:
+                await verify_entity_removed(self._client, entity_id, result)
+            if unverified:
+                result.setdefault("warnings", []).extend(unverified)
+
+            return {"success": True, "action": "delete", **result}
+        except ToolError:
+            raise
+        except Exception as e:  # noqa: BLE001
+            if isinstance(e, HomeAssistantAPIError) and e.status_code == 404:
+                await self._raise_script_not_found(script_id, bare_key=bare)
+            exception_to_structured_error(
+                e,
+                context={"script_id": script_id},
+                suggestions=[
+                    "Verify script_id exists using ha_search(domain_filter='script')",
+                    "Check if script is being used by automations",
+                    "Use ha_get_skill_guide for help",
+                ],
+            )
+            return None  # unreachable: exception_to_structured_error always raises
+
+
+def register_config_script_tools(mcp: Any, client: Any, **kwargs: Any) -> None:
+    """Register Home Assistant script configuration tools."""
+    register_tool_methods(mcp, ConfigScriptTools(client))

@@ -1,0 +1,123 @@
+"""Config-entry reads over the ``ha_mcp_tools`` component gate.
+
+The component's ``config_entries`` command returns Core's
+``ConfigEntry.as_json_fragment`` rows plus ``unique_id``, the entry's
+materialized ``options`` (secret-scrubbed) and its ``subentries`` identity rows.
+:func:`fetch_config_entries` is the one reader of that command, following the
+routing discipline the sibling component modules established: probe caps, send
+one frame, invalidate on ``unknown_command``, fall back on any component error.
+
+``unique_id`` is the field no other source has: Home Assistant withholds it
+from every config-entry endpoint — the REST list, ``config_entries/get`` and
+``config_entries/get_single`` all serialize ``ConfigEntry.as_json_fragment``,
+which has no ``unique_id`` key — so the component, which holds the live
+``ConfigEntry``, is the only source of it.
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import Any, NamedTuple
+
+from ..client.rest_client import (
+    HomeAssistantCommandError,
+    HomeAssistantCommandTimeout,
+)
+from ..client.websocket_client import get_websocket_client
+from .component_api import (
+    component_failed,
+    component_supports,
+    get_component_caps,
+    invalidate_caps,
+    is_unknown_command,
+)
+
+logger = logging.getLogger(__name__)
+
+WS_CONFIG_ENTRIES = "ha_mcp_tools/config_entries"
+
+
+# Worded like the component's and ha_config_list_helpers' degraded-scrub warnings.
+SCRUB_DEGRADED_WARNING = (
+    "secrets.yaml could not be read, so config entry options in this response "
+    "were not scrubbed of resolved !secret values."
+)
+
+
+class ComponentEntries(NamedTuple):
+    """One trusted ``config_entries`` answer."""
+
+    rows: list[dict[str, Any]]
+    #: The component could not read ``secrets.yaml``, so ``options`` went out
+    #: unscrubbed.
+    secret_scrub_degraded: bool
+
+
+async def fetch_config_entries(
+    client: Any,
+    *,
+    entry_id: str | None = None,
+    domain: str | None = None,
+    integration_type: str | None = None,
+) -> ComponentEntries | None:
+    """One ``config_entries`` read; ``None`` when the answer cannot be trusted.
+
+    Pass ``entry_id`` for the single entry (no rows ⇒ no such entry) or
+    ``domain`` to filter the list (the component's exact comparison); neither
+    lists all. ``integration_type`` is Core's own type match, as the REST
+    list's ``?type=``.
+
+    ``None`` means "use your legacy path": no capability, a downgrade
+    (``unknown_command`` also invalidates the cached caps), any other command
+    error or timeout, any failure to reach the pooled WS, or a malformed
+    payload. The connection failure is caught on purpose: the callers' legacy
+    paths are REST or the REST client's WS bridge, not this pooled socket, so
+    a pooled-WS outage must not kill a tool that can still serve the read.
+    That fallback runs when no component answers or with ``legacy_component_fallback`` on; by default
+    an outdated or failing component is the tool's error (``component_failed``).
+    """
+    caps = await get_component_caps(client)
+    if not component_supports(caps, "config_entries"):
+        return None
+    query: dict[str, Any] = {}
+    if entry_id is not None:
+        query["entry_id"] = entry_id
+    if domain is not None:
+        query["domain"] = domain
+    if integration_type is not None:
+        query["type_filter"] = [integration_type]
+    try:
+        ws = await get_websocket_client(
+            url=client.base_url,
+            token=client.token,
+            # verify_ssl keys the client pool, so omitting it hands back a
+            # DIFFERENT pooled client than the capability probe used and a
+            # self-signed setup fails the read after passing detection.
+            verify_ssl=getattr(client, "verify_ssl", None),
+        )
+        raw = await ws.send_command(WS_CONFIG_ENTRIES, **query)
+    except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
+        if is_unknown_command(exc):
+            invalidate_caps(client)
+        else:
+            logger.warning("%s failed: %r", WS_CONFIG_ENTRIES, exc)
+        component_failed(WS_CONFIG_ENTRIES, f"refused: {exc!r}", exc)
+        return None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("%s connection error: %r", WS_CONFIG_ENTRIES, exc)
+        component_failed(WS_CONFIG_ENTRIES, f"not answered: {exc!r}", exc)
+        return None
+    result = raw.get("result") if isinstance(raw, dict) else None
+    if not isinstance(result, dict):
+        result = {}
+    entries = result.get("entries")
+    if not isinstance(entries, list) or any(
+        not isinstance(row, dict) for row in entries
+    ):
+        logger.debug("%s returned a malformed result", WS_CONFIG_ENTRIES)
+        component_failed(WS_CONFIG_ENTRIES, "malformed result")
+        return None
+    return ComponentEntries(
+        rows=list(entries),
+        secret_scrub_degraded=result.get("secret_scrub_degraded") is True,
+    )
