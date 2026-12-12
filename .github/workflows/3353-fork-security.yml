@@ -1,0 +1,68 @@
+name: CodeQL security comparison
+on:
+  push:
+    branches: [test/3353-research-security-798a6f2b9]
+permissions:
+  contents: read
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }}, ${{ matrix.source }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, javascript-typescript]
+        source: [wheel, fixed]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ matrix.source == 'fixed' && '798a6f2b96172445afe7f3886f149d6ce6c04d54' || '71a2e2fbfccbe3116df1706fc1f22362ef60f8ef' }}
+          persist-credentials: false
+      - uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@819595899d1cfe1cc8699600736abce75d59edb3
+        with:
+          upload: never
+          output: ${{ runner.temp }}/sarif
+      - name: Record CodeQL results
+        env:
+          OUT: ${{ runner.temp }}/sarif
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, subprocess
+          rows = []
+          for f in pathlib.Path(os.environ['OUT']).rglob('*.sarif'):
+              for run in json.loads(f.read_text())['runs']:
+                  for r in run.get('results', []):
+                      loc = r['locations'][0]['physicalLocation']
+                      rows.append([r['ruleId'], loc['artifactLocation']['uri'], loc.get('region', {}).get('startLine'), r['message']['text']])
+          pathlib.Path(os.environ['RUNNER_TEMP'], 'findings.json').write_text(json.dumps(rows))
+          print(subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip(), len(rows), 'results')
+          PY
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ matrix.source }}-${{ matrix.language }}
+          path: ${{ runner.temp }}/findings.json
+  compare:
+    needs: analyze
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+      - name: Compare default security suites with the PR base
+        run: |
+          python - <<'PY'
+          import collections, json, pathlib
+          def load(ref, lang):
+              return json.loads(pathlib.Path(f'{ref}-{lang}/findings.json').read_text())
+          def signature(rows):
+              return collections.Counter((rule, path, msg) for rule, path, line, msg in rows)
+          for lang in ['actions', 'javascript-typescript']:
+              base, after = [load(ref, lang) for ref in ['wheel','fixed']]
+              added = signature(after) - signature(base)
+              print(lang, 'wheel/head totals:', len(base), len(after), 'new:', sum(added.values()))
+              for rule, path, msg in sorted(added): print('NEW', rule, path, msg)
+              other = [k for k in added if not (k[0]=='actions/cache-poisoning/poisonable-step' and k[1].endswith('/dev-ha-env.yml'))]
+              assert not other, other
+          PY
