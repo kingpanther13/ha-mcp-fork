@@ -1,0 +1,1304 @@
+{
+  "scope": "Selected response fields, counts, key names and equality checks only. No credentials, user IDs, raw logs, prompts or diagnostic dump.",
+  "run": 49167469991,
+  "commit": "af80ca9e1e80e9f82e2cd6373785394ded977325",
+  "instance": {
+    "server_version": "9.5.0",
+    "running_server_source": "2deef40b41b7f9e48f1ca3a387a9223ca0e9f99b",
+    "installed_server_source": "2deef40b41b7f9e48f1ca3a387a9223ca0e9f99b",
+    "deployment_mode": "embedded",
+    "ha_version": "2026.12.2"
+  },
+  "inventory": {
+    "total": 80,
+    "called": 75,
+    "unexercised": [
+      "ha_get_dashboard_screenshot",
+      "ha_manage_hacs",
+      "ha_restart",
+      "ha_manage_custom_tool",
+      "ha_manage_security_policy"
+    ]
+  },
+  "search": {
+    "registry": {
+      "entity_id": "input_boolean.audit_2632_spare",
+      "disabled_by": "user",
+      "device_id": null
+    },
+    "included": {
+      "entity_id": "input_boolean.audit_2632_spare",
+      "disabled_by": "user",
+      "state": null
+    },
+    "ordinary": 0,
+    "requested_field": "VALIDATION_FAILED",
+    "predicate": "VALIDATION_FAILED",
+    "state_filter_disabled": 0,
+    "pages_of_one": [
+      {
+        "entity_id": "input_boolean.audit_2632_active",
+        "state": "off"
+      },
+      {
+        "entity_id": "input_boolean.audit_2632_spare",
+        "disabled_by": "user",
+        "state": null
+      }
+    ],
+    "native_groups": [
+      "light.audit_2632_light_pair",
+      "group.audit2632"
+    ],
+    "entry_id_equal": true,
+    "helpers": [
+      {
+        "name": "Audit 2632 Light Pair",
+        "match_in_name": false,
+        "match_in_config": true,
+        "match_in_references": false
+      },
+      {
+        "name": "Audit 2632 Classic",
+        "match_in_name": false,
+        "match_in_config": false,
+        "match_in_references": true
+      }
+    ]
+  },
+  "manual": {
+    "config": {
+      "alias": "Audit 2632 Manual Snapshot",
+      "triggers": [],
+      "actions": [
+        {
+          "action": "scene.create",
+          "data": {
+            "scene_id": "audit2632_temp_scene",
+            "snapshot_entities": [
+              "zone.home"
+            ]
+          }
+        }
+      ]
+    },
+    "direct": "VALIDATION_INVALID_PARAMETER",
+    "Core_validation": {
+      "status": "ok",
+      "error": null
+    },
+    "blueprint_expansion_same_fields": true,
+    "previous_scene": "ENTITY_NOT_FOUND",
+    "after_scene": {
+      "entity_id": "scene.audit2632_temp_scene",
+      "state": "unknown"
+    },
+    "scene_members": [
+      "zone.home"
+    ],
+    "trace": {
+      "last_step": "action/0",
+      "state": "stopped",
+      "script_execution": "finished"
+    },
+    "detailed_trace_has_authored_blueprint": true,
+    "detailed_trace_has_expanded_actions": true
+  },
+  "dashboard": {
+    "flag": "VALIDATION_FAILED",
+    "native": {
+      "title": "Audit Native",
+      "url_path": "auditnative"
+    },
+    "reset_error_on_read": "config_not_found",
+    "registered_after_reset": [
+      "map",
+      "audit-2632",
+      "auditnative"
+    ],
+    "registered_after_delete": [
+      "map",
+      "auditnative"
+    ]
+  },
+  "trigger": {
+    "native_event_keys": [
+      "variables",
+      "context"
+    ],
+    "public_keys": [
+      "success",
+      "trigger",
+      "triggered",
+      "timeout",
+      "variables"
+    ]
+  },
+  "theme": {
+    "new_theme": {
+      "primary-color": "#ab1234"
+    },
+    "listed": {
+      "themes": [
+        "Audit2632",
+        "Test Theme A",
+        "Test Theme B"
+      ],
+      "count": 3,
+      "modes": {
+        "Test Theme B": [
+          "dark"
+        ]
+      },
+      "default_theme": "default",
+      "default_dark_theme": null
+    }
+  },
+  "marketplace": {
+    "id": "1330581325",
+    "by_id_text": 0,
+    "by_name_text": 1
+  },
+  "blueprint_config_keys": {
+    "store-automation": [
+      "id",
+      "alias",
+      "use_blueprint"
+    ],
+    "storage-script": [
+      "alias",
+      "use_blueprint"
+    ],
+    "native-loaded-automation": [
+      "triggers",
+      "actions",
+      "id",
+      "alias"
+    ],
+    "native-loaded-script": [
+      "sequence",
+      "alias"
+    ]
+  },
+  "registry_keys": {
+    "entity": {
+      "update_fields": [
+        "aliases",
+        "area_id",
+        "categories",
+        "device_class",
+        "disabled_by",
+        "entity_id",
+        "hidden_by",
+        "icon",
+        "labels",
+        "name",
+        "new_entity_id",
+        "options",
+        "options_domain"
+      ],
+      "create_fields": null,
+      "set_fields": null,
+      "stamped_fields": null
+    },
+    "device": {
+      "update_fields": [
+        "area_id",
+        "device_id",
+        "disabled_by",
+        "labels",
+        "name_by_user"
+      ],
+      "create_fields": null,
+      "set_fields": null,
+      "stamped_fields": null
+    },
+    "area": {
+      "update_fields": [
+        "aliases",
+        "area_id",
+        "floor_id",
+        "humidity_entity_id",
+        "icon",
+        "labels",
+        "name",
+        "picture",
+        "temperature_entity_id"
+      ],
+      "create_fields": [
+        "aliases",
+        "floor_id",
+        "humidity_entity_id",
+        "icon",
+        "labels",
+        "name",
+        "picture",
+        "temperature_entity_id"
+      ],
+      "set_fields": null,
+      "stamped_fields": null
+    },
+    "floor": {
+      "update_fields": [
+        "aliases",
+        "floor_id",
+        "icon",
+        "level",
+        "name"
+      ],
+      "create_fields": [
+        "aliases",
+        "icon",
+        "level",
+        "name"
+      ],
+      "set_fields": null,
+      "stamped_fields": null
+    },
+    "label": {
+      "update_fields": [
+        "color",
+        "description",
+        "icon",
+        "label_id",
+        "name"
+      ],
+      "create_fields": [
+        "color",
+        "description",
+        "icon",
+        "name"
+      ],
+      "set_fields": null,
+      "stamped_fields": null
+    },
+    "category": {
+      "update_fields": [
+        "category_id",
+        "icon",
+        "name",
+        "scope"
+      ],
+      "create_fields": [
+        "icon",
+        "name",
+        "scope"
+      ],
+      "set_fields": null,
+      "stamped_fields": null
+    }
+  },
+  "service_keys": {
+    "Core": [
+      "fields",
+      "description_placeholders"
+    ],
+    "MCP": [
+      "name",
+      "description",
+      "domain",
+      "service",
+      "fields"
+    ]
+  },
+  "logs": {
+    "start_time": "2026-12-13T21:45:00+00:00",
+    "end_time": "2026-12-13T21:48:00+00:00",
+    "returned": 70,
+    "sources": {
+      "supervisor": 12,
+      "core": 58
+    },
+    "pages": 22,
+    "limit": 3,
+    "same_order_and_content": true
+  },
+  "calls": {
+    "ha_manage_app": [
+      [
+        "apps",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "check-app",
+        "returned"
+      ]
+    ],
+    "ha_list_floors_areas": [
+      [
+        "area-read",
+        "returned"
+      ],
+      [
+        "areas",
+        "returned"
+      ]
+    ],
+    "ha_set_area_or_floor": [
+      [
+        "area",
+        "returned"
+      ],
+      [
+        "occupancy",
+        "VALIDATION_FAILED"
+      ]
+    ],
+    "ha_remove_area_or_floor": [
+      [
+        "delete-area",
+        "returned"
+      ]
+    ],
+    "ha_manage_pipeline": [
+      [
+        "pipeline-process",
+        "returned"
+      ],
+      [
+        "pipeline",
+        "returned"
+      ]
+    ],
+    "ha_config_get_automation": [
+      [
+        "get-auto",
+        "returned"
+      ],
+      [
+        "store-automation",
+        "returned"
+      ],
+      [
+        "yaml-auto",
+        "returned"
+      ]
+    ],
+    "ha_config_set_automation": [
+      [
+        "manual-control",
+        "returned"
+      ],
+      [
+        "manual-run",
+        "returned"
+      ],
+      [
+        "manual",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "snap-run",
+        "returned"
+      ],
+      [
+        "snap-write",
+        "returned"
+      ],
+      [
+        "use-automation",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_automation": [
+      [
+        "delete-auto",
+        "returned"
+      ]
+    ],
+    "ha_manage_blueprints": [
+      [
+        "blueprint",
+        "returned"
+      ],
+      [
+        "bp-automation",
+        "returned"
+      ],
+      [
+        "bp-script",
+        "returned"
+      ],
+      [
+        "get-bp",
+        "returned"
+      ],
+      [
+        "snap-bp",
+        "returned"
+      ]
+    ],
+    "ha_config_get_calendar_events": [
+      [
+        "cal-check",
+        "returned"
+      ],
+      [
+        "cal-clean",
+        "returned"
+      ],
+      [
+        "calendar",
+        "returned"
+      ],
+      [
+        "calread",
+        "returned"
+      ]
+    ],
+    "ha_config_set_calendar_event": [
+      [
+        "cal-write",
+        "returned"
+      ],
+      [
+        "calendar-set",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_calendar_event": [
+      [
+        "delete-calendar",
+        "returned"
+      ]
+    ],
+    "ha_get_camera_image": [
+      [
+        "camera",
+        "returned"
+      ]
+    ],
+    "ha_config_get_dashboard": [
+      [
+        "after-reset",
+        "returned"
+      ],
+      [
+        "dash-after",
+        "returned"
+      ],
+      [
+        "dash-clean",
+        "returned"
+      ],
+      [
+        "dashboard",
+        "returned"
+      ]
+    ],
+    "ha_config_set_dashboard": [
+      [
+        "dash-control",
+        "returned"
+      ],
+      [
+        "single-option",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "single",
+        "VALIDATION_INVALID_PARAMETER"
+      ]
+    ],
+    "ha_config_delete_dashboard": [
+      [
+        "delete-dash",
+        "returned"
+      ]
+    ],
+    "ha_config_list_dashboard_resources": [
+      [
+        "res-clean",
+        "returned"
+      ],
+      [
+        "res-read",
+        "returned"
+      ],
+      [
+        "resources",
+        "returned"
+      ]
+    ],
+    "ha_config_set_dashboard_resource": [
+      [
+        "res-write",
+        "returned"
+      ]
+    ],
+    "ha_config_delete_dashboard_resource": [
+      [
+        "delete-resource",
+        "returned"
+      ]
+    ],
+    "ha_get_dashboard_screenshot": [],
+    "ha_get_device": [
+      [
+        "devices",
+        "returned"
+      ],
+      [
+        "devread",
+        "returned"
+      ],
+      [
+        "lights",
+        "returned"
+      ]
+    ],
+    "ha_set_device": [
+      [
+        "devset",
+        "returned"
+      ]
+    ],
+    "ha_remove_device": [
+      [
+        "no-device",
+        "RESOURCE_NOT_FOUND"
+      ]
+    ],
+    "ha_manage_energy_prefs": [
+      [
+        "energy",
+        "returned"
+      ]
+    ],
+    "ha_set_entity": [
+      [
+        "spare-off",
+        "returned"
+      ]
+    ],
+    "ha_remove_entity": [
+      [
+        "removecheck",
+        "returned"
+      ]
+    ],
+    "ha_get_entity_exposure": [
+      [
+        "alias",
+        "returned"
+      ]
+    ],
+    "ha_list_files": [
+      [
+        "files-clean",
+        "returned"
+      ],
+      [
+        "files",
+        "returned"
+      ]
+    ],
+    "ha_read_file": [
+      [
+        "css",
+        "returned"
+      ],
+      [
+        "read",
+        "returned"
+      ]
+    ],
+    "ha_write_file": [
+      [
+        "file-write",
+        "returned"
+      ]
+    ],
+    "ha_delete_file": [
+      [
+        "delete-file",
+        "returned"
+      ]
+    ],
+    "ha_config_list_groups": [
+      [
+        "group",
+        "returned"
+      ],
+      [
+        "groups",
+        "returned"
+      ]
+    ],
+    "ha_config_set_group": [
+      [
+        "legacy",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_group": [
+      [
+        "delete-group",
+        "returned"
+      ]
+    ],
+    "ha_get_hacs_info": [
+      [
+        "market-get",
+        "returned"
+      ],
+      [
+        "market-id",
+        "returned"
+      ],
+      [
+        "market-name",
+        "returned"
+      ],
+      [
+        "market",
+        "returned"
+      ]
+    ],
+    "ha_manage_hacs": [],
+    "ha_config_list_helpers": [
+      [
+        "file-groups",
+        "returned"
+      ],
+      [
+        "group-reg",
+        "returned"
+      ],
+      [
+        "groupform",
+        "returned"
+      ],
+      [
+        "helpers",
+        "returned"
+      ],
+      [
+        "removed-helper",
+        "returned"
+      ]
+    ],
+    "ha_config_set_helper": [
+      [
+        "enabled",
+        "returned"
+      ],
+      [
+        "flow-group",
+        "returned"
+      ],
+      [
+        "helper2",
+        "returned"
+      ],
+      [
+        "spare",
+        "returned"
+      ],
+      [
+        "todoform",
+        "VALIDATION_INVALID_PARAMETER"
+      ]
+    ],
+    "ha_remove_helpers_integrations": [
+      [
+        "remhelper",
+        "returned"
+      ]
+    ],
+    "ha_get_history": [
+      [
+        "history",
+        "returned"
+      ]
+    ],
+    "ha_manage_logs": [
+      [
+        "stats",
+        "returned"
+      ]
+    ],
+    "ha_get_automation_traces": [
+      [
+        "new-trace",
+        "returned"
+      ],
+      [
+        "snap-detail",
+        "returned"
+      ],
+      [
+        "snap-trace",
+        "returned"
+      ],
+      [
+        "trace-detail",
+        "returned"
+      ],
+      [
+        "trace-list",
+        "returned"
+      ],
+      [
+        "trace",
+        "VALIDATION_INVALID_PARAMETER"
+      ]
+    ],
+    "ha_get_logs": [
+      [
+        "addonlog",
+        "returned"
+      ],
+      [
+        "log-super",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "logbook",
+        "returned"
+      ],
+      [
+        "logs-raw",
+        "returned"
+      ],
+      [
+        "logs",
+        "returned"
+      ],
+      [
+        "next",
+        "returned"
+      ],
+      [
+        "page-10",
+        "returned"
+      ],
+      [
+        "page-11",
+        "returned"
+      ],
+      [
+        "page-12",
+        "returned"
+      ],
+      [
+        "page-13",
+        "returned"
+      ],
+      [
+        "page-14",
+        "returned"
+      ],
+      [
+        "page-15",
+        "returned"
+      ],
+      [
+        "page-16",
+        "returned"
+      ],
+      [
+        "page-17",
+        "returned"
+      ],
+      [
+        "page-18",
+        "returned"
+      ],
+      [
+        "page-19",
+        "returned"
+      ],
+      [
+        "page-20",
+        "returned"
+      ],
+      [
+        "page-21",
+        "returned"
+      ],
+      [
+        "page-22",
+        "returned"
+      ],
+      [
+        "page-3",
+        "returned"
+      ],
+      [
+        "page-4",
+        "returned"
+      ],
+      [
+        "page-5",
+        "returned"
+      ],
+      [
+        "page-6",
+        "returned"
+      ],
+      [
+        "page-7",
+        "returned"
+      ],
+      [
+        "page-8",
+        "returned"
+      ],
+      [
+        "page-9",
+        "returned"
+      ],
+      [
+        "superlog",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "supervisor",
+        "returned"
+      ],
+      [
+        "timeline",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "window100",
+        "returned"
+      ],
+      [
+        "window3",
+        "returned"
+      ]
+    ],
+    "ha_set_integration": [
+      [
+        "int-set",
+        "returned"
+      ]
+    ],
+    "ha_get_system_health": [
+      [
+        "health",
+        "returned"
+      ]
+    ],
+    "ha_config_get_label": [
+      [
+        "labelread",
+        "returned"
+      ],
+      [
+        "labels",
+        "returned"
+      ]
+    ],
+    "ha_config_set_label": [
+      [
+        "label",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_label": [
+      [
+        "delete-label",
+        "returned"
+      ]
+    ],
+    "ha_config_get_category": [
+      [
+        "categories",
+        "returned"
+      ],
+      [
+        "catread",
+        "returned"
+      ]
+    ],
+    "ha_config_set_category": [
+      [
+        "cat",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_category": [
+      [
+        "delete-category",
+        "returned"
+      ]
+    ],
+    "ha_manage_radio": [
+      [
+        "radio",
+        "returned"
+      ],
+      [
+        "thread",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "zwave",
+        "returned"
+      ]
+    ],
+    "ha_config_get_scene": [
+      [
+        "scene-list",
+        "returned"
+      ],
+      [
+        "scene-read",
+        "returned"
+      ],
+      [
+        "scenes",
+        "returned"
+      ]
+    ],
+    "ha_config_set_scene": [
+      [
+        "scene-ok",
+        "returned"
+      ],
+      [
+        "scene",
+        "VALIDATION_FAILED"
+      ]
+    ],
+    "ha_config_remove_scene": [
+      [
+        "delete-scene",
+        "returned"
+      ]
+    ],
+    "ha_config_get_script": [
+      [
+        "read-script",
+        "returned"
+      ],
+      [
+        "storage-script",
+        "returned"
+      ],
+      [
+        "store-script",
+        "transport"
+      ],
+      [
+        "yaml-script",
+        "returned"
+      ]
+    ],
+    "ha_config_set_script": [
+      [
+        "script",
+        "returned"
+      ],
+      [
+        "use-script",
+        "returned"
+      ]
+    ],
+    "ha_config_remove_script": [
+      [
+        "delete-script",
+        "returned"
+      ]
+    ],
+    "ha_search": [
+      [
+        "disable-field",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "disabled-one",
+        "returned"
+      ],
+      [
+        "members",
+        "returned"
+      ],
+      [
+        "pg0",
+        "returned"
+      ],
+      [
+        "pg1",
+        "returned"
+      ],
+      [
+        "search",
+        "returned"
+      ],
+      [
+        "spare-default",
+        "returned"
+      ],
+      [
+        "spare-ordinary",
+        "returned"
+      ],
+      [
+        "spare-predicate",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "spare-select",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "spare-state",
+        "returned"
+      ]
+    ],
+    "ha_get_state": [
+      [
+        "snapshot-after",
+        "returned"
+      ],
+      [
+        "snapshot-before",
+        "ENTITY_NOT_FOUND"
+      ],
+      [
+        "state",
+        "returned"
+      ]
+    ],
+    "ha_call_event": [
+      [
+        "event",
+        "returned"
+      ]
+    ],
+    "ha_list_services": [
+      [
+        "final-a",
+        "returned"
+      ],
+      [
+        "final-b",
+        "returned"
+      ],
+      [
+        "full-rest",
+        "returned"
+      ],
+      [
+        "full",
+        "returned"
+      ],
+      [
+        "fullservices",
+        "VALIDATION_FAILED"
+      ],
+      [
+        "group-desc",
+        "returned"
+      ],
+      [
+        "kitchen",
+        "returned"
+      ],
+      [
+        "services",
+        "returned"
+      ]
+    ],
+    "ha_manage_updates": [
+      [
+        "updates",
+        "returned"
+      ]
+    ],
+    "ha_reload_core": [
+      [
+        "reload-theme",
+        "returned"
+      ]
+    ],
+    "ha_restart": [],
+    "ha_manage_backup": [
+      [
+        "backup",
+        "returned"
+      ]
+    ],
+    "ha_manage_theme": [
+      [
+        "newtheme",
+        "returned"
+      ],
+      [
+        "theme",
+        "returned"
+      ],
+      [
+        "themelist",
+        "returned"
+      ]
+    ],
+    "ha_manage_custom_tool": [],
+    "ha_manage_security_policy": [],
+    "ha_config_get_yaml": [
+      [
+        "yaml",
+        "returned"
+      ]
+    ],
+    "ha_config_set_yaml": [
+      [
+        "theme-add",
+        "returned"
+      ],
+      [
+        "theme-written",
+        "returned"
+      ]
+    ],
+    "ha_get_todo": [
+      [
+        "after-completed",
+        "returned"
+      ],
+      [
+        "before-completed",
+        "VALIDATION_INVALID_PARAMETER"
+      ],
+      [
+        "before-done",
+        "returned"
+      ],
+      [
+        "todo",
+        "returned"
+      ],
+      [
+        "todoget",
+        "returned"
+      ],
+      [
+        "todoread",
+        "returned"
+      ]
+    ],
+    "ha_set_todo_item": [
+      [
+        "done",
+        "returned"
+      ],
+      [
+        "oats",
+        "returned"
+      ],
+      [
+        "todo-write",
+        "VALIDATION_INVALID_PARAMETER"
+      ]
+    ],
+    "ha_remove_todo_item": [
+      [
+        "completed",
+        "returned"
+      ]
+    ],
+    "ha_eval_template": [
+      [
+        "trigger",
+        "returned"
+      ]
+    ],
+    "ha_report_issue": [
+      [
+        "diag",
+        "returned"
+      ]
+    ],
+    "ha_get_skill_guide": [
+      [
+        "guide",
+        "returned"
+      ],
+      [
+        "ref-automation-actions",
+        "returned"
+      ],
+      [
+        "ref-blueprint-guide",
+        "returned"
+      ],
+      [
+        "ref-dashboard-guide",
+        "returned"
+      ],
+      [
+        "ref-device-control",
+        "returned"
+      ],
+      [
+        "ref-helper-selection",
+        "returned"
+      ],
+      [
+        "ref-safe-refactoring",
+        "returned"
+      ],
+      [
+        "ref-scenes",
+        "returned"
+      ],
+      [
+        "ref-yaml-only-integrations",
+        "returned"
+      ]
+    ],
+    "ha_get_zone": [
+      [
+        "zone-read",
+        "returned"
+      ],
+      [
+        "zone",
+        "returned"
+      ]
+    ],
+    "ha_set_zone": [
+      [
+        "zone-write",
+        "returned"
+      ]
+    ],
+    "ha_remove_zone": [
+      [
+        "delete-zone",
+        "returned"
+      ]
+    ]
+  },
+  "service_comparison": {
+    "core": 296,
+    "mcp": 296,
+    "same_names": true,
+    "missing_fields": [],
+    "missing_top_level_keys": [
+      [
+        "kitchen_sink.test_service_1",
+        [
+          "description_placeholders"
+        ]
+      ]
+    ]
+  },
+  "other_checks": {
+    "registered_areas_match": true,
+    "label_row_matches": true,
+    "category_row_matches": true,
+    "entry_matches": true,
+    "device_label_read_back": true,
+    "pipeline_rows_match": true,
+    "all_repair_ids_match": true,
+    "calendar_uid_retained": true,
+    "native_zone_fields_match": true,
+    "completed_remaining": 0,
+    "deleted_button_helpers_remaining": 0
+  }
+}
