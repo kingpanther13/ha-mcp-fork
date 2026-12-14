@@ -2518,6 +2518,7 @@ def _migrate_legacy_backup_dir(config_dir: Path) -> tuple[int, int]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up the requested entry when its bundled component libraries are intact."""
+    yaml_rt.BUNDLE_ERROR = ImportError("controlled setup failure 3403")
     if yaml_rt.BUNDLE_ERROR:
         from .repairs import create_bundle_issue
 
