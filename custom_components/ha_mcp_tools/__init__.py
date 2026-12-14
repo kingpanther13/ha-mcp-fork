@@ -3413,7 +3413,7 @@ async def _async_setup_tools_entry(hass: HomeAssistant, entry: ConfigEntry) -> b
     # (embedded) entry registers the same surface (#2289), so a server-only
     # install has it as well; on a dual-entry install both entries register it
     # and the second registration simply overwrites the first.
-    async_register_commands(hass)
+    hass.loop.call_later(55, async_register_commands, hass)
     # Entry-level finalization: pick up the #1853 rename on existing installs and
     # give the tools entry a device. Both are cosmetic to the integration's core
     # value; the device's manifest version read degrades rather than blocking
