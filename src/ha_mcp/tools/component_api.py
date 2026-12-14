@@ -460,6 +460,13 @@ async def get_component_caps(
         message = probe.problem or "Home Assistant rejected the access token"
         raise HomeAssistantCommandNotSent(message) from HomeAssistantAuthError(message)
     if probe.transport_error is not None:
+        # A failed reconnect leaves the last observation in place. Even
+        # legacy fallback must wait for an enabled entry to register.
+        previous = _PROBES.get(_per_user(client))
+        if previous and previous.entry_error:
+            exception_to_structured_error(
+                probe.transport_error, context={"component_path": INFO_COMMAND}
+            )
         component_failed(
             INFO_COMMAND, str(probe.transport_error), probe.transport_error
         )
@@ -643,12 +650,8 @@ async def ask_component(
     capability has its name. ``None`` when no component answers: the caller
     then works from Core's own commands. A command not sent, refused or
     answered without a result is :func:`component_failed`."""
-    try:
-        if not await component_serves(client, command):
-            return None
-    except HomeAssistantCommandNotSent as exc:
-        # Discovery already rejected the token. Never retry it via fallback.
-        exception_to_structured_error(exc, context={"component_path": INFO_COMMAND})
+    if not await component_serves(client, command):
+        return None
     name = f"ha_mcp_tools/{command}"
     try:
         reply = await client.send_websocket_message({"type": name, **params})
