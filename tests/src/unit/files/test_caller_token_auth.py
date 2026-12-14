@@ -204,11 +204,12 @@ async def test_the_bootstrap_reports_the_manifest_version(
     hass: HomeAssistant, tools_entry: FileService
 ) -> None:
     token = await bootstrap_token(hass)
-    await set_component_version(hass, "1.2.4")
+    version = (await async_get_integration(hass, DOMAIN)).manifest["version"]
+    assert version
 
     reply = await raw_call(hass, SERVICE_GET_CALLER_TOKEN, {})
 
-    assert reply == {"success": True, "token": token, "version": "1.2.4"}
+    assert reply == {"success": True, "token": token, "version": version}
 
 
 async def test_a_manifest_without_a_version_is_unreadable_and_leaks_no_token(
@@ -387,15 +388,14 @@ async def test_a_component_at_or_above_the_minimum_is_accepted(
     assert result["service_response"]["success"] is True
 
 
-@pytest.mark.parametrize("version", ["1.x.0", "1.2.3-beta"])
+@pytest.mark.parametrize("version", ["1.x.0", "1.2.3-beta", "9.5.0.dev", "9.5.0.dev1.extra"])
 async def test_a_malformed_version_is_refused_without_an_update_prompt(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
     tools_entry: FileService,
     version: str,
 ) -> None:
-    """``1.x.0`` must not pass as ``(1, 0, 0)``; and updating cannot fix a
-    manifest whose version is wrong, so the advice is to reinstall."""
+    """Malformed versions must not pass the gate or be diagnosed as outdated."""
     await set_component_version(hass, version)
 
     with pytest.raises(ToolError) as exc_info:
@@ -404,7 +404,9 @@ async def test_a_malformed_version_is_refused_without_an_update_prompt(
     msg = str(exc_info.value)
     assert "malformed version" in msg
     assert version in msg
-    assert "Reinstall" in msg
+    assert "ha_report_issue" in msg
+    assert "INTERNAL_ERROR" in msg
+    assert "Reinstall" not in msg
     assert "too old" not in msg
 
 

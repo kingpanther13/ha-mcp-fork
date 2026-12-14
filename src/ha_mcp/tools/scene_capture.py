@@ -6,11 +6,10 @@ from typing import Any, NoReturn
 
 from ..client.exceptions import (
     HomeAssistantAPIError,
-    HomeAssistantConnectionError,
     HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
-from .component_api import ask_component, component_failed
+from .component_api import ask_component
 from .component_devices import fetch_device_via_component
 from .helpers import exception_to_structured_error, raise_tool_error
 from .no_component import no_component_only
@@ -84,12 +83,7 @@ async def _device_members(
     members: dict[str, list[str]] = {}
     if not device_ids:
         return members
-    try:
-        editor = await ask_component(client, "scene_ignored_domains")
-    except HomeAssistantConnectionError as exc:
-        # A lost reply is the component's failure, as for the device read below.
-        component_failed("ha_mcp_tools/scene_ignored_domains", repr(exc), exc)
-        editor = None
+    editor = await ask_component(client, "scene_ignored_domains")
     if editor is None:
         _refuse_without_component(
             "read of the domains the scene editor ignores",

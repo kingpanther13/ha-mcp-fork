@@ -27,7 +27,6 @@ from typing import Any
 from .backup_entity_ids import _manager
 from .client.rest_client import (
     HomeAssistantCommandError,
-    HomeAssistantConnectionError,
 )
 from .tools.no_component import no_component_only
 
@@ -129,16 +128,7 @@ async def _registry_fields(
         params["item_id"] = item_id
     if scope:
         params["scope"] = scope
-    try:
-        answer = await ask_component(client, "registry_fields", **params)
-    except HomeAssistantConnectionError as exc:
-        logger.warning(
-            "registry_fields got no answer for %s; going on without it: %r",
-            params,
-            exc,
-        )
-        component_failed("ha_mcp_tools/registry_fields", repr(exc), exc)
-        return None
+    answer = await ask_component(client, "registry_fields", **params)
     if answer is not None and not _well_formed(answer):
         logger.warning(
             "registry_fields answered %s in another shape (keys %s); going on "

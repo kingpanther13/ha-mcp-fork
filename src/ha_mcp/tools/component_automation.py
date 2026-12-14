@@ -8,8 +8,7 @@ in its repair issue and the references Core's helpers find. Each helper returns
 ``None`` when the component did not answer, and the caller uses Core's
 REST/WebSocket API instead: the capability is absent, the command was not sent
 or got no answer, Core answered ``unknown_command``, the component failed, or
-it reported ``unavailable`` (a Core import or part it needs is missing, or Core
-raised unexpectedly). That fallback runs when no component answers or with
+it reported ``unavailable`` (a Core import or part it needs is missing). That fallback runs when no component answers or with
 ``legacy_component_fallback`` on; by default an outdated or failing component
 is the tool's error (``component_failed``).
 """
@@ -68,7 +67,9 @@ async def _automation_config(
             "%s %s unavailable: %s", WS_AUTOMATION_CONFIG, action, reply.get("error")
         )
         component_failed(
-            WS_AUTOMATION_CONFIG, f"{action} unavailable: {reply.get('error')}"
+            WS_AUTOMATION_CONFIG,
+            f"{action} unavailable",
+            reply if reply.get("error") else None,
         )
         return None
     return reply

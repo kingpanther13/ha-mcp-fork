@@ -28,7 +28,6 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_failed,
-    component_outdated,
     component_supports,
     get_component_caps,
     invalidate_caps,
@@ -72,7 +71,7 @@ async def todo_item(
     if not result.get("success"):
         if result.get("error_code") == "unknown_command":
             invalidate_caps(client)
-            component_outdated(WS_TODO_ITEM)
+            component_failed(WS_TODO_ITEM, "unknown command", result)
             return None
         raise HomeAssistantError(f"{WS_TODO_ITEM} failed: {result.get('error')}")
     reply = result.get("result")

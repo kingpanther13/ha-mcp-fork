@@ -92,7 +92,7 @@ async def test_a_component_that_never_answers_the_read_is_named(
         report = await report_issue(component_core_client)
 
     assert "THE_ERROR" in report["core_error_log"]
-    assert "failing" in _component_warning(report)
+    assert "Log read" in _component_warning(report)
 
 
 async def test_a_log_nobody_serves_names_both_reasons(
@@ -193,11 +193,7 @@ async def test_a_handshake_nobody_answers_blames_no_component(
         report = await report_issue(component_core_client)
 
     assert "Component problem" not in report["formatted_report"]
-    assert set(no_component_paths) == {
-        "No-component path ha_mcp_tools/info",
-        "No-component path capability core_log_window",
-    }
-    no_component_paths.clear()
+    assert not no_component_paths
 
 
 async def test_a_newer_component_is_not_outdated(

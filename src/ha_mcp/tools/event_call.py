@@ -30,7 +30,6 @@ from .coercion import JSON_STRING_COERCION
 from .component_api import (
     UNKNOWN_COMMAND_CODE,
     component_failed,
-    component_outdated,
     component_probe_auth_kind,
     component_supports,
     get_component_caps,
@@ -374,7 +373,7 @@ class EventCallMixin:
         )
         if payload is _UNKNOWN_COMMAND:
             invalidate_caps(self._client)
-            component_outdated(WS_CALL_EVENT)
+            component_failed(WS_CALL_EVENT, "unknown command", raw)
             return None
         fields = event_listener_fields(
             _component_listener_counts(payload, event_type), event_type
