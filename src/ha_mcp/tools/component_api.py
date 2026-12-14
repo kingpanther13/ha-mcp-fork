@@ -224,6 +224,12 @@ async def _entry_set_up(client: Any) -> bool:
 async def _discover(client: Any, *, strict: bool) -> _Probe:
     """Only an unregistered info command needs an entry lookup."""
     try:
+        mode = next((s["state"] for s in await client.get_states()
+                     if s["entity_id"] == "group.issue_3403_rehearsal"), "starting")
+        if mode == "link":
+            raise HomeAssistantConnectionError("3403 controlled WebSocket interruption")
+        if mode == "auth":
+            raise HomeAssistantAuthError("3403 controlled token refusal")
         ws = await get_websocket_client(
             url=client.base_url,
             token=client.token,
@@ -237,7 +243,7 @@ async def _discover(client: Any, *, strict: bool) -> _Probe:
             raise
         return _Probe()
     try:
-        response = await ws.send_command(INFO_COMMAND)
+        response = await ws.send_command("ha_mcp_tools/3403_unregistered" if mode == "starting" else INFO_COMMAND)
     except HomeAssistantCommandError as exc:
         if not is_unknown_command(exc):
             raise
