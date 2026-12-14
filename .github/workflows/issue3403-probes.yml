@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 4ef54723d4edee0b76213b092088e3eb53b5de18
+          ref: b4b8b5ce3c70056979801b2dc1cec446b737e4e9
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
@@ -31,17 +31,13 @@ jobs:
           git diff --exit-code --stat
       - name: Real Core regressions
         run: |
-          uv run pytest -q --tb=short -n 3 --dist worksteal \
-            tests/src/unit/test_component_api.py tests/src/unit/test_embedded_no_fallback.py \
-            tests/src/unit/test_report_issue_component_states.py tests/src/unit/test_tools_updates.py \
-            tests/src/unit/files/test_caller_token_auth.py tests/src/unit/ci/test_mirror_sync_workflow_shape.py \
-            tests/src/unit/registry/test_entity_component_real_core.py \
-            tests/src/unit/automation/test_ha_config_automation_component_routing.py
+          git diff --name-only --diff-filter=ACMR 4456de453 HEAD -- 'tests/src/unit/*test_*.py' > /tmp/tests
+          xargs -a /tmp/tests uv run pytest -q --tb=short -n 3 --dist worksteal
       - name: Verify the stamped dev snapshot with Home Assistant
         if: always()
         run: |
           export VERSION=10.0.0.dev4041
-          python3 - <<'PY'
+          uv run --no-sync python - <<'PY'
           import yaml,subprocess,os
           workflow=yaml.safe_load(open(".github/workflows/publish-dev.yml"))
           for job in workflow["jobs"].values():
