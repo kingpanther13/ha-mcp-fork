@@ -366,8 +366,12 @@ async def test_the_component_reason_is_surfaced_verbatim(
 
 @pytest.mark.parametrize(
     "version",
-    [MIN_COMPONENT_VERSION, f"{int(MIN_COMPONENT_VERSION.split('.')[0]) + 1}.0.0"],
-    ids=["minimum", "above"],
+    [
+        MIN_COMPONENT_VERSION,
+        f"{int(MIN_COMPONENT_VERSION.split('.')[0]) + 1}.0.0",
+        f"{MIN_COMPONENT_VERSION}.dev4040",
+    ],
+    ids=["minimum", "above", "development build of the required release"],
 )
 async def test_a_component_at_or_above_the_minimum_is_accepted(
     hass: HomeAssistant,

@@ -142,7 +142,7 @@ async def test_a_component_that_fails_its_handshake_is_named(
     with before_handling(hass, "ha_mcp_tools/info", _fail):
         report = await report_issue(component_core_client)
 
-    assert "failing" in _component_warning(report)
+    assert "backlog unreadable" in _component_warning(report)
 
     repaired = await report_issue(component_core_client)
 
@@ -171,8 +171,12 @@ async def test_only_an_external_server_says_how_to_fix_the_component(
             report = await report_issue(component_core_client)
 
     warning = _component_warning(report)
-    for advice in ("via the Marketplace", "try again"):
-        assert (advice in warning) is (server == "standalone")
+    assert ("via the Marketplace" in warning) is (
+        server == "standalone" and state == "outdated"
+    )
+    assert "try again" not in warning
+    if state != "outdated":
+        assert "backlog unreadable" in warning
     if server == "embedded":
         logs = report["core_error_log"] + report["component_log"]
         assert "Marketplace" not in logs

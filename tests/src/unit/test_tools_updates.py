@@ -339,14 +339,10 @@ class TestUpdateRows:
         assert (entry["features"], entry["can_install"]) == (None, None)
         assert any(COMPONENT_INSTALL_HINT in w for w in result["warnings"])
 
-    async def test_the_embedded_server_reports_a_refusing_bridge_not_a_poorer_list(
-        self,
-        hass: HomeAssistant,
-        component_core_client: HomeAssistantClient,
-        embedded: None,
+    async def test_a_refused_update_list_keeps_the_reason_and_never_suggests_installing(
+        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:
-        """The embedded server ships inside the component: its refusal is the
-        call's error, never a list without features that says to install it."""
+        """An advertised bridge refused the request. A poorer list hides why."""
         await set_up_updates(hass, SoftwareUpdate("update.thing", features=INSTALL))
 
         def refuse(msg: dict[str, Any]) -> None:
@@ -407,8 +403,8 @@ async def test_get_names_an_update_entity_core_does_not_have(
     assert error["message"] == "Update entity not found: update.missing"
 
 
-async def test_a_skip_core_applied_succeeds_when_the_read_back_fails_in_the_embedded_server(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient, embedded: None
+async def test_a_skip_core_applied_succeeds_when_the_read_back_fails(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
     """Home Assistant saved the skip, so the bridge failing on the read after
     it is a warning: an error would invite repeating the write."""

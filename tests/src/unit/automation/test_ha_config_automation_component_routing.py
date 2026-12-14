@@ -122,7 +122,7 @@ class TestComponentValidation:
         assert stored["alias"] == "Passing"
 
     @BOTH_SETTINGS
-    async def test_a_component_without_the_command_is_told_to_update(
+    async def test_an_advertised_command_refusal_keeps_cores_code(
         self,
         tools: AutomationConfigTools,
         core_client: HomeAssistantClient,
@@ -130,8 +130,7 @@ class TestComponentValidation:
         fallback: bool,
     ) -> None:
         """Core answers ``unknown_command`` for a command name it never
-        registered: the component is outdated, and only with the setting on
-        does Core's own write check decide."""
+        registered. Only the legacy setting permits the native write."""
         monkeypatch.setattr(
             component_automation,
             "WS_AUTOMATION_CONFIG",
@@ -148,7 +147,7 @@ class TestComponentValidation:
         else:
             with upserts(core_client) as upsert, pytest.raises(ToolError) as exc:
                 await _created(tools, "Older Component")
-            assert error_body(exc)["error"]["code"] == "COMPONENT_OUTDATED"
+            assert error_body(exc)["ha_error_code"] == "unknown_command"
             upsert.assert_not_awaited()
         invalidated.assert_called_with(core_client)
 

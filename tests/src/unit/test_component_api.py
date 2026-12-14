@@ -61,6 +61,7 @@ from ha_mcp.tools.component_api import (
     get_component_caps,
     invalidate_caps,
 )
+from ha_mcp.tools.tools_entities import EntityTools
 
 from ._client_spies import sent_commands
 from ._command_faults import dropped_on, pooled_socket, received
@@ -317,26 +318,21 @@ async def test_a_reprobe_that_loses_its_connection_keeps_the_caps_that_worked(
     assert component_supports(after, UPGRADED)
 
 
-@TICKING
-async def test_an_installed_component_that_does_not_answer_is_an_error_until_it_does(
-    hass: HomeAssistant,
-    component_core_client: HomeAssistantClient,
-    freezer: TickingDateTimeFactory,
+async def test_startup_blocks_the_core_only_listing_until_registration(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
-    """Core holds the component's config entry but its commands do not answer:
-    the component is installed, so the call fails and says to fix it, and the
-    routes without it are no answer. It is found once it answers."""
+    """A live config entry is not an absent integration, even on a strict read."""
     await _installed(hass)
     _component_not_set_up(hass, WS_INFO)
     await _restart_core(component_core_client)
-    during = await rejected_call_body(get_component_caps(component_core_client))
-    probed = datetime.now(UTC)
+    tools = EntityTools(component_core_client)
+    during = await rejected_call_body(tools.ha_get_entity())
 
+    assert during["error"]["code"] == "COMPONENT_STARTING"
+    assert "60 seconds" in during["error"]["suggestion"]
+    assert not re.search(r"\b(update|reload|restart)\b", str(during), re.I)
     component_commands.async_register_commands(hass)
-    _at(freezer, probed, FAILURE_WINDOW_S + 1)
-
-    assert "config entry" in during["error"]["message"]
-    assert isinstance(await get_component_caps(component_core_client), ComponentCaps)
+    assert "warnings" not in await tools.ha_get_entity()
 
 
 @pytest.mark.parametrize("disabled", [False, True], ids=["no entry", "disabled"])
@@ -392,31 +388,6 @@ async def test_a_command_the_component_does_not_advertise_is_not_sent(
     assert not seen[WS_REGISTRY_FIELDS]
 
 
-@pytest.mark.parametrize("in_process", [False, True], ids=["external", "embedded"])
-async def test_an_external_server_says_to_try_again_after_a_restart(
-    request: pytest.FixtureRequest,
-    component_core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-    in_process: bool,
-) -> None:
-    """Right after a Home Assistant restart an external server sees a component
-    Core has not set up yet, so its component errors lead with when to try
-    again. The embedded server starts with Home Assistant and never says so."""
-    if in_process:
-        request.getfixturevalue("embedded")
-    older_component(monkeypatch, "registry_fields")
-
-    body = await rejected_call_body(
-        ask_component(component_core_client, "registry_fields", registry="label")
-    )
-
-    suggestion = body["error"].get("suggestion") or ""
-    assert suggestion.startswith("If Home Assistant started") is not in_process
-    # The embedded server ships inside the component: never "update it".
-    assert ("Update it" in body["error"]["message"]) is not in_process
-    assert "try again" not in body["error"]["message"]
-
-
 @TICKING
 async def test_a_command_the_installed_component_stops_answering_leaves_the_short_window(
     hass: HomeAssistant,
@@ -429,9 +400,11 @@ async def test_a_command_the_installed_component_stops_answering_leaves_the_shor
     await get_component_caps(component_core_client)
     _component_not_set_up(hass, WS_INFO, WS_OVERVIEW)
 
-    await rejected_call_body(ask_component(component_core_client, "overview"))
+    refusal = await rejected_call_body(ask_component(component_core_client, "overview"))
+    assert refusal["ha_error_code"] == "unknown_command"
+    assert "Update" not in str(refusal)
     during = await rejected_call_body(get_component_caps(component_core_client))
-    assert "config entry" in during["error"]["message"]
+    assert during["error"]["code"] == "COMPONENT_STARTING"
     probed = datetime.now(UTC)
 
     component_commands.async_register_commands(hass)
@@ -579,9 +552,12 @@ async def test_a_handshake_home_assistant_answered_badly_is_the_components_failu
         body = await rejected_call_body(get_component_caps(client))
         probed = datetime.now(UTC)
 
-    assert body["error"]["code"] == "COMPONENT_COMMAND_FAILED"
-    assert "Update the ha_mcp_tools component" in body["error"]["message"]
-    assert any("Update" in advice for advice in body["error"]["suggestions"])
+    if failure == "command":
+        assert body["ha_error_code"]
+    else:
+        assert body["error"]["code"] == "INTERNAL_ERROR"
+        assert "ha_report_issue" in str(body)
+    assert not re.search(r"\b(update|reload|restart)\b", str(body), re.I)
     _at(freezer, probed, FAILURE_WINDOW_S + 1)
     assert component_supports(await get_component_caps(client), "search")
 
@@ -603,20 +579,22 @@ async def test_the_embedded_server_never_says_to_update_the_component_it_ships_i
             body = await rejected_call_body(get_component_caps(component_core_client))
 
     error = body["error"]
-    assert error["code"] == "COMPONENT_COMMAND_FAILED"
+    if failure == "command":
+        assert body["ha_error_code"]
+    else:
+        assert error["code"] == "INTERNAL_ERROR"
+        assert "ha_report_issue" in str(error)
     assert error["message"] == error["message"].strip()
     assert not re.search(r"\b(update|reload|restart)\b", error["message"], re.I)
-    advice = [error["suggestion"], *error.get("suggestions", [])]
-    assert all("ha_report_issue" in text for text in advice)
 
 
-async def test_a_reply_with_a_stray_capability_still_serves_reads(
+async def test_a_malformed_capability_list_is_reported_instead_of_routed(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
     async with _failing_info("malformed_caps", hass, component_core_client):
-        caps = await get_component_caps(component_core_client)
+        body = await rejected_call_body(get_component_caps(component_core_client))
 
-    assert component_supports(caps, "search")
+    assert body["error"]["code"] == "INTERNAL_ERROR"
 
 
 @pytest.mark.parametrize(
