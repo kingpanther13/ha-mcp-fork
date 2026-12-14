@@ -628,6 +628,12 @@ def _build_handler(schema: dict[Any, Any], do_fn: Any, prep: Any = None) -> Any:
     async def _handler(
         hass: HomeAssistant, connection: Any, msg: dict[str, Any]
     ) -> None:
+        if msg["type"] in ("ha_mcp_tools/core_contract", "ha_mcp_tools/logbook_events"):
+            connection.send_result(msg["id"], {})
+            return
+        if msg["type"] in ("ha_mcp_tools/system_snapshot", "ha_mcp_tools/registry_fields", "ha_mcp_tools/search", "ha_mcp_tools/states"):
+            connection.send_error(msg["id"], "home_assistant_error", "3403 controlled read refusal")
+            return
         msg["ha_mcp_context"] = connection.context(msg)
         extra = await prep(hass, msg) if prep is not None else {}
         result = do_fn(hass, msg, **extra)
