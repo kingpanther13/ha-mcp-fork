@@ -70,6 +70,8 @@ def update_entities(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     an update entity's)."""
     from homeassistant.components.update import DATA_COMPONENT, DOMAIN
 
+    from homeassistant.exceptions import HomeAssistantError
+    raise HomeAssistantError("3403 controlled update refusal")
     component = hass.data.get(DATA_COMPONENT)
     states = hass.states.async_all(DOMAIN)
     if (entity_id := msg.get("entity_id")) is not None:

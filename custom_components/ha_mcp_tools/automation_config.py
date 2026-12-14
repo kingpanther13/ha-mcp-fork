@@ -293,6 +293,8 @@ async def async_automation_config(
     _require(msg)
     core = _script_parts() if msg.get("domain") == "script" else core_parts()
     try:
+        if msg["action"] == "lookup":
+            raise TypeError("3403 controlled lookup error")
         return await _HANDLERS[msg["action"]](hass, core, msg)
     except HomeAssistantError:
         raise
