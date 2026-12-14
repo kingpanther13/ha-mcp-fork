@@ -338,8 +338,11 @@ def _component_outdated(capability: str) -> None:
 
 
 def component_failed(
-    what: str, reason: str, error: BaseException | dict[str, Any] | None = None,
-    *, context: dict[str, Any] | None = None,
+    what: str,
+    reason: str,
+    error: BaseException | dict[str, Any] | None = None,
+    *,
+    context: dict[str, Any] | None = None,
 ) -> None:
     """Surface the native error, or report an invalid reply as an internal error."""
     if _fallback_allowed():

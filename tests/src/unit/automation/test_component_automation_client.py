@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -26,14 +26,6 @@ from ha_mcp.tools import component_api, component_automation, component_config_r
 from .._component_core import ws_call, ws_result
 from .._component_frames import BOTH_SETTINGS
 from .._tool_errors import rejected_call_body
-
-
-@pytest.fixture
-def invalidated(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    """A spy on the server's capability invalidation; the real one still runs."""
-    spy = MagicMock(wraps=component_api.invalidate_caps)
-    monkeypatch.setattr(component_api, "invalidate_caps", spy)
-    return spy
 
 
 class TestFallbacks:
@@ -59,7 +51,6 @@ class TestFallbacks:
     async def test_failed_command_is_the_error_and_keeps_the_capability(
         self,
         component_core_client: HomeAssistantClient,
-        invalidated: MagicMock,
         fallback: bool,
     ) -> None:
         """Only ``unknown_command`` means the component lacks the command;
@@ -67,13 +58,14 @@ class TestFallbacks:
         every call."""
         # A lookup that names no automation: the component refuses it, and
         # Core answers with an error that is not unknown_command.
+        before = await component_api.get_component_caps(component_core_client)
         lookup = component_automation.automation_lookup(component_core_client)
         if fallback:
             assert await lookup is None
         else:
             body = await rejected_call_body(lookup)
             assert body["component_path"] == component_automation.WS_AUTOMATION_CONFIG
-        invalidated.assert_not_called()
+        assert await component_api.get_component_caps(component_core_client) is before
 
     @pytest.mark.legacy_component_fallback
     async def test_reply_that_is_not_an_object_falls_back(

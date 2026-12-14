@@ -297,10 +297,19 @@ class HelperConfigTools:
         """Read one type, keeping a command refusal distinct from absent coverage."""
         try:
             raw = await self._send_component_helpers_list(helper_type, is_flow=is_flow)
-        except (HomeAssistantCommandError, HomeAssistantCommandTimeout, HomeAssistantConnectionError) as exc:
+        except (
+            HomeAssistantCommandError,
+            HomeAssistantCommandTimeout,
+            HomeAssistantConnectionError,
+        ) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-            component_failed("ha_mcp_tools/helpers_list", str(exc), exc, context={"helper_type": helper_type})
+            component_failed(
+                "ha_mcp_tools/helpers_list",
+                str(exc),
+                exc,
+                context={"helper_type": helper_type},
+            )
             if is_flow or is_unknown_command(exc):
                 return None
             legacy = await self._legacy_helper_list(helper_type)

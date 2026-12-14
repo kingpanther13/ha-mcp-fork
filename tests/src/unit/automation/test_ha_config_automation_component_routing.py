@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -128,13 +128,11 @@ class TestComponentValidation:
         hass: HomeAssistant,
         tools: AutomationConfigTools,
         core_client: HomeAssistantClient,
-        monkeypatch: pytest.MonkeyPatch,
         fallback: bool,
     ) -> None:
         """Only the legacy setting permits a native write after unknown_command."""
+        before = await component_api.get_component_caps(core_client)
         remove_commands(hass, component_automation.WS_AUTOMATION_CONFIG)
-        invalidated = MagicMock(wraps=component_api.invalidate_caps)
-        monkeypatch.setattr(component_api, "invalidate_caps", invalidated)
 
         if fallback:
             unique_id, _ = await _created(tools, "Older Component")
@@ -146,7 +144,7 @@ class TestComponentValidation:
                 await _created(tools, "Older Component")
             assert error_body(exc)["ha_error_code"] == "unknown_command"
             upsert.assert_not_awaited()
-        invalidated.assert_called_with(core_client)
+        assert await component_api.get_component_caps(core_client) is not before
 
 
 @_fallback

@@ -339,10 +339,17 @@ class TestUpdateRows:
         assert (entry["features"], entry["can_install"]) == (None, None)
         assert any(COMPONENT_INSTALL_HINT in w for w in result["warnings"])
 
+    @pytest.mark.parametrize("server", ["embedded", "standalone"])
     async def test_a_refused_update_list_keeps_the_reason_and_never_suggests_installing(
-        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
+        self,
+        hass: HomeAssistant,
+        component_core_client: HomeAssistantClient,
+        server: str,
+        request: pytest.FixtureRequest,
     ) -> None:
         """An advertised bridge refused the request. A poorer list hides why."""
+        if server == "embedded":
+            request.getfixturevalue("embedded")
         await set_up_updates(hass, SoftwareUpdate("update.thing", features=INSTALL))
 
         def refuse(msg: dict[str, Any]) -> None:
@@ -357,6 +364,8 @@ class TestUpdateRows:
         body = error_body(exc_info)
         assert body["component_path"] == "ha_mcp_tools/update_entities"
         assert "updates unavailable" in body["error"]["message"]
+        assert body["ha_error_code"] == "home_assistant_error"
+        assert "Marketplace" not in str(body)
 
     async def test_get_returns_the_row_list_returns(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
@@ -403,11 +412,17 @@ async def test_get_names_an_update_entity_core_does_not_have(
     assert error["message"] == "Update entity not found: update.missing"
 
 
+@pytest.mark.parametrize("server", ["embedded", "standalone"])
 async def test_a_skip_core_applied_succeeds_when_the_read_back_fails(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient
+    hass: HomeAssistant,
+    component_core_client: HomeAssistantClient,
+    server: str,
+    request: pytest.FixtureRequest,
 ) -> None:
     """Home Assistant saved the skip, so the bridge failing on the read after
     it is a warning: an error would invite repeating the write."""
+    if server == "embedded":
+        request.getfixturevalue("embedded")
     await set_up_updates(hass, SoftwareUpdate("update.thing"))
     reads: list[dict[str, Any]] = []
 

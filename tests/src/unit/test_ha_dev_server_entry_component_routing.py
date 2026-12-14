@@ -75,10 +75,15 @@ async def _found_after_probing(
 
 @BOTH_SETTINGS
 async def test_startup_does_not_open_any_options_flows(
-    hass: HomeAssistant, core_client: HomeAssistantClient, entries: tuple[str, str], fallback: bool
+    hass: HomeAssistant,
+    core_client: HomeAssistantClient,
+    entries: tuple[str, str],
+    fallback: bool,
 ) -> None:
     """Even the legacy setting waits for commands before inspecting entries."""
-    with patch.object(core_client, "start_options_flow", wraps=core_client.start_options_flow) as opened:
+    with patch.object(
+        core_client, "start_options_flow", wraps=core_client.start_options_flow
+    ) as opened:
         body = await rejected_call_body(find_server_config_entry(core_client))
     assert body["error"]["code"] == "COMPONENT_STARTING"
     assert "60 seconds" in body["error"]["message"]
@@ -88,7 +93,9 @@ async def test_startup_does_not_open_any_options_flows(
 
 @pytest.mark.legacy_component_fallback
 async def test_without_the_capability_every_entry_is_probed_and_the_wrong_one_closed(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient, entries: tuple[str, str],
+    hass: HomeAssistant,
+    component_core_client: HomeAssistantClient,
+    entries: tuple[str, str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     older_component(monkeypatch, "server_entry")
