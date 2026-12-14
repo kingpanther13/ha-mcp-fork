@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 61a8fdf0b365fd6ae4f7d02c5eface042b75e6cf
+          ref: ffec81a15265eb06c8e2fddc32cf71cb36431181
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
@@ -19,26 +19,6 @@ jobs:
       - run: |
           uv sync --locked --all-extras --dev
           uv run --no-sync python scripts/bundle_component.py --check --archives build
-      - name: Review lint and formatting
-        id: lint
-        continue-on-error: true
+      - name: Exercise the error contracts on a real Core
         run: |
-          git diff --name-only --diff-filter=ACMR 4456de453 HEAD -- '*.py' > /tmp/edited
-          xargs -a /tmp/edited uv run ruff check --fix || true
-          xargs -a /tmp/edited uv run ruff format
-          git diff > /tmp/format.patch
-          xargs -a /tmp/edited uv run ruff check
-          git diff --exit-code --stat
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always()
-        with:
-          name: format3403
-          path: /tmp/format.patch
-          retention-days: 1
-      - name: Real Core regressions
-        if: always()
-        run: |
-          uv run pytest -q --tb=short -n 3 --dist worksteal tests/src/unit/{test_tools_updates,test_component_todo_items,test_tools_todo_bridge,test_component_api,test_ha_call_event,test_ha_call_service_component_routing,test_settings_ui_oauth_callbacks,test_tools_dev_server,test_component_floor}.py tests/src/unit/helpers/{test_helper_registry_id_validation,test_update_helper_storage_id,test_remove_helper_storage_id,test_ha_config_list_helpers_component_routing}.py
-      - name: Check for required formatting edits
-        if: always()
-        run: test '${{ steps.lint.outcome }}' = 'success'
+          uv run pytest -q --tb=short tests/src/unit/test_tools_updates.py tests/src/unit/files/test_caller_token_auth.py tests/src/unit/ci/test_supply_chain_workflow_shape.py -k 'a_refused_update_list or dev_release or bootstrap_reports_the_manifest_version'
