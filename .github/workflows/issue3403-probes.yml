@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 7aa1f4ed5684758b9c151ee96221361610937b2c
+          ref: db975011e8b0e5cbf324f30a5a2a87ac1200bacf
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
@@ -38,6 +38,8 @@ jobs:
       - name: Real Core regressions
         run: |
           git diff --name-only --diff-filter=ACMR 4456de453 HEAD -- 'tests/src/unit/*test_*.py' > /tmp/tests
+          git ls-files 'tests/src/unit/*test_*.py' | grep -E '(component_routing|component_fallbacks|entry_health|component_client|core_contract|validation_middleware|logbook|card_describe|file_visibility|automation_helpers|component_states|report_issue_logs|component_api|tools_updates|trace_lookup|log_sources|dashboard_edit_routing|component_automation_client)' >> /tmp/tests
+          sort -u -o /tmp/tests /tmp/tests
           xargs -a /tmp/tests uv run pytest -q --tb=short -n 3 --dist worksteal
       - name: Type and policy checks
         if: always()
