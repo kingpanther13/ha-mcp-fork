@@ -68,7 +68,7 @@ def do_info(hass: HomeAssistant | None = None) -> dict[str, Any]:
     return {
         "schema_version": SCHEMA_VERSION,
         "component_version": COMPONENT_VERSION,
-        "capabilities": list(CAPABILITIES),
+        "capabilities": [cap for cap in CAPABILITIES if cap != "update_entities"],
         "limits": dict(LIMITS),
         "timezone": _config_time_zone(hass),
     }
