@@ -37,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+          ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
           persist-credentials: false
       - name: Component version matches the server version
         run: |
@@ -77,7 +77,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+        ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
         persist-credentials: false
 
     - name: Docs Size Check
@@ -211,7 +211,7 @@ jobs:
           fi
           base_sha=$(echo "$parents" | head -n 1)
         else
-          base_sha=$(gh api "repos/homeassistant-ai/ha-mcp/compare/master...5619b7b7a7df8a7a515a8729c80e958a97a28447" --jq .merge_base_commit.sha)
+          base_sha=$(gh api "repos/homeassistant-ai/ha-mcp/compare/master...7bed80fdaf75b3fa7fd313f672b42ae0534f31c1" --jq .merge_base_commit.sha)
         fi
         git fetch --depth=1 origin "$base_sha"
         echo "sha=$base_sha" >> "$GITHUB_OUTPUT"
@@ -307,7 +307,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+        ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
         persist-credentials: false
 
     - name: Setup Node
@@ -378,7 +378,7 @@ jobs:
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+        ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
         persist-credentials: false
         submodules: true
 
@@ -522,7 +522,7 @@ jobs:
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+        ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
         persist-credentials: false
         submodules: true
 
@@ -634,7 +634,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+        ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
         persist-credentials: false
         submodules: true
 
@@ -695,7 +695,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 5619b7b7a7df8a7a515a8729c80e958a97a28447
+          ref: 7bed80fdaf75b3fa7fd313f672b42ae0534f31c1
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
