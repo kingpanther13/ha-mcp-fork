@@ -17,6 +17,7 @@ from ha_mcp._vendor.fastmcp.tools import tool
 from ..client.rest_client import (
     HomeAssistantCommandError,
     HomeAssistantCommandTimeout,
+    HomeAssistantConnectionError,
 )
 from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
@@ -296,10 +297,10 @@ class HelperConfigTools:
         """Read one type, keeping a command refusal distinct from absent coverage."""
         try:
             raw = await self._send_component_helpers_list(helper_type, is_flow=is_flow)
-        except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
+        except (HomeAssistantCommandError, HomeAssistantCommandTimeout, HomeAssistantConnectionError) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
-            component_failed("ha_mcp_tools/helpers_list", str(exc), exc)
+            component_failed("ha_mcp_tools/helpers_list", str(exc), exc, context={"helper_type": helper_type})
             if is_flow or is_unknown_command(exc):
                 return None
             legacy = await self._legacy_helper_list(helper_type)

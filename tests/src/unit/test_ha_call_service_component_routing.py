@@ -442,7 +442,12 @@ async def _outcome(client: HomeAssistantClient) -> dict[str, Any]:
 
 
 def _never_ran_once(
-    resp: dict[str, Any], post: AsyncMock, devices: Devices, *, fallback: bool, path: str = CALL_SERVICE
+    resp: dict[str, Any],
+    post: AsyncMock,
+    devices: Devices,
+    *,
+    fallback: bool,
+    path: str = CALL_SERVICE,
 ) -> None:
     """A call the component never received: the component's error, or with the
     setting on exactly one REST landing."""

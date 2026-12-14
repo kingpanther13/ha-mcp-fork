@@ -501,7 +501,11 @@ async def compared_row(
     stamped: Any = None if entry is None else entry["stamped_fields"]
     if lists := reordered_lists(current, config):
         if sets is None:
-            warnings.append(_order_untold("The diff reports as a difference", lists, absent=entry is None))
+            warnings.append(
+                _order_untold(
+                    "The diff reports as a difference", lists, absent=entry is None
+                )
+            )
         else:
             in_order = {key: config[key] for key in lists if key in sets}
             current = {**current, **in_order}

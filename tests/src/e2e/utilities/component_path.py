@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from ha_mcp.tools.component_advice import COMPONENT_VIA_MARKETPLACE, WITHOUT_COMPONENT_DATA
+from ha_mcp.tools.component_advice import (
+    COMPONENT_VIA_MARKETPLACE,
+    WITHOUT_COMPONENT_DATA,
+)
 
 from .topology import component_surface_available
 

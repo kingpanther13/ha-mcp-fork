@@ -49,5 +49,7 @@ async def read_entry_health(client: Any, entry_id: str | None = None) -> dict[st
     if rated is not None:
         if rated.get("status") in ("available", "unavailable"):
             return rated
-        component_failed("ha_mcp_tools/config_entry_health", "missing or invalid status")
+        component_failed(
+            "ha_mcp_tools/config_entry_health", "missing or invalid status"
+        )
     return {"status": "unavailable", "reason": NEEDS_COMPONENT}

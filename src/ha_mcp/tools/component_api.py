@@ -232,8 +232,6 @@ async def _discover(client: Any) -> _Probe:
             raise
         if not await _entry_set_up(client):
             return _Probe(expires=monotonic() + _NEGATIVE_CACHE_TTL_S)
-        if is_embedded_mode():
-            return _Probe(problem=f"{INFO_COMMAND} is not registered")
         return _Probe(starting=True)
     caps = _parse_caps(response)
     if caps is None:
@@ -340,14 +338,15 @@ def _component_outdated(capability: str) -> None:
 
 
 def component_failed(
-    what: str, reason: str, error: BaseException | dict[str, Any] | None = None
+    what: str, reason: str, error: BaseException | dict[str, Any] | None = None,
+    *, context: dict[str, Any] | None = None,
 ) -> None:
     """Surface the native error, or report an invalid reply as an internal error."""
     if _fallback_allowed():
         _warn_of_fallback(what, reason)
         taking_no_component_path(what)
         return
-    context = {"component_path": what}
+    context = {"component_path": what, **(context or {})}
     if isinstance(error, HomeAssistantCommandError):
         error = {"error": str(error), **error.refusal_fields()}
     if isinstance(error, dict):
@@ -396,7 +395,9 @@ async def get_component_caps(
     if probe.auth == "permission":
         _raise_not_an_administrator()
     if probe.transport_error is not None:
-        component_failed(INFO_COMMAND, str(probe.transport_error), probe.transport_error)
+        component_failed(
+            INFO_COMMAND, str(probe.transport_error), probe.transport_error
+        )
         return None
     if probe.problem and probe.auth != "token":
         component_failed(INFO_COMMAND, probe.problem, probe.refusal)

@@ -536,6 +536,9 @@ async def test_the_embedded_server_never_says_to_update_the_component_it_ships_i
     error = body["error"]
     if failure == "command":
         assert body["ha_error_code"]
+    elif failure == "unregistered":
+        assert error["code"] == "COMPONENT_STARTING"
+        assert "60 seconds" in error["message"]
     else:
         assert error["code"] == "INTERNAL_ERROR"
         assert "ha_report_issue" in str(error)

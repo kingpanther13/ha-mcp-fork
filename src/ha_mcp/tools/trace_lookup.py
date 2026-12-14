@@ -170,7 +170,13 @@ async def _core_context_trace(
     contexts = result.get("result")
     entry = contexts.get(context_id) if isinstance(contexts, dict) else None
     if not isinstance(entry, dict) or not entry.get("run_id"):
-        _raise_context_not_found(context_id, domain, item_id, 0, installed=await get_component_caps(client) is not None)
+        _raise_context_not_found(
+            context_id,
+            domain,
+            item_id,
+            0,
+            installed=await get_component_caps(client) is not None,
+        )
     return ContextTraceMatch(
         run_id=str(entry["run_id"]),
         match="trace",
@@ -231,7 +237,12 @@ async def _core_global_context(
         or not isinstance(entry.get("domain"), str)
         or not isinstance(entry.get("item_id"), str)
     ):
-        _raise_global_context_not_found(context_id, 0, domain, installed=await get_component_caps(client) is not None)
+        _raise_global_context_not_found(
+            context_id,
+            0,
+            domain,
+            installed=await get_component_caps(client) is not None,
+        )
     run_id = str(entry["run_id"])
     entry_domain = entry["domain"]
     entry_item_id = entry["item_id"]
@@ -276,7 +287,9 @@ def _raise_global_context_not_found(
             "Verify the context id is the one you copied from the run",
         ]
     elif installed:
-        suggestions = ["Pass the run's own context id. Core has no matching trace in its store."]
+        suggestions = [
+            "Pass the run's own context id. Core has no matching trace in its store."
+        ]
     else:
         suggestions = [
             "Install the ha_mcp_tools component to resolve triggering (parent) contexts",
@@ -313,7 +326,9 @@ def _raise_context_not_found(
             "Use ha_get_automation_traces(entity_id=...) without context_id to list recent traces",
         ]
     elif installed:
-        suggestions = ["Pass the run's own context id. Core has no matching trace in its store."]
+        suggestions = [
+            "Pass the run's own context id. Core has no matching trace in its store."
+        ]
     else:
         suggestions = [
             "Install the ha_mcp_tools component to resolve triggering (parent) contexts",
