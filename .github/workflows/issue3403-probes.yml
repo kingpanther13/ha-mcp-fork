@@ -16,5 +16,6 @@ jobs:
           submodules: recursive
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv sync --locked --all-extras --dev
+      - run: uv run --no-sync python scripts/bundle_component.py --check --archives build
       - name: Check component discovery and caller results on Core
         run: uv run --no-sync pytest -q --tb=short -n 3 --dist worksteal tests/src/unit/test_hacs_actions.py tests/src/unit/test_component_api.py tests/src/unit/test_settings_ui_oauth_callbacks.py tests/src/unit/test_tools_groups.py tests/src/unit/test_tools_utility_logbook_transports.py tests/src/unit/backup/test_registry_diff_list_order_on_core.py tests/src/unit/search/test_ha_search_names_and_entry_references.py
