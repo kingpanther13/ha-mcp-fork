@@ -68,7 +68,7 @@ from ha_mcp.tools.tools_entities import EntityTools
 
 from ._client_spies import sent_commands
 from ._command_faults import dropped_on, pooled_socket, received, remove_commands
-from ._component_frames import older_component
+from ._component_frames import BOTH_SETTINGS, older_component
 from ._server_entry import add_server_entry, set_up
 from ._tool_errors import rejected_call_body
 
@@ -349,9 +349,10 @@ async def test_startup_blocks_the_core_only_listing_until_registration(
     assert "warnings" not in await tools.ha_get_entity()
 
 
+@BOTH_SETTINGS
 @pytest.mark.usefixtures("core_registries")
 async def test_a_failed_reconnect_after_startup_never_establishes_absence(
-    hass: HomeAssistant, core_client: HomeAssistantClient
+    hass: HomeAssistant, core_client: HomeAssistantClient, fallback: bool
 ) -> None:
     await _installed(hass)
     during = await rejected_call_body(get_component_caps(core_client))
