@@ -91,7 +91,7 @@ _CALLER_TOKEN_LOCKS: weakref.WeakKeyDictionary[Any, asyncio.Lock] = (
 # How long a live service-registry verdict stays memoized (see
 # ``_probe_tools_services``). 30 seconds deliberately matches
 # ``component_api._TRANSIENT_NEGATIVE_CACHE_TTL_S``: both cache an answer that
-# can flip at any moment — there a transport that may come back, here a config
+# can flip at any moment — there a refused handshake, here a config
 # entry the user can add or remove at runtime — so both stay short enough to
 # self-heal without a server restart.
 LIVE_TOOLS_PROBE_TTL_S = 30.0
@@ -450,7 +450,7 @@ async def _assert_mcp_tools_available(client: Any) -> None:
     ``caps.component_version``. Caps alone do not prove the SERVICES exist,
     though: the server entry also registers the WS surface (#2289), so ``info``
     answers on a server-entry-only install too, and the caps snapshot is
-    cached for the client's lifetime while config entries come and go at
+    cached for the connection while config entries come and go at
     runtime (#2292, #2302). So consult the live service registry
     (``_probe_tools_services``), which is memoized for
     ``LIVE_TOOLS_PROBE_TTL_S`` — one ``get_services()`` per window, not one

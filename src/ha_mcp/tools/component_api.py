@@ -34,6 +34,7 @@ from .helpers import (
     exception_to_structured_error,
     raise_core_refusal,
     raise_tool_error,
+    ws_failure_code,
 )
 from .no_component import refuse_in_embedded, taking_no_component_path
 
@@ -346,6 +347,25 @@ def _component_outdated(capability: str) -> None:
     )
 
 
+def _raise_refusal(what: str, reply: dict[str, Any], context: dict[str, Any]) -> None:
+    """Raise an identifiable refusal, leaving malformed replies to the caller."""
+    # The pooled client flattens WebSocket refusals. Helper and to-do
+    # handlers also return refusals inside a successful command result.
+    detail = reply.get("error")
+    if isinstance(detail, dict):
+        reply = {"error": detail.get("message"), "error_code": detail.get("code")}
+    if not isinstance(reply.get("error"), str) or not reply["error"]:
+        return
+    # SERVICE_CALL_FAILED is the catch-all for native refusals. Its usual
+    # suggestion to change service parameters does not apply to a read.
+    hints = (
+        ["Check Home Assistant logs for details"]
+        if ws_failure_code(reply) == ErrorCode.SERVICE_CALL_FAILED
+        else None
+    )
+    raise_core_refusal(what, reply, context, suggestions=hints)
+
+
 def component_failed(
     what: str,
     reason: str,
@@ -362,17 +382,7 @@ def component_failed(
     if isinstance(error, HomeAssistantCommandError):
         error = {"error": str(error), **error.refusal_fields()}
     if isinstance(error, dict):
-        # A handler can answer the command with its own refusal. The pooled
-        # client flattens only WebSocket refusals, not these inner results.
-        detail = error.get("error")
-        if isinstance(detail, dict) and isinstance(detail.get("message"), str):
-            raise_core_refusal(
-                what,
-                {"error": detail["message"], "error_code": detail.get("code")},
-                context,
-            )
-        if isinstance(detail, str) and detail:
-            raise_core_refusal(what, error, context)
+        _raise_refusal(what, error, context)
     if isinstance(error, Exception):
         exception_to_structured_error(error, context=context)
     raise_tool_error(

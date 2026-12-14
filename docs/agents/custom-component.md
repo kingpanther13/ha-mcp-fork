@@ -48,6 +48,8 @@ and embedded servers. Ask Home Assistant for `ha_mcp_tools/info` on the
 caller's WebSocket. Cache a successful answer for that user and connection.
 After a reconnect, ask again. The component shares Home Assistant's URL,
 token and connection. A lost connection tells us nothing about installation.
+An external client that cannot open a WebSocket in the first place can still
+use its existing REST-only operations. A rejected token stops the request.
 
 - **Absent.** Only `unknown_command` for `info` with no enabled config entry
   establishes absence. An external server can use the existing Core route
