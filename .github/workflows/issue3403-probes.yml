@@ -19,6 +19,8 @@ jobs:
       - run: |
           uv sync --locked --all-extras --dev
           uv run --no-sync python scripts/bundle_component.py --check --archives build
-      - name: Exercise the error contracts on a real Core
+      - name: Trace a real Core revocation during discovery
         run: |
-          uv run pytest -q --tb=short tests/src/unit/helpers/test_update_helper_storage_id.py tests/src/unit/test_component_todo_items.py tests/src/unit/test_tools_updates.py tests/src/unit/helpers/test_helper_registry_id_validation.py -k 'a_missing_todo_api or a_failed_write_keeps or a_component_without_the_collection or a_skip_core_applied or a_refused_token_is_reported'
+          sed -i '/^def _failed_probe(/a\    print("Probe failed", type(exc).__name__, type(exc.__cause__).__name__, str(exc)[:80])' src/ha_mcp/tools/component_api.py
+          sed -i '/assert error_of(exc)\["code"\].startswith("AUTH")/i\    print("Validation reported",error_of(exc)["message"])' tests/src/unit/helpers/test_helper_registry_id_validation.py
+          uv run pytest -s -q --tb=short tests/src/unit/helpers/test_helper_registry_id_validation.py -k a_refused_token_is_reported
