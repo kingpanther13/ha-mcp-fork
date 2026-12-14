@@ -1,4 +1,4 @@
-name: Issue 3403 saved Marketplace results on real Core
+name: Issue 3403 review regressions on real Core
 on:
   push:
     branches: [ci/issue3403-probes]
@@ -11,10 +11,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: fe2910b55d7b1d86199635ca2ba42d8930872d45
+          ref: 625289b7407d924b4397340fc5ffb9e80fc4bafc
           persist-credentials: false
           submodules: recursive
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - run: uv sync --locked --all-extras --dev
-      - name: Read the real Marketplace flag before and after the call
-        run: uv run --no-sync pytest --tb=short tests/src/unit/test_hacs_actions.py -k 'a_saved_write_survives_timezone_discovery_during_startup or clear_new_clears_one_repository'
+      - name: Check component discovery and caller results on Core
+        run: uv run --no-sync pytest -q --tb=short -n 3 --dist worksteal tests/src/unit/test_hacs_actions.py tests/src/unit/test_component_api.py tests/src/unit/test_settings_ui_oauth_callbacks.py tests/src/unit/test_tools_groups.py tests/src/unit/test_tools_utility_logbook_transports.py tests/src/unit/backup/test_registry_diff_list_order_on_core.py tests/src/unit/search/test_ha_search_names_and_entry_references.py
