@@ -200,10 +200,13 @@ async def test_a_refused_settings_write_changes_nothing(
 # --- The version the bootstrap reports --------------------------------------
 
 
+@pytest.mark.parametrize("override", [None, "1.2.4.dev7"])
 async def test_the_bootstrap_reports_the_manifest_version(
-    hass: HomeAssistant, tools_entry: FileService
+    hass: HomeAssistant, tools_entry: FileService, override: str | None
 ) -> None:
     token = await bootstrap_token(hass)
+    if override:
+        await set_component_version(hass, override)
     version = (await async_get_integration(hass, DOMAIN)).manifest["version"]
     assert version
 
@@ -386,6 +389,16 @@ async def test_a_component_at_or_above_the_minimum_is_accepted(
     result = await call_mcp_tools_service(core_client, SERVICE_GET_ALLOWED_PATHS, {})
 
     assert result["service_response"]["success"] is True
+
+
+async def test_an_earlier_dev_release_does_not_pass_the_file_tools_floor(
+    hass: HomeAssistant,
+    core_client: HomeAssistantClient,
+    tools_entry: FileService,
+) -> None:
+    await set_component_version(hass, "1.2.3.dev999999")
+    with pytest.raises(ToolError, match="too old"):
+        await call_mcp_tools_service(core_client, SERVICE_LIST_FILES, {"path": "www"})
 
 
 @pytest.mark.parametrize(

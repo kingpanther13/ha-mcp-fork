@@ -366,6 +366,7 @@ class TestUpdateRows:
         assert "updates unavailable" in body["error"]["message"]
         assert body["ha_error_code"] == "home_assistant_error"
         assert "Marketplace" not in str(body)
+        assert "service parameters" not in str(body)
 
     async def test_get_returns_the_row_list_returns(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient

@@ -33,7 +33,11 @@ from .component_api import (
     get_component_caps,
     invalidate_caps,
 )
-from .helpers import exception_to_structured_error, ha_error_code_field, raise_tool_error
+from .helpers import (
+    exception_to_structured_error,
+    ha_error_code_field,
+    raise_tool_error,
+)
 
 WS_TODO_ITEM = "ha_mcp_tools/todo_item"
 CAPABILITY = "todo_item"
