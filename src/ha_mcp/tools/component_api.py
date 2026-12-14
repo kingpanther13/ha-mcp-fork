@@ -416,9 +416,7 @@ async def get_component_caps(
     if probe.problem:
         component_failed(INFO_COMMAND, probe.problem, probe.refusal)
     elif probe.caps is None:
-        component_unanswered(
-            INFO_COMMAND, "Home Assistant does not know it"
-        )
+        component_unanswered(INFO_COMMAND, "Home Assistant does not know it")
     elif missing := probe.caps.missing:
         _component_outdated(min(missing))
     return probe.caps

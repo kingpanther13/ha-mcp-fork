@@ -46,8 +46,8 @@ from ha_mcp._vendor.mcp.server.auth.middleware.bearer_auth import AuthenticatedU
 from ha_mcp.client.rest_client import (
     HomeAssistantAuthError,
     HomeAssistantClient,
-    HomeAssistantCommandNotSent,
     HomeAssistantCommandError,
+    HomeAssistantCommandNotSent,
     HomeAssistantConnectionError,
 )
 from ha_mcp.client.websocket_client import websocket_manager
@@ -576,7 +576,9 @@ async def test_a_component_without_a_command_is_outdated_not_a_failed_probe(
 ) -> None:
     """Strict discovery refuses a partial handshake before any command."""
     older_component(monkeypatch, "dashboard_edit")
-    body = await rejected_call_body(get_component_caps(component_core_client, strict=True))
+    body = await rejected_call_body(
+        get_component_caps(component_core_client, strict=True)
+    )
     assert body["error"]["code"] == "COMPONENT_OUTDATED"
     assert body["capability"] == "dashboard_edit"
 

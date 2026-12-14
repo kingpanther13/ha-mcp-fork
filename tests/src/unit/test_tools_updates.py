@@ -443,6 +443,8 @@ async def test_a_skip_core_applied_succeeds_when_the_read_back_fails(
     assert item["success"] is True
     [warning] = [w for w in result["warnings"] if "could not be read back" in w]
     assert "updates unavailable" in warning
+    assert "home_assistant_error" in warning
+    assert "service parameters" not in warning
     assert "{" not in warning
 
 

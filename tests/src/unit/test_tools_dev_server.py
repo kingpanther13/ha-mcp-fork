@@ -52,7 +52,9 @@ async def client(
 
 
 @pytest.fixture
-async def entries(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
+async def entries(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> tuple[str, str]:
     """(services entry id, server entry id); ``config`` serves their flows."""
     assert await async_setup_component(hass, "config", {})
     older_component(monkeypatch, "server_entry")
@@ -123,7 +125,9 @@ class TestInfo:
         """The services entry's informational form and the server entry's
         options form are both opened to tell them apart; neither may be
         left open, or every info call leaks a flow."""
-        result = await DevTools(component_core_client).ha_dev_manage_server(action="info")
+        result = await DevTools(component_core_client).ha_dev_manage_server(
+            action="info"
+        )
         entry = result["data"]["component_server_entry"]
         assert entry["entry_id"] == entries[1]
         assert hass.config_entries.options.async_progress() == []
@@ -186,7 +190,9 @@ class TestInfo:
         monkeypatch.setattr(
             config_entries.OptionsFlowManager, "async_create_flow", refuse_services
         )
-        result = await DevTools(component_core_client).ha_dev_manage_server(action="info")
+        result = await DevTools(component_core_client).ha_dev_manage_server(
+            action="info"
+        )
         assert result["data"]["component_server_entry"]["entry_id"] == server_id
 
 

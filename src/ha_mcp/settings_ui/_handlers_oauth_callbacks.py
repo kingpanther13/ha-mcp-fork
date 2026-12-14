@@ -48,7 +48,11 @@ async def _component_command(
     """
     from .._vendor.fastmcp.exceptions import ToolError
     from ..client.websocket_client import get_websocket_client
-    from ..tools.component_api import ComponentDiscoveryError, component_supports, get_component_caps
+    from ..tools.component_api import (
+        ComponentDiscoveryError,
+        component_supports,
+        get_component_caps,
+    )
     from ..tools.helpers import extract_tool_error_message
 
     client = server.client
