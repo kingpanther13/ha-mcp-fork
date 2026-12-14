@@ -45,8 +45,9 @@ older component. The capability handshake detects it.
 
 Use the same discovery and error handling for the app, Docker, standalone
 and embedded servers. Ask Home Assistant for `ha_mcp_tools/info` on the
-caller's WebSocket. Cache a successful answer for that user and connection.
-After a reconnect, ask again. The component shares Home Assistant's URL,
+caller's WebSocket. Keep the capability list or a confirmed absence for
+that user's connection. Ask again after a reconnect, and check an absent
+installation again after five minutes. The component shares Home Assistant's URL,
 token and connection. A lost connection tells us nothing about installation.
 An external client that cannot open a WebSocket in the first place can still
 use its existing REST-only operations. A rejected token stops the request.

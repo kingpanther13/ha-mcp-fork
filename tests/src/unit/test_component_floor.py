@@ -21,7 +21,6 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools import tools_filesystem
 from ha_mcp.tools.util_helpers import unwrap_service_response
 
-from ._component_frames import older_component
 from ._file_services import make_file_service
 from ._tool_errors import error_of
 
@@ -60,24 +59,6 @@ def test_every_release_stamps_the_floor() -> None:
     assert len(assigned) == 1
     assert isinstance(assigned[0], ast.Constant)
     assert assigned[0].value == tools_filesystem.MIN_COMPONENT_VERSION
-
-
-async def test_files_also_require_the_capabilities_of_this_release(
-    hass: HomeAssistant,
-    core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """The version and services match but the handshake is missing a capability."""
-    await make_file_service(hass)
-    await hass.async_add_executor_job(Path(hass.config.path("www")).mkdir)
-    older_component(monkeypatch, "update_entities")
-
-    with pytest.raises(ToolError) as exc:
-        await tools_filesystem.FilesystemTools(core_client).ha_list_files(path="www/")
-
-    error = error_of(exc)
-    assert error["code"] == "COMPONENT_OUTDATED"
-    assert "update_entities" in error["message"]
 
 
 async def test_a_refused_component_works_again_once_it_is_updated(

@@ -146,8 +146,10 @@ def _cached(client: Any) -> _Probe | None:
     probe = _PROBES.get(client)
     if probe is None:
         return None
-    if probe.expires is not None:
-        return probe if monotonic() < probe.expires else None
+    if probe.expires is not None and monotonic() >= probe.expires:
+        return None
+    if probe.connection is None:
+        return probe
     current = websocket_manager.pooled_client(
         url=client.base_url,
         token=client.token,
@@ -240,7 +242,7 @@ async def _discover(client: Any, *, strict: bool) -> _Probe:
         if not is_unknown_command(exc):
             raise
         if not await _entry_set_up(client):
-            return _Probe(expires=monotonic() + _NEGATIVE_CACHE_TTL_S)
+            return _Probe(connection=ws, expires=monotonic() + _NEGATIVE_CACHE_TTL_S)
         return _Probe(starting=True)
     caps = _parse_caps(response)
     if caps is None:

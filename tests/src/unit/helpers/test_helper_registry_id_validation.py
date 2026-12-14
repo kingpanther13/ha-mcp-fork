@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import category_registry as cr
 from homeassistant.helpers import entity_registry as er
@@ -22,10 +23,9 @@ from homeassistant.setup import async_setup_component
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
-from ha_mcp.tools.component_api import get_component_caps
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
-from .._command_faults import dropped_on, pooled_socket
+from .._command_faults import before_handling, dropped_on, pooled_socket
 from .._helper_tool_core import create_item, fresh_name, set_up
 from .._receipt_faults import revoke, wait_for_socket_close
 from .._tool_errors import error_body, error_of
@@ -206,18 +206,13 @@ async def test_a_dropped_registry_read_refuses_the_flow_helper_write(
 
 # Revoking the token closes the server socket, leaving its heartbeat timer.
 @pytest.mark.parametrize("expected_lingering_timers", [True])
-@pytest.mark.parametrize("discovered", [False, True], ids=["discovery", "registry"])
 async def test_a_refused_token_is_reported_as_auth_not_as_an_outage(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
     hass_access_token: str,
-    discovered: bool,
 ) -> None:
     await set_up(hass, "input_boolean")
     item_id = await create_item(core_client, "input_boolean", {})
-    if discovered:
-        # Reach the registry check without first authenticating to probe info.
-        assert await get_component_caps(core_client) is None
     socket = await pooled_socket(core_client)
     revoke(hass, hass_access_token)
     # A read interrupted by the close has no authentication reply. The next
@@ -230,5 +225,24 @@ async def test_a_refused_token_is_reported_as_auth_not_as_an_outage(
         )
 
     assert error_of(exc)["code"].startswith("AUTH")
-    if discovered:
-        assert "Could not validate area_id" in error_of(exc)["message"]
+
+
+async def test_a_registry_refusal_names_the_field_that_cannot_be_checked(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    await set_up(hass, "input_boolean")
+    item_id = await create_item(core_client, "input_boolean", {})
+
+    def refuse(msg: dict[str, Any]) -> None:
+        raise Unauthorized
+
+    with (
+        before_handling(hass, "config/area_registry/list", refuse),
+        pytest.raises(ToolError) as exc,
+    ):
+        await HelperConfigTools(core_client).ha_config_set_helper(
+            helper_type="input_boolean", helper_id=item_id, area_id="kitchen"
+        )
+
+    assert error_of(exc)["code"].startswith("AUTH")
+    assert "Could not validate area_id" in error_of(exc)["message"]
