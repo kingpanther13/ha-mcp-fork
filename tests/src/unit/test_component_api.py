@@ -349,6 +349,7 @@ async def test_startup_blocks_the_core_only_listing_until_registration(
     assert "warnings" not in await tools.ha_get_entity()
 
 
+@pytest.mark.usefixtures("core_registries")
 async def test_a_failed_reconnect_after_startup_never_establishes_absence(
     hass: HomeAssistant, core_client: HomeAssistantClient
 ) -> None:
@@ -356,11 +357,20 @@ async def test_a_failed_reconnect_after_startup_never_establishes_absence(
     during = await rejected_call_body(get_component_caps(core_client))
     assert during["error"]["code"] == "COMPONENT_STARTING"
 
-    with patch.object(
-        component_api,
-        "get_websocket_client",
-        AsyncMock(side_effect=HomeAssistantConnectionError("link down")),
+    exposure = "homeassistant/expose_entity/list"
+    with (
+        patch.object(
+            component_api,
+            "get_websocket_client",
+            AsyncMock(side_effect=HomeAssistantConnectionError("link down")),
+        ),
+        received(hass, exposure) as seen,
     ):
+        partial = await EntityTools(core_client).ha_get_entity()
+        assert partial["partial"] and "settings" in partial
+        assert "link down" in str(partial["warnings"])
+        assert not seen[exposure]
+
         body = await rejected_call_body(get_component_caps(core_client))
     assert body["error"]["code"] == "CONNECTION_FAILED"
 
