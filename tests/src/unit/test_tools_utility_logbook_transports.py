@@ -29,11 +29,11 @@ from ha_mcp.tools.tools_logs import LogTools
 from ..e2e.utilities.component_path import component_fallback_warnings
 from ._command_faults import dropped_on, pooled_socket, unanswered
 from ._log_tool_calls import call_kwargs
-from ._tool_errors import rejected_call_body
 from ._logbook_test_support import _recorder as _recorder
 from ._logbook_test_support import kitchen_device as kitchen_device
 from ._logbook_test_support import logbook as logbook
 from ._logbook_test_support import logbook_error, rest_reads, sent_types
+from ._tool_errors import rejected_call_body
 
 # Core closes a socket whose token it refused; the client's close reply then
 # re-arms aiohttp's heartbeat timer on that closed server socket.
@@ -138,7 +138,9 @@ async def test_a_refused_advertised_logbook_read_is_not_repeated_over_rest(
     del hass.data[websocket_api.DOMAIN][COMPONENT_COMMAND]
     sent.reset_mock()
     with rest_reads(component_core_client) as rest:
-        body = await rejected_call_body(tools.get_logs(**call_kwargs(source="logbook", search=search)))
+        body = await rejected_call_body(
+            tools.get_logs(**call_kwargs(source="logbook", search=search))
+        )
 
     assert COMPONENT_COMMAND in sent_types(sent)
     assert body["ha_error_code"] == "unknown_command"

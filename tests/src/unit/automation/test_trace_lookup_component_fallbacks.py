@@ -24,8 +24,10 @@ from ha_mcp.client.rest_client import (
     HomeAssistantClient,
     HomeAssistantConnectionError,
 )
-from ha_mcp.tools import trace_lookup
+from ha_mcp.tools import component_api, trace_lookup
 from ha_mcp.tools.trace_lookup import resolve_context_trace
+
+from .._command_faults import remove_commands
 
 COMPONENT_LOOKUP = {
     "type": trace_lookup.TRACE_CONTEXT_COMMAND,
@@ -39,8 +41,8 @@ CORE_LOOKUP = {"type": "trace/contexts", "domain": "automation", "item_id": "uid
 @pytest.fixture
 def invalidated(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """A spy on the capability invalidation; the real one still runs."""
-    spy = MagicMock(wraps=trace_lookup.invalidate_caps)
-    monkeypatch.setattr(trace_lookup, "invalidate_caps", spy)
+    spy = MagicMock(wraps=component_api.invalidate_caps)
+    monkeypatch.setattr(component_api, "invalidate_caps", spy)
     return spy
 
 
@@ -90,8 +92,7 @@ async def test_an_unknown_component_command_falls_back_and_drops_the_capability(
     own store still answers the lookup. The component advertises the lookup;
     the server sends a command Core never registered."""
     run_id = await _store_run(hass)
-    retired = "ha_mcp_tools/trace_context_retired"
-    monkeypatch.setattr(trace_lookup, "TRACE_CONTEXT_COMMAND", retired)
+    remove_commands(hass, trace_lookup.TRACE_CONTEXT_COMMAND)
     monkeypatch.setattr(
         component_core_client,
         "send_websocket_message",
@@ -105,7 +106,7 @@ async def test_an_unknown_component_command_falls_back_and_drops_the_capability(
     assert match.run_id == run_id
     assert match.warning and "only a run's own context" in match.warning
     assert _sent(component_core_client) == [
-        {**COMPONENT_LOOKUP, "type": retired},
+        COMPONENT_LOOKUP,
         CORE_LOOKUP,
     ]
     invalidated.assert_called_once_with(component_core_client)

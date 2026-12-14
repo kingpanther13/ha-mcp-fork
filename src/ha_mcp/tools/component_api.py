@@ -86,6 +86,11 @@ class ComponentCaps:
     limits: dict[str, Any]
     timezone: str | None = None
 
+    @property
+    def missing(self) -> frozenset[str]:
+        """Required capabilities missing from this handshake."""
+        return REQUIRED_CAPABILITIES - self.capabilities
+
 
 @dataclass(frozen=True)
 class _Probe:
@@ -216,7 +221,9 @@ async def _entry_set_up(client: Any) -> bool:
 async def _discover(client: Any) -> _Probe:
     """Ask Core once. Only an unregistered info command needs an entry lookup."""
     ws = await get_websocket_client(
-        url=client.base_url, token=client.token, verify_ssl=getattr(client, "verify_ssl", None)
+        url=client.base_url,
+        token=client.token,
+        verify_ssl=getattr(client, "verify_ssl", None),
     )
     try:
         response = await ws.send_command(INFO_COMMAND)
@@ -274,7 +281,11 @@ async def _probe(client: Any, *, strict: bool = False) -> _Probe:
                 _PROBES[client] = probe
             else:
                 _PROBES.pop(client, None)
-    if strict and probe.problem and (probe.auth or probe.transport_error or _fallback_allowed()):
+    if (
+        strict
+        and probe.problem
+        and (probe.auth or probe.transport_error or _fallback_allowed())
+    ):
         raise ComponentDiscoveryError(probe.problem) from cause
     return probe
 
@@ -385,11 +396,14 @@ async def get_component_caps(
     if probe.auth == "permission":
         _raise_not_an_administrator()
     if probe.transport_error is not None:
-        exception_to_structured_error(probe.transport_error, context={"component_path": INFO_COMMAND})
+        component_failed(INFO_COMMAND, str(probe.transport_error), probe.transport_error)
+        return None
     if probe.problem and probe.auth != "token":
         component_failed(INFO_COMMAND, probe.problem, probe.refusal)
     elif probe.caps is None:
-        component_unanswered(INFO_COMMAND, probe.problem or "Home Assistant does not know it")
+        component_unanswered(
+            INFO_COMMAND, probe.problem or "Home Assistant does not know it"
+        )
     return probe.caps
 
 
@@ -497,14 +511,16 @@ def component_supports(caps: ComponentCaps | None, capability: str) -> bool:
     """True when the component is current and advertises ``capability``;
     False when no component answered (raised in the embedded server). A
     component that answers without it, or without any capability this server
-    relies on, is outdated: :func:`component_outdated` raises, or with
+    relies on, is outdated: the server raises, or with
     ``legacy_component_fallback`` on this returns False."""
     if caps is None:
         component_unanswered(f"capability {capability}", "no component answered")
         return False
-    missing = (REQUIRED_CAPABILITIES | {capability}) - caps.capabilities
-    if missing:
-        _component_outdated(capability if capability in missing else min(missing))
+    if capability not in caps.capabilities:
+        _component_outdated(capability)
+        return False
+    if missing := caps.missing:
+        _component_outdated(min(missing))
         return False
     return True
 
@@ -544,7 +560,7 @@ async def component_problem(client: Any, read_error: str | None) -> str | None:
     caps = probe.caps
     if caps is None:
         return None
-    if not caps.capabilities >= REQUIRED_CAPABILITIES:
+    if caps.missing:
         warning = f"The ha_mcp_tools component {caps.component_version} is outdated for this server."
         if not is_embedded_mode():
             warning += f" Update it {COMPONENT_VIA_MARKETPLACE}"

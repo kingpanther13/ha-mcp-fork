@@ -21,7 +21,7 @@ from ha_mcp.client.rest_client import (
     HomeAssistantClient,
     HomeAssistantConnectionError,
 )
-from ha_mcp.tools import component_automation, component_config_reads
+from ha_mcp.tools import component_api, component_automation, component_config_reads
 
 from .._component_core import ws_call, ws_result
 from .._component_frames import BOTH_SETTINGS
@@ -31,8 +31,8 @@ from .._tool_errors import rejected_call_body
 @pytest.fixture
 def invalidated(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """A spy on the server's capability invalidation; the real one still runs."""
-    spy = MagicMock(wraps=component_automation.invalidate_caps)
-    monkeypatch.setattr(component_automation, "invalidate_caps", spy)
+    spy = MagicMock(wraps=component_api.invalidate_caps)
+    monkeypatch.setattr(component_api, "invalidate_caps", spy)
     return spy
 
 

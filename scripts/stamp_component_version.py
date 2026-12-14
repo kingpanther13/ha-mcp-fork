@@ -31,7 +31,9 @@ def _is_server_requirement(requirement: str) -> bool:
 def stamp(component_dir: Path, version: str, pin: str, dist: str = "ha-mcp") -> None:
     """Rewrite ``manifest.json`` and ``const.py`` under ``component_dir``."""
     if not _BUILD_VERSION.fullmatch(version):
-        raise ValueError(f"component version must be X.Y.Z or X.Y.Z.devN, got {version!r}")
+        raise ValueError(
+            f"component version must be X.Y.Z or X.Y.Z.devN, got {version!r}"
+        )
     if not _BUILD_VERSION.fullmatch(pin):
         raise ValueError(f"pin must be X.Y.Z or X.Y.Z.devN, got {pin!r}")
     if dist not in SERVER_DISTS:

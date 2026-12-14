@@ -30,7 +30,7 @@ from homeassistant.setup import async_setup_component
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import websocket_manager
-from ha_mcp.tools import component_automation
+from ha_mcp.tools import component_api, component_automation
 from ha_mcp.tools.tools_config_automations import AutomationConfigTools
 
 from .._automation_core import (
@@ -43,6 +43,7 @@ from .._automation_core import (
     upserts,
 )
 from .._client_spies import sent_messages
+from .._command_faults import remove_commands
 from .._component_frames import BOTH_SETTINGS
 from .._tool_errors import error_body
 
@@ -124,20 +125,16 @@ class TestComponentValidation:
     @BOTH_SETTINGS
     async def test_an_advertised_command_refusal_keeps_cores_code(
         self,
+        hass: HomeAssistant,
         tools: AutomationConfigTools,
         core_client: HomeAssistantClient,
         monkeypatch: pytest.MonkeyPatch,
         fallback: bool,
     ) -> None:
-        """Core answers ``unknown_command`` for a command name it never
-        registered. Only the legacy setting permits the native write."""
-        monkeypatch.setattr(
-            component_automation,
-            "WS_AUTOMATION_CONFIG",
-            "ha_mcp_tools/automation_config_retired",
-        )
-        invalidated = MagicMock(wraps=component_automation.invalidate_caps)
-        monkeypatch.setattr(component_automation, "invalidate_caps", invalidated)
+        """Only the legacy setting permits a native write after unknown_command."""
+        remove_commands(hass, component_automation.WS_AUTOMATION_CONFIG)
+        invalidated = MagicMock(wraps=component_api.invalidate_caps)
+        monkeypatch.setattr(component_api, "invalidate_caps", invalidated)
 
         if fallback:
             unique_id, _ = await _created(tools, "Older Component")

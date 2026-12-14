@@ -670,12 +670,16 @@ class TestStampComponentVersion:
             "ha-mcp-dev==9.0.0.dev1",
         ]
 
-    def test_the_component_identifies_the_exact_dev_build(self, component: Path) -> None:
+    def test_the_component_identifies_the_exact_dev_build(
+        self, component: Path
+    ) -> None:
         version = "9.0.0.dev2901"
         result = _stamp(component, version, version, dist="ha-mcp-dev")
 
         assert result.returncode == 0, result.stderr
-        assert json.loads((component / "manifest.json").read_text())["version"] == version
+        assert (
+            json.loads((component / "manifest.json").read_text())["version"] == version
+        )
 
     def test_refuses_a_malformed_dev_suffix(self, component: Path) -> None:
         result = _stamp(component, "9.0.0.dev", "9.0.0.dev1")

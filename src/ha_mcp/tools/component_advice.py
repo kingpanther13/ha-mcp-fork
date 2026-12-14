@@ -15,6 +15,7 @@ if TYPE_CHECKING:
     from .component_api import ComponentCaps
 
 COMPONENT_VIA_MARKETPLACE = "via the Marketplace and restart Home Assistant."
+WITHOUT_COMPONENT_DATA = "Without data from ha_mcp_tools"
 # Said wherever a response is poorer for want of a component command.
 COMPONENT_INSTALL_HINT = (
     f"Install the ha_mcp_tools component {COMPONENT_VIA_MARKETPLACE}"
@@ -56,7 +57,10 @@ def component_unusable_warning(caps: ComponentCaps | None, without: str) -> str:
             f"No ha_mcp_tools component answered, so {without}. If it is "
             f"installed, enable its entry; if not, install it {COMPONENT_VIA_MARKETPLACE}"
         )
-    return f"{without[0].upper()}{without[1:]}."
+    warning = f"{WITHOUT_COMPONENT_DATA}, {without}."
+    if caps.missing and not is_embedded_mode():
+        return f"{warning} Update it {COMPONENT_VIA_MARKETPLACE}"
+    return warning
 
 
 def component_unasked_warning(exc: Exception, without: str) -> str:

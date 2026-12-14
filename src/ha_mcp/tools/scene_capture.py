@@ -54,14 +54,9 @@ def _refuse_without_component(read: str, context: dict[str, Any]) -> NoReturn:
     raise_tool_error(
         create_error_response(
             ErrorCode.COMPONENT_NOT_INSTALLED,
-            f"capture_devices needs the ha_mcp_tools component's {read}, which "
-            "it does not serve or did not answer; nothing was written",
+            f"capture_devices needs the ha_mcp_tools component's {read}. Nothing was written.",
             suggestions=[
-                "Install or update the ha_mcp_tools component",
-                (
-                    "If it is installed and current, retry; the server log "
-                    "names the failure"
-                ),
+                "Install the ha_mcp_tools component",
                 (
                     "Or capture the device's entities with capture_entities; "
                     "the scene editor then lists them as single entities"

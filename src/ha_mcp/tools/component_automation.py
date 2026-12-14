@@ -18,13 +18,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Literal
 
-from ..client.rest_client import HomeAssistantConnectionError
-from .component_api import (
-    component_failed,
-    component_supports,
-    get_component_caps,
-    invalidate_caps,
-)
+from .component_api import ask_component, component_failed
 
 logger = logging.getLogger(__name__)
 
@@ -36,31 +30,8 @@ async def _automation_config(
     client: Any, action: str, **fields: Any
 ) -> dict[str, Any] | None:
     """The component's reply to one action; None when it gave no usable one."""
-    if not component_supports(await get_component_caps(client), CAPABILITY):
-        return None
-    try:
-        result = await client.send_websocket_message(
-            {"type": WS_AUTOMATION_CONFIG, "action": action, **fields}
-        )
-    except HomeAssistantConnectionError as exc:
-        logger.warning("%s %s got no answer: %s", WS_AUTOMATION_CONFIG, action, exc)
-        component_failed(WS_AUTOMATION_CONFIG, f"no answer: {exc}", exc)
-        return None
-    if not result.get("success"):
-        if result.get("error_code") == "unknown_command":
-            logger.debug("%s is not registered", WS_AUTOMATION_CONFIG)
-            invalidate_caps(client)
-        else:
-            logger.warning(
-                "%s %s failed: %s", WS_AUTOMATION_CONFIG, action, result.get("error")
-            )
-        component_failed(
-            WS_AUTOMATION_CONFIG, f"{action} refused: {result.get('error')}", result
-        )
-        return None
-    reply = result.get("result")
-    if not isinstance(reply, dict):
-        component_failed(WS_AUTOMATION_CONFIG, f"{action}: no result")
+    reply = await ask_component(client, CAPABILITY, action=action, **fields)
+    if reply is None:
         return None
     if reply.get("status") == "unavailable":
         logger.warning(

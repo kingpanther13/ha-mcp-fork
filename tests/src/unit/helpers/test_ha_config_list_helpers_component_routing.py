@@ -282,7 +282,7 @@ async def test_an_unreachable_component_socket_falls_back_with_a_warning(
 async def test_a_dead_socket_is_a_structured_connection_error(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
-    """The component read and its legacy fallback both get no answer."""
+    """A dead socket is a Home Assistant connection error, with the helper type."""
     await _renamed_boolean(hass, client)
     assert await component_api.get_component_caps(client) is not None
 
@@ -516,7 +516,7 @@ async def test_a_flow_type_whose_component_command_times_out_is_an_error(
         with sent_commands(socket) as sent:
             body = await _rejected(client, helper_type="template")
 
-    assert body["error"]["code"] == "CONNECTION_TIMEOUT"
+    assert body["error"]["code"] == "TIMEOUT_OPERATION"
     assert "template/list" not in sent_types(sent)
 
 

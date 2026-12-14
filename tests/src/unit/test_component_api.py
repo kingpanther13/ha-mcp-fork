@@ -20,7 +20,6 @@ from unittest.mock import AsyncMock, PropertyMock, patch
 import pytest
 from freezegun.api import TickingDateTimeFactory
 from homeassistant.auth.const import GROUP_ID_ADMIN
-from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.core import HomeAssistant
 from homeassistant.core_config import Config
@@ -65,7 +64,7 @@ from ha_mcp.tools.core_contract import include_core_contract
 from ha_mcp.tools.tools_entities import EntityTools
 
 from ._client_spies import sent_commands
-from ._command_faults import dropped_on, pooled_socket, received
+from ._command_faults import dropped_on, pooled_socket, received, remove_commands
 from ._component_frames import older_component
 from ._tool_errors import rejected_call_body
 
@@ -100,12 +99,6 @@ async def _installed(hass: HomeAssistant, **entry: Any) -> None:
     """Core holds the component's config entry, as on an installation of it."""
     assert await async_setup_component(hass, "config", {})
     MockConfigEntry(domain="ha_mcp_tools", **entry).add_to_hass(hass)
-
-
-def _component_not_set_up(hass: HomeAssistant, *commands: str) -> None:
-    """Core is up, but the component has not registered ``commands`` yet."""
-    for command in commands:
-        del hass.data[websocket_api.DOMAIN][command]
 
 
 async def test_the_component_info_is_what_routing_may_use(
@@ -288,7 +281,10 @@ async def test_a_failed_reprobe_does_not_reuse_caps_across_a_restart(
 ) -> None:
     await get_component_caps(component_core_client)
     await _restart_core(component_core_client)
-    with dropped_on(hass, WS_INFO, await pooled_socket(component_core_client)), pytest.raises(ComponentDiscoveryError):
+    with (
+        dropped_on(hass, WS_INFO, await pooled_socket(component_core_client)),
+        pytest.raises(ComponentDiscoveryError),
+    ):
         await get_component_caps(component_core_client, strict=True)
     await websocket_manager.disconnect()
     monkeypatch.setattr(system, "CAPABILITIES", [*CAPABILITIES, UPGRADED])
@@ -304,7 +300,7 @@ async def test_startup_blocks_the_core_only_listing_until_registration(
 ) -> None:
     """A live config entry is not an absent integration, even on a strict read."""
     await _installed(hass)
-    _component_not_set_up(hass, WS_INFO)
+    remove_commands(hass, WS_INFO)
     await _restart_core(component_core_client)
     tools = EntityTools(component_core_client)
     during = await rejected_call_body(tools.ha_get_entity())
@@ -331,7 +327,7 @@ async def test_without_an_enabled_entry_no_component_is_installed(
         await _installed(hass, disabled_by=ConfigEntryDisabler.USER)
     else:
         assert await async_setup_component(hass, "config", {})
-    _component_not_set_up(hass, WS_INFO)
+    remove_commands(hass, WS_INFO)
 
     assert await get_component_caps(component_core_client) is None
 
@@ -342,7 +338,7 @@ async def test_a_failed_entry_read_is_not_an_absent_component(
     """A failed entry lookup cannot establish absence or authorize a write."""
     await _installed(hass)
     await get_component_caps(component_core_client)
-    _component_not_set_up(hass, WS_INFO)
+    remove_commands(hass, WS_INFO)
     await _restart_core(component_core_client)
 
     component_core_client.list_config_entries = AsyncMock(  # type: ignore[method-assign]
@@ -379,7 +375,7 @@ async def test_unknown_command_invalidates_caps_without_diagnosing_an_update(
     """Only the next handshake can identify an entry that is starting."""
     await _installed(hass)
     await get_component_caps(component_core_client)
-    _component_not_set_up(hass, WS_INFO, WS_OVERVIEW)
+    remove_commands(hass, WS_INFO, WS_OVERVIEW)
 
     refusal = await rejected_call_body(ask_component(component_core_client, "overview"))
     assert refusal["ha_error_code"] == "unknown_command"
@@ -531,7 +527,7 @@ async def test_the_embedded_server_never_says_to_update_the_component_it_ships_i
     known to fix it."""
     if failure == "unregistered":
         await _installed(hass)
-        _component_not_set_up(hass, WS_INFO)
+        remove_commands(hass, WS_INFO)
         body = await rejected_call_body(get_component_caps(component_core_client))
     else:
         async with _failing_info(failure, hass, component_core_client):
@@ -565,7 +561,9 @@ async def test_strict_callers_keep_the_original_transport_error(
         with pytest.raises(ComponentDiscoveryError) as fresh:
             await get_component_caps(component_core_client, strict=True)
         assert error is not None and isinstance(fresh.value.__cause__, error)
-    assert component_supports(await get_component_caps(component_core_client, strict=True), "search")
+    assert component_supports(
+        await get_component_caps(component_core_client, strict=True), "search"
+    )
 
 
 async def test_a_component_without_a_command_is_outdated_not_a_failed_probe(

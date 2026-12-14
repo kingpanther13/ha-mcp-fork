@@ -167,7 +167,8 @@ async def test_the_setting_sends_a_failing_or_outdated_component_to_core(
     assert result["exposed_entities"] == {}
     assert "entity_info" not in result
     (warning,) = result["warnings"]
-    assert f"Update it {COMPONENT_VIA_MARKETPLACE}" in warning
+    assert (f"Update it {COMPONENT_VIA_MARKETPLACE}" in warning) is (component == "outdated")
+    assert "failed" not in warning
 
 
 @pytest.mark.legacy_component_fallback

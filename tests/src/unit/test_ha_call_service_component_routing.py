@@ -35,7 +35,7 @@ from ha_mcp.client.websocket_client import (
     websocket_manager,
 )
 from ha_mcp.tools import tools_service
-from ha_mcp.tools.component_api import get_component_caps, invalidate_caps
+from ha_mcp.tools.component_api import INFO_COMMAND, get_component_caps, invalidate_caps
 from ha_mcp.tools.device_control import DeviceControlTools
 from ha_mcp.tools.tools_service import ServiceTools
 from ha_mcp.tools.ws_waiters import wait_for_state_change
@@ -406,7 +406,7 @@ async def test_a_socket_that_cannot_connect_fails_or_sends_one_rest_post(
     ):
         resp = await _outcome(component_core_client)
 
-    _never_ran_once(resp, post, devices, fallback=fallback)
+    _never_ran_once(resp, post, devices, fallback=fallback, path=INFO_COMMAND)
 
 
 @BOTH_SETTINGS
@@ -442,7 +442,7 @@ async def _outcome(client: HomeAssistantClient) -> dict[str, Any]:
 
 
 def _never_ran_once(
-    resp: dict[str, Any], post: AsyncMock, devices: Devices, *, fallback: bool
+    resp: dict[str, Any], post: AsyncMock, devices: Devices, *, fallback: bool, path: str = CALL_SERVICE
 ) -> None:
     """A call the component never received: the component's error, or with the
     setting on exactly one REST landing."""
@@ -451,7 +451,7 @@ def _never_ran_once(
         post.assert_awaited_once()
         assert len(devices.calls) == 1
     else:
-        assert resp["component_path"] == CALL_SERVICE
+        assert resp["component_path"] == path
         post.assert_not_awaited()
         assert devices.calls == []
 

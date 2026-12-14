@@ -98,7 +98,9 @@ async def _bridge_rows(
         return None
     updates = reply.get("updates")
     if not isinstance(updates, list):
-        component_failed(f"ha_mcp_tools/{_CAPABILITY}", "answered without an update list")
+        component_failed(
+            f"ha_mcp_tools/{_CAPABILITY}", "answered without an update list"
+        )
         return None
     rows = [_bridge_row(row) for row in updates]
     if None in rows:

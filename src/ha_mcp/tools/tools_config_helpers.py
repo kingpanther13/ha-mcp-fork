@@ -17,7 +17,6 @@ from ha_mcp._vendor.fastmcp.tools import tool
 from ..client.rest_client import (
     HomeAssistantCommandError,
     HomeAssistantCommandTimeout,
-    HomeAssistantConnectionError,
 )
 from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
@@ -297,7 +296,7 @@ class HelperConfigTools:
         """Read one type, keeping a command refusal distinct from absent coverage."""
         try:
             raw = await self._send_component_helpers_list(helper_type, is_flow=is_flow)
-        except (HomeAssistantCommandError, HomeAssistantCommandTimeout, HomeAssistantConnectionError) as exc:
+        except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
             component_failed("ha_mcp_tools/helpers_list", str(exc), exc)
@@ -309,7 +308,9 @@ class HelperConfigTools:
             )
             return legacy
         result = raw.get("result")
-        if not isinstance(result, dict) or not isinstance(result.get("covered_types"), list):
+        if not isinstance(result, dict) or not isinstance(
+            result.get("covered_types"), list
+        ):
             component_failed("ha_mcp_tools/helpers_list", "missing covered_types")
             return None
         if not _component_covers(result, helper_type):
@@ -321,7 +322,9 @@ class HelperConfigTools:
             # the component-required error, rather than emptying out.
             if is_flow:
                 raise_if_helper_flows_degraded(result, [helper_type])
-                component_failed("ha_mcp_tools/helpers_list", f"no coverage for {helper_type}")
+                component_failed(
+                    "ha_mcp_tools/helpers_list", f"no coverage for {helper_type}"
+                )
             return None
         return _shape_component_helpers_response(helper_type, result)
 
@@ -413,13 +416,15 @@ class HelperConfigTools:
         """A refused inventory must never masquerade as a missing integration."""
         try:
             raw = await self._send_component_all_helpers()
-        except (HomeAssistantCommandError, HomeAssistantCommandTimeout, HomeAssistantConnectionError) as exc:
+        except (HomeAssistantCommandError, HomeAssistantCommandTimeout) as exc:
             if is_unknown_command(exc):
                 invalidate_caps(self._client)
             component_failed("ha_mcp_tools/helpers_list", str(exc), exc)
             return None
         result = raw.get("result")
-        if not isinstance(result, dict) or not isinstance(result.get("covered_types"), list):
+        if not isinstance(result, dict) or not isinstance(
+            result.get("covered_types"), list
+        ):
             component_failed("ha_mcp_tools/helpers_list", "missing covered_types")
             return None
         return await shape_all_helpers_response(

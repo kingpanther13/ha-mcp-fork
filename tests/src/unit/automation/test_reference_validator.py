@@ -163,7 +163,9 @@ async def test_an_advertised_check_core_cannot_run_leaves_references_unchecked(
     invalidated = MagicMock(wraps=component_config_reads.invalidate_caps)
     monkeypatch.setattr(component_config_reads, "invalidate_caps", invalidated)
 
-    result = await validate_config_references(component_core_client, _CONFIG, "automation")
+    result = await validate_config_references(
+        component_core_client, _CONFIG, "automation"
+    )
 
     assert "unknown_command" in result["references_unchecked"]
     invalidated.assert_called_once_with(component_core_client)

@@ -299,7 +299,9 @@ async def async_automation_config(
     except Exception as err:
         # Core hides unexpected exception text behind unknown_error. Expose
         # the same diagnostic as before, through its command error channel.
-        _LOGGER.warning("%s %s raised", WS_AUTOMATION_CONFIG, msg["action"], exc_info=True)
+        _LOGGER.warning(
+            "%s %s raised", WS_AUTOMATION_CONFIG, msg["action"], exc_info=True
+        )
         raise HomeAssistantError(str(err) or type(err).__name__) from err
 
 
