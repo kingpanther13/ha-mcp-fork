@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: b4b8b5ce3c70056979801b2dc1cec446b737e4e9
+          ref: 7aa1f4ed5684758b9c151ee96221361610937b2c
           persist-credentials: false
           submodules: recursive
           fetch-depth: 0
@@ -27,12 +27,26 @@ jobs:
           xargs -a /tmp/edited uv run ruff check --fix || true
           xargs -a /tmp/edited uv run ruff format
           git diff > /tmp/format.patch
-          cat /tmp/format.patch
+          xargs -a /tmp/edited uv run ruff check
           git diff --exit-code --stat
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: format3403
+          path: /tmp/format.patch
+          retention-days: 1
       - name: Real Core regressions
         run: |
           git diff --name-only --diff-filter=ACMR 4456de453 HEAD -- 'tests/src/unit/*test_*.py' > /tmp/tests
           xargs -a /tmp/tests uv run pytest -q --tb=short -n 3 --dist worksteal
+      - name: Type and policy checks
+        if: always()
+        run: |
+          status=0
+          uv run ast-grep scan --error || status=1
+          uv run mypy src/ custom_components/ homeassistant-addon/ scripts/ || status=1
+          uv run mypy tests/src/unit/ tests/addon/ || status=1
+          exit "$status"
       - name: Verify the stamped dev snapshot with Home Assistant
         if: always()
         run: |
@@ -48,5 +62,8 @@ jobs:
                           subprocess.run(["bash","-ec",line],check=True)
           PY
           jq -e --arg v "$VERSION" '.version==$v' custom_components/ha_mcp_tools/manifest.json
-          uv run pytest tests/src/unit/files/test_caller_token_auth.py -k bootstrap_reports_the_manifest_version -v --tb=short
+          uv run pytest tests/src/unit/files/test_caller_token_auth.py -k 'bootstrap_reports_the_manifest_version or bootstrap_token_is_accepted' -v --tb=short
+      - name: Check for required formatting edits
+        if: always()
+        run: test '${{ steps.lint.outcome }}' = 'success'
 
