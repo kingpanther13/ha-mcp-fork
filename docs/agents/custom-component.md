@@ -41,7 +41,7 @@ service registry (`_assert_file_edits_supported`).
 The embedded server always runs the build shipped inside the component. An
 external server (app, Docker, standalone) updates on its own, and in practice
 before the component, so the skew that matters is a newer server meeting an
-older component. The capability handshake detects it.
+older component. The capability handshake detects it. Outdated components are unsupported.
 
 Use the same discovery and error handling for the app, Docker, standalone
 and embedded servers. Ask Home Assistant for `ha_mcp_tools/info` on the
