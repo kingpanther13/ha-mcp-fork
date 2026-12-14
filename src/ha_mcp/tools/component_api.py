@@ -362,7 +362,17 @@ def component_failed(
     if isinstance(error, HomeAssistantCommandError):
         error = {"error": str(error), **error.refusal_fields()}
     if isinstance(error, dict):
-        raise_core_refusal(what, error, context)
+        # A handler can answer the command with its own refusal. The pooled
+        # client flattens only WebSocket refusals, not these inner results.
+        detail = error.get("error")
+        if isinstance(detail, dict) and isinstance(detail.get("message"), str):
+            raise_core_refusal(
+                what,
+                {"error": detail["message"], "error_code": detail.get("code")},
+                context,
+            )
+        if isinstance(detail, str) and detail:
+            raise_core_refusal(what, error, context)
     if isinstance(error, Exception):
         exception_to_structured_error(error, context=context)
     raise_tool_error(

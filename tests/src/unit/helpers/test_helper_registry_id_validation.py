@@ -22,11 +22,12 @@ from homeassistant.setup import async_setup_component
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.tools.component_api import get_component_caps
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
 from .._command_faults import dropped_on, pooled_socket
 from .._helper_tool_core import create_item, fresh_name, set_up
-from .._receipt_faults import revoke
+from .._receipt_faults import revoke, wait_for_socket_close
 from .._tool_errors import error_body, error_of
 
 KINDS = ["area", "labels", "category"]
@@ -147,6 +148,22 @@ async def test_a_registry_core_cannot_list_refuses_the_write(
     assert hass.states.async_entity_ids("input_boolean") == []
 
 
+async def test_a_dropped_handshake_blocks_the_helper_write(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    await set_up(hass, "input_boolean")
+    area_id = add_entry(hass, "area")
+    socket = await pooled_socket(component_core_client)
+    with (
+        dropped_on(hass, "ha_mcp_tools/info", socket),
+        pytest.raises(ToolError) as exc,
+    ):
+        await create_helper(component_core_client, area_id=area_id)
+
+    assert error_of(exc)["code"] == "CONNECTION_FAILED"
+    assert hass.states.async_entity_ids("input_boolean") == []
+
+
 async def test_a_dropped_registry_read_refuses_the_write(
     hass: HomeAssistant, core_client: HomeAssistantClient
 ) -> None:
@@ -189,12 +206,23 @@ async def test_a_dropped_registry_read_refuses_the_flow_helper_write(
 
 # Revoking the token closes the server socket, leaving its heartbeat timer.
 @pytest.mark.parametrize("expected_lingering_timers", [True])
+@pytest.mark.parametrize("discovered", [False, True], ids=["discovery", "registry"])
 async def test_a_refused_token_is_reported_as_auth_not_as_an_outage(
-    hass: HomeAssistant, core_client: HomeAssistantClient, hass_access_token: str
+    hass: HomeAssistant,
+    core_client: HomeAssistantClient,
+    hass_access_token: str,
+    discovered: bool,
 ) -> None:
     await set_up(hass, "input_boolean")
     item_id = await create_item(core_client, "input_boolean", {})
+    if discovered:
+        # Reach the registry check without first authenticating to probe info.
+        assert await get_component_caps(core_client) is None
+    socket = await pooled_socket(core_client)
     revoke(hass, hass_access_token)
+    # A read interrupted by the close has no authentication reply. The next
+    # connection is where Home Assistant actually refuses the credentials.
+    await wait_for_socket_close(socket)
 
     with pytest.raises(ToolError) as exc:
         await HelperConfigTools(core_client).ha_config_set_helper(
@@ -202,4 +230,5 @@ async def test_a_refused_token_is_reported_as_auth_not_as_an_outage(
         )
 
     assert error_of(exc)["code"].startswith("AUTH")
-    assert "Could not validate area_id" in error_of(exc)["message"]
+    if discovered:
+        assert "Could not validate area_id" in error_of(exc)["message"]
