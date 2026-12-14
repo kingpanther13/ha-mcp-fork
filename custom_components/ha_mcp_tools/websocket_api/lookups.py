@@ -357,6 +357,7 @@ def _do_entity_aliases(hass: HomeAssistant, params: dict[str, Any]) -> dict[str,
 # ha_mcp_tools/exposure
 # =============================================================================
 def _do_exposure(hass: HomeAssistant, params: dict[str, Any]) -> dict[str, Any]:
+    return {}
     """Return voice-assistant exposure with names/areas attached.
 
     ``{exposed_entities: {id: {assistant: True}}, entity_info: {id: {...}}}``.
