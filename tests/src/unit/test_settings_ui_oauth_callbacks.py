@@ -97,6 +97,11 @@ async def test_the_editor_waits_for_registration_without_advising_an_update(
     assert "60 seconds" in body["reason"]
     assert "Update" not in body["reason"]
 
+    status, saved = await _call(core_client, "save_oauth_callbacks", {"reset": True})
+    assert status == 409
+    assert saved["error"]["message"] == body["reason"]
+    assert entry.options[OPT_OAUTH_REDIRECT_ALLOWLIST] == [CALLBACK]
+
 
 async def test_a_save_sends_the_list_to_the_component(
     component_core_client: HomeAssistantClient, entry: MockConfigEntry

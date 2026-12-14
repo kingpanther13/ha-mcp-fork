@@ -262,6 +262,21 @@ async def test_a_component_upgraded_across_a_core_restart_is_adopted(
     assert len(seen[WS_INFO]) == 1
 
 
+async def test_a_restart_after_installation_ends_the_cached_absence(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    """An absence on the old connection must not hide the new entry for 5 min."""
+    assert await get_component_caps(core_client) is None
+    await _installed(hass)
+    await _restart_core(core_client)
+
+    body = await rejected_call_body(get_component_caps(core_client))
+    assert body["error"]["code"] == "COMPONENT_STARTING"
+
+    component_commands.async_register_commands(hass)
+    assert await get_component_caps(core_client) is not None
+
+
 async def test_caps_are_probed_again_once_their_connection_closed(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:

@@ -158,6 +158,21 @@ class TestInfo:
         assert result["success"] is True
         assert any("HA version" in w for w in result["warnings"])
 
+    async def test_info_shows_the_startup_note_once_as_plain_text(
+        self, hass: HomeAssistant, core_client: HomeAssistantClient
+    ) -> None:
+        """The optional entry read must not put a JSON error in the warning."""
+        assert await async_setup_component(hass, "config", {})
+        add_server_entry(hass)
+
+        result = await DevTools(core_client).ha_dev_manage_server(action="info")
+
+        assert result["success"] is True
+        [warning] = result["warnings"]
+        assert "starting" in warning
+        assert warning.count("60 seconds") == 1
+        assert "{" not in warning
+
     async def test_info_warns_when_the_entry_cannot_be_looked_up(
         self, hass: HomeAssistant, core_client: HomeAssistantClient
     ) -> None:
