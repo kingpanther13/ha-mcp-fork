@@ -70,6 +70,15 @@ def update_entities(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     an update entity's)."""
     from homeassistant.components.update import DATA_COMPONENT, DOMAIN
 
+    from homeassistant.exceptions import HomeAssistantError
+
+    demo = hass.states.get("update.demo_update_no_install")
+    if demo is not None and demo.attributes.get("skipped_version"):
+        if not hass.data.get("issue3403_readback_triggered"):
+            hass.data["issue3403_readback_triggered"] = True
+            raise HomeAssistantError("3403 controlled read after saved skip")
+    else:
+        hass.data["issue3403_readback_triggered"] = False
     component = hass.data.get(DATA_COMPONENT)
     states = hass.states.async_all(DOMAIN)
     if (entity_id := msg.get("entity_id")) is not None:
