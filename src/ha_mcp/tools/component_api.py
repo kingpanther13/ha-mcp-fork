@@ -20,6 +20,7 @@ from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
     HomeAssistantCommandError,
+    HomeAssistantCommandNotSent,
     HomeAssistantConnectionError,
 )
 from ..client.websocket_client import get_websocket_client, websocket_manager
@@ -47,8 +48,7 @@ INFO_COMMAND = "ha_mcp_tools/info"
 # ``HomeAssistantCommandError``) rather than matching the message text.
 UNKNOWN_COMMAND_CODE = "unknown_command"
 
-# The wire-format generation this server speaks. A probe advertising any other
-# ``schema_version`` is an outdated component: its caps advertise nothing.
+# A different wire format cannot establish which capabilities are missing.
 SUPPORTED_SCHEMA_VERSION = 1
 
 
@@ -183,7 +183,7 @@ def _parse_caps(response: Any) -> ComponentCaps | None:
         type(schema) is not int
         or schema < 1
         or not isinstance(capabilities, list)
-        or not all(isinstance(cap, str) for cap in capabilities)
+        or not all(isinstance(cap, str) and cap.strip() for cap in capabilities)
     ):
         return None
     if schema != SUPPORTED_SCHEMA_VERSION:
@@ -192,7 +192,7 @@ def _parse_caps(response: Any) -> ComponentCaps | None:
             schema,
             SUPPORTED_SCHEMA_VERSION,
         )
-        capabilities = []
+        return None
     limits = result.get("limits")
     timezone = result.get("timezone")
     return ComponentCaps(
@@ -218,13 +218,21 @@ async def _entry_set_up(client: Any) -> bool:
     return any(not entry.get("disabled_by") for entry in entries)
 
 
-async def _discover(client: Any) -> _Probe:
-    """Ask Core once. Only an unregistered info command needs an entry lookup."""
-    ws = await get_websocket_client(
-        url=client.base_url,
-        token=client.token,
-        verify_ssl=getattr(client, "verify_ssl", None),
-    )
+async def _discover(client: Any, *, strict: bool) -> _Probe:
+    """Only an unregistered info command needs an entry lookup."""
+    try:
+        ws = await get_websocket_client(
+            url=client.base_url,
+            token=client.token,
+            verify_ssl=getattr(client, "verify_ssl", None),
+        )
+    except HomeAssistantConnectionError as exc:
+        # Keep the existing REST-only route for clients without a WebSocket.
+        # A command lost on an open socket, a refused token or a reconnect
+        # after a successful handshake must never turn into a first REST call.
+        if strict or client in _PROBES or _auth_rejection_kind(exc):
+            raise
+        return _Probe()
     try:
         response = await ws.send_command(INFO_COMMAND)
     except HomeAssistantCommandError as exc:
@@ -271,17 +279,18 @@ async def _probe(client: Any, *, strict: bool = False) -> _Probe:
         probe = _cached(client)
         if probe is None:
             try:
-                probe = await _discover(client)
+                probe = await _discover(client, strict=strict)
             except Exception as exc:  # noqa: BLE001 - preserve discovery failures
                 cause = exc
                 probe = _failed_probe(exc)
             if probe.expires is not None or probe.caps is not None:
                 _PROBES[client] = probe
-            else:
+            elif probe.transport_error is None:
                 _PROBES.pop(client, None)
     if (
         strict
         and probe.problem
+        and probe.auth != "token"
         and (probe.auth or probe.transport_error or _fallback_allowed())
     ):
         raise ComponentDiscoveryError(probe.problem) from cause
@@ -367,10 +376,7 @@ def component_failed(
 
 
 def _raise_not_an_administrator() -> NoReturn:
-    """The component answered the handshake by refusing this token's user: it
-    is installed and serves administrators only, so no other route is tried.
-    (A token Home Assistant rejects reaches no component: each tool reports
-    that from its own request.)"""
+    """The component serves administrators only. Never try another route."""
     exception_to_structured_error(
         HomeAssistantAdminRequiredError(
             "The ha_mcp_tools component serves administrators only and this "
@@ -397,17 +403,24 @@ async def get_component_caps(
         )
     if probe.auth == "permission":
         _raise_not_an_administrator()
+    if probe.auth == "token":
+        # Reconnecting with a token Core just refused would count another
+        # failed login. No command following this probe has been sent.
+        message = probe.problem or "Home Assistant rejected the access token"
+        raise HomeAssistantCommandNotSent(message) from HomeAssistantAuthError(message)
     if probe.transport_error is not None:
         component_failed(
             INFO_COMMAND, str(probe.transport_error), probe.transport_error
         )
         return None
-    if probe.problem and probe.auth != "token":
+    if probe.problem:
         component_failed(INFO_COMMAND, probe.problem, probe.refusal)
     elif probe.caps is None:
         component_unanswered(
-            INFO_COMMAND, probe.problem or "Home Assistant does not know it"
+            INFO_COMMAND, "Home Assistant does not know it"
         )
+    elif missing := probe.caps.missing:
+        _component_outdated(min(missing))
     return probe.caps
 
 
@@ -512,19 +525,14 @@ REQUIRED_CAPABILITIES = frozenset(
 
 
 def component_supports(caps: ComponentCaps | None, capability: str) -> bool:
-    """True when the component is current and advertises ``capability``;
-    False when no component answered (raised in the embedded server). A
-    component that answers without it, or without any capability this server
-    relies on, is outdated: the server raises, or with
-    ``legacy_component_fallback`` on this returns False."""
+    """A partial handshake only reaches here under legacy fallback."""
     if caps is None:
         component_unanswered(f"capability {capability}", "no component answered")
         return False
-    if capability not in caps.capabilities:
-        _component_outdated(capability)
+    if caps.missing:
         return False
-    if missing := caps.missing:
-        _component_outdated(min(missing))
+    if capability not in caps.capabilities:
+        component_failed(INFO_COMMAND, f"Unknown capability {capability}")
         return False
     return True
 

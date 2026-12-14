@@ -399,7 +399,9 @@ async def test_a_token_revoked_mid_session_is_not_retried_over_rest(
 
     assert "Check the Home Assistant token" in error_of(exc_info)["suggestions"]
     assert fired == []
-    assert sent.await_count == 1
+    # An installed component re-probes on reconnect. Its token rejection
+    # already stops the event. A cached absence gets as far as fire_event.
+    assert sent.await_count == (0 if component else 1)
     rest_fires.assert_not_awaited()
 
 

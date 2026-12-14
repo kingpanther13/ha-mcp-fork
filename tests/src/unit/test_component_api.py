@@ -44,7 +44,9 @@ from ha_mcp._vendor.fastmcp.server.auth import AccessToken
 from ha_mcp._vendor.mcp.server.auth.middleware.auth_context import auth_context_var
 from ha_mcp._vendor.mcp.server.auth.middleware.bearer_auth import AuthenticatedUser
 from ha_mcp.client.rest_client import (
+    HomeAssistantAuthError,
     HomeAssistantClient,
+    HomeAssistantCommandNotSent,
     HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
@@ -68,7 +70,7 @@ from ._command_faults import dropped_on, pooled_socket, received, remove_command
 from ._component_frames import older_component
 from ._tool_errors import rejected_call_body
 
-# ``get_component_caps``: an inconclusive probe holds for 30 seconds, a
+# A refused or malformed handshake is cached for 30 seconds, a
 # component found absent for five minutes.
 FAILURE_WINDOW_S = 30
 ABSENCE_WINDOW_S = 300
@@ -186,16 +188,16 @@ async def test_a_component_of_another_schema_version_is_refused_and_logged_once(
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """It answers, so it is not taken for a missing component: it is outdated."""
+    """An unknown schema does not establish that any capability is missing."""
     monkeypatch.setattr(system, "SCHEMA_VERSION", SUPPORTED_SCHEMA_VERSION + 1)
 
     with caplog.at_level(logging.WARNING, logger=component_api.__name__):
-        first = await get_component_caps(component_core_client)
-        second = await get_component_caps(component_core_client)
+        first = await rejected_call_body(get_component_caps(component_core_client))
+        second = await rejected_call_body(get_component_caps(component_core_client))
 
-    assert first is second
-    with pytest.raises(ToolError):
-        component_supports(first, "search")
+    assert first == second
+    assert first["error"]["code"] == "INTERNAL_ERROR"
+    assert "Update" not in str(first)
     warnings = [
         r.getMessage() for r in caplog.records if "schema_version" in r.getMessage()
     ]
@@ -572,17 +574,11 @@ async def test_strict_callers_keep_the_original_transport_error(
 async def test_a_component_without_a_command_is_outdated_not_a_failed_probe(
     component_core_client: HomeAssistantClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A component that predates ``dashboard_edit`` answered: a strict caller
-    gets its caps, and the command is refused as outdated."""
-    assert "dashboard_edit" in CAPABILITIES
-    older = [name for name in CAPABILITIES if name != "dashboard_edit"]
-    monkeypatch.setattr(system, "CAPABILITIES", older)
-
-    caps = await get_component_caps(component_core_client, strict=True)
-
-    assert caps is not None
-    with pytest.raises(ToolError):
-        component_supports(caps, "dashboard_edit")
+    """Strict discovery refuses a partial handshake before any command."""
+    older_component(monkeypatch, "dashboard_edit")
+    body = await rejected_call_body(get_component_caps(component_core_client, strict=True))
+    assert body["error"]["code"] == "COMPONENT_OUTDATED"
+    assert body["capability"] == "dashboard_edit"
 
 
 @TICKING
@@ -617,7 +613,9 @@ async def test_a_rejected_token_is_marked_as_a_token_rejection(
         base_url=core_client.base_url, token="not-a-token", verify_ssl=False
     )
     try:
-        assert await get_component_caps(client) is None
+        with pytest.raises(HomeAssistantCommandNotSent) as refused:
+            await get_component_caps(client)
+        assert isinstance(refused.value.__cause__, HomeAssistantAuthError)
         assert component_probe_auth_kind(client) == "token"
     finally:
         await client.close()
