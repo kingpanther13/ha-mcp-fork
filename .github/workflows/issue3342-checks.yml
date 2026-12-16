@@ -1,0 +1,34 @@
+name: ZHA health review checks
+on:
+  push:
+    branches: [ci/3342-zha-checks]
+permissions:
+  contents: read
+jobs:
+  zha:
+    name: Real Core and radio regressions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: c95faa65cafefd6756e177febc3b43190d3890b4
+          persist-credentials: false
+          submodules: true
+      - name: Install locked dependencies
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse HEAD
+          uv sync --locked --all-extras --dev
+      - name: Exercise system health and the radio entry reader
+        run: >-
+          uv run --no-sync pytest -n logical --tb=short -v
+          tests/src/unit/test_system_health_networks.py
+          tests/src/unit/test_tools_system_health_sections.py
+          tests/src/unit/test_ha_system_health_component_routing.py
+          tests/src/unit/radio/test_radio_listing_component_routing.py
+          tests/src/unit/radio/test_radio_zigbee.py
+          tests/src/unit/integrations/test_component_config_entries.py
