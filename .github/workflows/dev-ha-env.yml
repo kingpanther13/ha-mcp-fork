@@ -317,6 +317,51 @@ jobs:
         run: |
           nohup python3 devenv/.github/dev-ha-env/run_emulators.py "$RUNNER_TEMP/emulators" \
             > emulators.log 2>&1 &
+      - name: Observe Quick Tunnel readiness without printing any addresses
+        if: inputs.platform == 'docker' && inputs.server == 'embedded'
+        run: |
+          mkdir -p "$RUNNER_TEMP/radio-observations"
+          cat > "$RUNNER_TEMP/read_tunnel.py" <<'PY'
+          import concurrent.futures
+          import http.client
+          import json
+          import os
+          import re
+          import socket
+          import time
+          from pathlib import Path
+          from urllib.parse import urlsplit
+
+          def observe(name):
+              path = Path(f"tunnel-{name}.url")
+              if not path.exists():
+                  return {"assigned": False}
+              host = urlsplit(path.read_text().strip()).hostname
+              if not host or not re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", host):
+                  return {"assigned": False}
+              log = Path(f"tunnel-{name}.log").read_text(errors="replace")
+              result = {"registered": log.count("Registered tunnel connection"), "errors": log.count(" ERR ")}
+              try:
+                  infos = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+                  result["ipv4"] = sum(row[0] == socket.AF_INET for row in infos)
+                  result["ipv6"] = sum(row[0] == socket.AF_INET6 for row in infos)
+                  conn = http.client.HTTPSConnection(host, timeout=6)
+                  conn.request("GET", "/")
+                  result["https"] = conn.getresponse().status
+                  conn.close()
+              except (OSError, http.client.HTTPException) as exc:
+                  result.update(error=type(exc).__name__, errno=getattr(exc, "errno", None))
+              return result
+          out = Path(os.environ["RUNNER_TEMP"]) / "radio-observations" / "tunnel.jsonl"
+          start = time.monotonic()
+          with concurrent.futures.ThreadPoolExecutor(2) as pool:
+              for offset in (0, 5, 15, 35, 60, 95, 125, 165, 230, 300):
+                  time.sleep(max(0, start + offset - time.monotonic()))
+                  readings = list(pool.map(observe, ["ha", "mcp"]))
+                  with out.open("a") as stream:
+                      print(json.dumps({"utc": time.strftime("%H:%M:%S", time.gmtime()), "ha":readings[0], "mcp":readings[1]}), file=stream)
+          PY
+          nohup python3 "$RUNNER_TEMP/read_tunnel.py" > "$RUNNER_TEMP/read_tunnel.log" 2>&1 &
       - name: Observe the ZHA reader in the running dev environment
         if: inputs.platform == 'docker' && inputs.server == 'embedded'
         working-directory: src
@@ -449,6 +494,22 @@ jobs:
               send("ha_get_skill_guide", {"file":"references/safe-refactoring.md"})
               info = send("ha_dev_manage_server", {"action":"info"})["data"]
               record("server", {k: info.get(k) for k in ("deployment_mode","ha_version","running_server_source")})
+          def via_quick_tunnel(check):
+              import re
+              temp = target.read_text()
+              try:
+                  url = (base / "tunnel-mcp.url").read_text().strip()
+                  if not re.fullmatch(r"https://[a-z0-9-]+\.trycloudflare\.com", url):
+                      raise ValueError("No Quick Tunnel assigned")
+                  target.write_text("MCP: " + url + (base / "mcp-path").read_text().strip() + "\n")
+                  send("ha_get_skill_guide")
+                  send("ha_get_skill_guide", {"file":"references/safe-refactoring.md"})
+                  section = send("ha_get_system_health", {"include":"zha_network"})["zha_network"]
+                  record(check, {"utc":time.strftime("%H:%M:%S", time.gmtime()), "mcp": True, "count":section["count"]})
+              except Exception as exc:
+                  record(check, {"utc":time.strftime("%H:%M:%S", time.gmtime()), "mcp": False, "failure":type(exc).__name__})
+              finally:
+                  target.write_text(temp)
           def read(name, include):
               h = send("ha_get_system_health", {"include":include})
               zha = h["zha_network"]
@@ -462,6 +523,7 @@ jobs:
           tool = send("ha_get_system_health", verb="describe")
           record("health_description", tool["inputSchema"]["properties"]["include"]["description"])
           read("absent", "zha_network")
+          via_quick_tunnel("public_mcp_absent")
           for _ in range(45):
               if "zha_emulated copied" in (base/"emulators.log").read_text():
                   break
@@ -489,6 +551,7 @@ jobs:
               raise RuntimeError("Emulated ZHA missing")
           read("summary", "zha_network")
           read("full", "zha_network_full")
+          via_quick_tunnel("public_mcp_loaded")
           logs = send("ha_get_logs", {"source":"error_log","search":"RADIO_CHECK"})
           record("embedded_reader", [s.split("RADIO_CHECK ",1)[1] for s in logs.get("log","").splitlines() if "RADIO_CHECK service=" in s])
           target.unlink()
