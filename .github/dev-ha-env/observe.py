@@ -101,6 +101,8 @@ def busy():
     return pending(packet["jobs"])
 
 def record():
+    if os.environ.get("DOCKER_FIXTURE"):
+        return
     now=round(time.monotonic()-start,1)
     try:
         jobs=busy()
@@ -174,8 +176,10 @@ def main():
         except (RuntimeError,subprocess.TimeoutExpired,KeyError,ValueError) as err:
             save(observation_error=type(err).__name__)
         time.sleep(4)
-    if step in ('rapid','ordinary','return'):
+    if step=='rapid' and not data.get("switch_success"):
         log_review()
+    if step=='badbuild' and isinstance(data.get("system"),dict):
+        save(previous_in_memory_log_retained="2bfc96c829daa596906e16b110225396d71a052c" in data['system']['last_shas'] and data['system']['reports_switch'])
     if step=='rapid':
         until=time.monotonic()+180
         while time.monotonic()<until and data.get("sample") and data["sample"][-1][1]:
