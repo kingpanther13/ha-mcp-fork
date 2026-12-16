@@ -2526,12 +2526,33 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SERVER:
         from .embedded_entry import async_setup_server_entry
 
-        result = await async_setup_server_entry(hass, entry)
-        # Fork-only live fixture. Let the real webhook answer during a slow setup.
-        import asyncio
+        # Disposable HAOS VM only. Reopen the ordinary HTTP listener even
+        # when the holder fails to restore the previous build.
+        if entry.data.get("webhook_id") == "mcp_e2e_ha_mcp_server_haos":
+            import asyncio
+            from pathlib import Path
 
-        await asyncio.sleep(125)
-        return result
+            once = Path(hass.config.path(".dev-3416-listener-once"))
+            try:
+                await hass.async_add_executor_job(once.touch, 0o600, False)
+            except FileExistsError:
+                pass
+            else:
+                for _ in range(100):
+                    if hass.http._server and hass.http._server.is_serving():
+                        break
+                    await asyncio.sleep(0.1)
+                if hass.http._server and hass.http._server.is_serving():
+                    async def restore_listener():
+                        await asyncio.sleep(695)
+                        await hass.http.async_bind()
+                        await hass.http._server.start_serving()
+                        _LOGGER.warning("Dev HAOS fixture restored HTTP listener")
+
+                    hass.async_create_background_task(restore_listener(), "dev-3416-reopen")
+                    hass.http._server.close()
+                    _LOGGER.warning("Dev HAOS fixture paused HTTP listener")
+        return await async_setup_server_entry(hass, entry)
     return await _async_setup_tools_entry(hass, entry)
 
 
