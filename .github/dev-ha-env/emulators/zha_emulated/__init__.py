@@ -62,7 +62,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             discovery_keys=MappingProxyType({}),
             domain=ZHA_DOMAIN,
             minor_version=ZHA_ENTRY_MINOR_VERSION,
-            options={},
+            options={"default_transition": 3},
             source=SOURCE_USER,
             subentries_data=None,
             title="Emulated Zigbee radio",
