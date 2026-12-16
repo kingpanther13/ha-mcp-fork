@@ -320,6 +320,37 @@ jobs:
       # A restarted tunnel has a new URL. Each Keep running step returns when
       # the URLs change so the next step can upload them again; after three,
       # new URLs are in the job log only.
+      - name: Observe boot over MCP
+        working-directory: src
+        run: |
+          umask 077
+          urls="$RUNNER_TEMP/runner-urls.txt"
+          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py boot 8a91b759134d2140d4cc22bd9655781268f79449
+      - name: Publish sanitized boot evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: switch-boot
+          path: ${{ runner.temp }}/boot.json
+          if-no-files-found: ignore
+          retention-days: 2
+      - name: Observe baseline over MCP
+        working-directory: src
+        run: |
+          umask 077
+          urls="$RUNNER_TEMP/runner-urls.txt"
+          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py baseline 2bfc96c829daa596906e16b110225396d71a052c
+      - name: Publish sanitized baseline evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: switch-baseline
+          path: ${{ runner.temp }}/baseline.json
+          if-no-files-found: ignore
+          retention-days: 2
+
       - name: Keep running
         id: keep-1
         run: source devenv/.github/dev-ha-env/tunnels.sh && keep_running
