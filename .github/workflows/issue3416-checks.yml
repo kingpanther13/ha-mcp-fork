@@ -15,7 +15,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq git jq g++ openssl >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 2ed23031a10efe872444ab19cc25a6e6bc1767a8
+          ref: beae9909827857da920f1661e64d6422cf478a3a
           persist-credentials: false
           submodules: true
       - name: Install dependencies
