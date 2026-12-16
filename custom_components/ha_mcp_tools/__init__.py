@@ -2526,7 +2526,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if entry.data.get(CONF_ENTRY_TYPE) == ENTRY_TYPE_SERVER:
         from .embedded_entry import async_setup_server_entry
 
-        return await async_setup_server_entry(hass, entry)
+        result = await async_setup_server_entry(hass, entry)
+        # Fork-only live fixture. Let the real webhook answer during a slow setup.
+        import asyncio
+
+        await asyncio.sleep(125)
+        return result
     return await _async_setup_tools_entry(hass, entry)
 
 

@@ -80,5 +80,3 @@ __all__ = [
 ]
 
 # This revision identifies the fork-only switch probe.
-if __name__.endswith("._bundled.ha_mcp"):
-    raise ImportError("Controlled embedded startup failure on the disposable runner")
