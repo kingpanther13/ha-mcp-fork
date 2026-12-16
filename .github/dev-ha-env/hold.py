@@ -420,6 +420,24 @@ def follow_switch_ref(inst: Instance, sha: str, deadline: float) -> None:
             sha = switch_server(inst, sha, wanted)
 
 
+# Dev runner only. Select both supported exposure modes in the fixture
+# before Core starts, leaving the checked-out component untouched.
+_install_server = _conftest_testcontainer._install_embedded_server
+
+
+def _both_modes(config_path: Path) -> None:
+    _install_server(config_path)
+    path = config_path / ".storage" / "core.config_entries"
+    config = json.loads(path.read_text())
+    [server] = [entry for entry in config["data"]["entries"]
+                if entry["entry_id"] == _conftest_embedded._EMBEDDED_ENTRY_ID]
+    server["options"]["llm_api_exposure"] = "both"
+    path.write_text(json.dumps(config))
+
+
+_conftest_testcontainer._install_embedded_server = _both_modes
+
+
 def test_hold_dev_ha_env(ha_container_with_fresh_config: dict[str, Any]) -> None:
     inst = Instance(dict(ha_container_with_fresh_config))
     inst.start_server()
@@ -433,8 +451,16 @@ def test_hold_dev_ha_env(ha_container_with_fresh_config: dict[str, Any]) -> None
     except Exception as err:  # noqa: BLE001
         # HA is up; fix the server through the tools, as on any instance.
         log(sha=sha, backend=inst.backend, ready=False, error=str(err))
-    minutes = int(os.environ.get("DEVENV_MINUTES", "340"))
-    if inst.standalone:
-        follow_switch_ref(inst, sha, time.monotonic() + 60 * minutes)
-    else:
-        time.sleep(60 * minutes)
+    live = inst.env["container"].get_wrapped_container()
+    probe = live.exec_run(["python3", "-c", "from importlib.metadata import version; print('Core',version('homeassistant'),'mcp',version('mcp'),'httpx2',version('httpx2'))"])
+    print("3380", probe.output.decode().strip(), flush=True)
+    assert probe.exit_code == 0
+    sdk = probe.output.decode().strip().split()[3]
+    subprocess.run(["uv", "run", "--no-project", "--with", f"mcp=={sdk}", "python",
+                    str(SRC / "tests/llm_probe3380.py")],
+                   cwd=SRC, check=True, timeout=300)
+    lines = live.logs().decode("utf-8", "replace").splitlines()
+    suspect = [line for line in lines if "blocking call" in line.lower()
+               and ("llm_api" in line or "httpx2" in line or "ha_mcp_tools" in line)]
+    print("3380 component blocking-call warnings", len(suspect), flush=True)
+    assert not suspect

@@ -1,7 +1,6 @@
 name: "3380 - shared MCP SDK checks"
 on:
-  push:
-    branches: [ci/3380-sdk]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
