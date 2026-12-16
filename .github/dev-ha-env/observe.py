@@ -145,8 +145,60 @@ def switch_result(tail):
          seen_switches=[e["switching_to"] for e in tail if e.get("switching_to")])
     return ready or len(failures)>=2
 
+def observe_core_outage():
+    attempted_at=None
+    last_ping=-100
+    while time.monotonic()-start < 1120:
+        tail=events()
+        finished=switch_result(tail)
+        now=time.monotonic()
+        if not data.get("attempted"):
+            time.sleep(2)
+            continue
+        if attempted_at is None:
+            attempted_at=now
+            save(switch_at=round(now-start,1))
+        log=envlog.read_text(errors='replace')
+        errors=[e.get("error","") for e in tail if e.get("error")]
+        status={
+          "core_api_timeout": any("Home Assistant did not come back" in s for s in errors),
+          "webhook_timeout": any("embedded server did not come back" in s for s in errors),
+          "ws_failure": any(name in log for name in ["InvalidMessage","ConnectionResetError","ConnectionRefusedError","Timed out opening","handshake response","did not receive a valid HTTP response","opening handshake","WS handshake"]),
+          "holder_failed": "FAILED" in log and "test_hold_dev_ha_env" in log,
+          "ha_log_unavailable": any(e.get("ha_log_failed") for e in tail),
+        }
+        save(**status)
+        if finished and not data.get("outcome_at"):
+            save(outcome_at=round(now-start,1))
+        if now-last_ping>21 or (finished and not data.get("checked_outcome")):
+            last_ping=now
+            if finished: save(checked_outcome=True)
+            try:
+                call("ha_get_skill_guide",{})
+                if now-attempted_at>35 and (finished or status["holder_failed"] or now-attempted_at>720):
+                    skills()
+                    observe()
+                    if data.get("running_server_source"):
+                        save(reconnected_at=round(time.monotonic()-start,1))
+                        try:
+                            result=call("ha_get_logs",{"source":"error_log","search":"Dev HAOS fixture"})
+                            rows=json.dumps(result)
+                            save(fixture_closed="fixture paused HTTP listener" in rows, fixture_reopened="fixture restored HTTP listener" in rows)
+                        except (RuntimeError,subprocess.TimeoutExpired,KeyError,ValueError):
+                            save(fixture_logs_unavailable=True)
+                        record()
+                        save(complete=True)
+                        return
+            except (RuntimeError,subprocess.TimeoutExpired,KeyError,ValueError) as err:
+                save(unavailable_calls=data.get('unavailable_calls',0)+1,last_unavailable_at=round(now-start,1),client_failure=type(err).__name__)
+        time.sleep(4)
+    save(complete=False,observation_timeout=True)
+
+
 def main():
     save()
+    if step=='outage':
+        return observe_core_outage()
     deadline=start+840
     if step=='boot':
         while time.monotonic()<deadline and not any(e.get("ready") for e in events()):
