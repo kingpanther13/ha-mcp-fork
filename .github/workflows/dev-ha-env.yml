@@ -335,64 +335,34 @@ jobs:
           path: ${{ runner.temp }}/boot.json
           if-no-files-found: ignore
           retention-days: 2
-      - name: Observe good over MCP
+      - name: Observe external over MCP
         working-directory: src
         run: |
           umask 077
           urls="$RUNNER_TEMP/runner-urls.txt"
           printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
-          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py good 2bfc96c829daa596906e16b110225396d71a052c
-      - name: Publish sanitized good evidence
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py external cb8708e585473006d23f98be1321e3809f37a16c
+      - name: Publish sanitized external evidence
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: switch-good
-          path: ${{ runner.temp }}/good.json
+          name: switch-external
+          path: ${{ runner.temp }}/external.json
           if-no-files-found: ignore
           retention-days: 2
-      - name: Observe badbuild over MCP
+      - name: Observe fallback over MCP
         working-directory: src
         run: |
           umask 077
           urls="$RUNNER_TEMP/runner-urls.txt"
           printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
-          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py badbuild 57a457d63560486e32cfca302f4e6ff88069a1a4
-      - name: Publish sanitized badbuild evidence
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py fallback 57a457d63560486e32cfca302f4e6ff88069a1a4
+      - name: Publish sanitized fallback evidence
         if: always() && !cancelled()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: switch-badbuild
-          path: ${{ runner.temp }}/badbuild.json
-          if-no-files-found: ignore
-          retention-days: 2
-      - name: Observe badstart over MCP
-        working-directory: src
-        run: |
-          umask 077
-          urls="$RUNNER_TEMP/runner-urls.txt"
-          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
-          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py badstart 1120d9b4f4f84f7afac0982ecd7cdef43f29e84f
-      - name: Publish sanitized badstart evidence
-        if: always() && !cancelled()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: switch-badstart
-          path: ${{ runner.temp }}/badstart.json
-          if-no-files-found: ignore
-          retention-days: 2
-      - name: Observe return over MCP
-        working-directory: src
-        run: |
-          umask 077
-          urls="$RUNNER_TEMP/runner-urls.txt"
-          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
-          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py return 050a778c4b63a300bcba143b83f778ffdde7b98e
-      - name: Publish sanitized return evidence
-        if: always() && !cancelled()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: switch-return
-          path: ${{ runner.temp }}/return.json
+          name: switch-fallback
+          path: ${{ runner.temp }}/fallback.json
           if-no-files-found: ignore
           retention-days: 2
 

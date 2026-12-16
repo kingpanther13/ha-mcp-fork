@@ -80,6 +80,59 @@ def observe():
             except (RuntimeError,subprocess.TimeoutExpired):
                 save(public_mcp_same_tree=False)
 
+def install_published_fixture():
+    """Replace from a published ZIP outside the holder's process, then restart over MCP."""
+    import hashlib
+    import types
+    import zipfile
+    save(phase="prepare fixture")
+    artifact=temp/'marketplace.zip'
+    profile=Path.cwd()
+    subprocess.run(['curl','-fsSL','--retry','3','--max-time','100','-o',str(artifact),
+       'https://github.com/homeassistant-ai/ha-mcp/releases/download/v10.0.0.dev4057/ha_mcp_tools.zip'], check=True)
+    if hashlib.sha256(artifact.read_bytes()).hexdigest() != '55cf2544129497dae690026be186a269a94c4b70ce30727e3f1d927d8632e3aa':
+        raise ValueError("wrong artifact")
+    save(phase="fixture verified",zip_sha256_verified=True)
+    sys.path[:0] = [str(profile),str(profile/'tests'),str(profile/'tests/src')]
+    with open(profile/'tests/src/e2e/_switch_fixture.py','wb') as output:
+        subprocess.run(['git','show','050a778c4b63a300bcba143b83f778ffdde7b98e:.github/dev-ha-env/hold.py'],stdout=output,check=True)
+    from tests.src.e2e import _switch_fixture as installer
+    installer.SRC = temp/'other'
+    with zipfile.ZipFile(artifact) as z:
+        z.extractall(installer.SRC/installer.COMPONENT)
+    save(phase="independent deployment")
+    # Use the original workflow's copy helper exclusively to seed this ZIP.
+    setup = installer.Instance.__new__(installer.Instance)
+    setup.haos = bool(os.environ.get('RUNNER_OS') and not os.environ.get('DOCKER_FIXTURE'))
+    if not setup.haos:
+        import docker
+        [container] = [c for c in docker.from_env().containers.list() if '8123/tcp' in c.ports]
+        setup.env = {'container': types.SimpleNamespace(get_wrapped_container=lambda:container)}
+    setup.replace_component()
+    save(phase="observing disk")
+    call("ha_get_skill_guide",{})
+    call("ha_get_skill_guide",{"file":"references/safe-refactoring.md"})
+    before=call("ha_dev_manage_server",{"action":"info"})["data"]
+    save(before_restart_running=before.get("running_server_source"), before_restart_installed=before.get("installed_server_source"))
+    if before.get("installed_server_source") != '854e756ac121a419d0fc3174a879323b813389eb':
+        raise RuntimeError('unexpected artifact')
+    save(phase="requesting restart")
+    call("ha_restart", {"confirm":True})
+    save(phase="waiting for new version")
+    deadline=time.monotonic()+475
+    time.sleep(12)
+    while time.monotonic()<deadline:
+        try:
+            call("ha_get_skill_guide",{})
+            info = call("ha_dev_manage_server",{"action":"info"})["data"]
+            if info.get("running_server_source") == before["installed_server_source"]:
+                save(phase="published release active",version=info.get("server_version"))
+                return
+        except (RuntimeError,subprocess.TimeoutExpired):
+            pass
+        time.sleep(4)
+    raise RuntimeError("release not running")
+
 def main():
     save()
     if step=='boot':
@@ -89,6 +142,8 @@ def main():
         if not any(e.get("ready") for e in events()):
             raise RuntimeError("initial status")
         save(initial_ready=True)
+    elif step == 'external':
+        install_published_fixture()
     else:
         offset = len(events())
         deadline = time.monotonic()+1100
@@ -127,6 +182,12 @@ def main():
         save(previous_in_memory_log_retained=previous['wanted'] in data['system']['last_shas'] and data['system']['reports_switch'],
              build_failure_logged=data['system']['reports_failure'] and data['system']['found_requested_sha'],
              same_working_tree=data['running_server_source']==previous['running_server_source'])
+    if step == "fallback":
+        boot=json.loads((temp/'boot.json').read_text())
+        prev=boot["wanted"]
+        save(holder_reports_previous=data["status_ready"][-1]==prev and prev in data["system"]["last_shas"],
+             actual_matches_previous=data["running_server_source"]==boot["running_server_source"],
+             installed_matches_previous=data["installed_server_source"]==boot["installed_server_source"])
     save(complete=True)
 try:
     main()
