@@ -1,0 +1,1 @@
+"""Fork-only marker for a complete component directory swap."""

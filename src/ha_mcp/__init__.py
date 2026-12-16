@@ -78,3 +78,5 @@ __all__ = [
     "get_error_code",
     "get_error_message",
 ]
+
+# This revision identifies the fork-only switch probe.
