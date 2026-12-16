@@ -122,6 +122,11 @@ def main():
     call("ha_get_skill_guide",{})
     call("ha_get_skill_guide",{"file":"references/safe-refactoring.md"})
     observe()
+    if step == 'badbuild':
+        previous = json.loads((temp/'good.json').read_text())
+        save(previous_in_memory_log_retained=previous['wanted'] in data['system']['last_shas'] and data['system']['reports_switch'],
+             build_failure_logged=data['system']['reports_failure'] and data['system']['found_requested_sha'],
+             same_working_tree=data['running_server_source']==previous['running_server_source'])
     save(complete=True)
 try:
     main()
