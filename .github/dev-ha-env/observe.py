@@ -47,7 +47,7 @@ def events():
 def observe():
     status = call("ha_dev_manage_server",{"action":"info"})["data"]
     fields = {k:status.get(k) for k in ['deployment_mode','ha_version','running_server_source','installed_server_source']}
-    save(**fields)
+    save(**fields, file_check_errors=sum(1 for event in events() if event.get("component_check_failed")))
     for source in ['error_log','system']:
         try:
             logs=call('ha_get_logs',{'source':source,'search':'dev-ha-env'})
@@ -161,7 +161,7 @@ def main():
         else:
             while time.monotonic()<first+1020:
                 tail=events()
-                idx = next((i for i,e in enumerate(tail) if e.get("switching_to")==wanted),None)
+                idx = next((i for i,e in enumerate(tail) if e.get("switching_to")==wanted and (step!='badbuild' or i >= offset)),None)
                 if idx is not None and any(e.get("ready") for e in tail[idx+1:]):
                     break
                 time.sleep(3)
