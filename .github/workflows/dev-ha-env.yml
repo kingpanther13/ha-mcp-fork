@@ -320,6 +320,40 @@ jobs:
       # A tunnel may restart or its DNS may become available. Each Keep running
       # step returns on a change so the next step can upload the URLs. After three,
       # new URLs are in the job log only.
+      - name: Observe boot over MCP
+        working-directory: src
+        env:
+          DOCKER_FIXTURE: ${{ inputs.platform == 'docker' && '1' || '' }}
+        run: |
+          umask 077
+          urls="$RUNNER_TEMP/runner-urls.txt"
+          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py boot 8c7094a03c2de40d0f54864f5b60ae45128d9244
+      - name: Publish sanitized boot evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: switch-boot
+          path: ${{ runner.temp }}/boot.json
+          if-no-files-found: ignore
+          retention-days: 2
+      - name: Observe outage over MCP
+        working-directory: src
+        env:
+          DOCKER_FIXTURE: ${{ inputs.platform == 'docker' && '1' || '' }}
+        run: |
+          umask 077
+          urls="$RUNNER_TEMP/runner-urls.txt"
+          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
+          uv run --no-sync python ../devenv/.github/dev-ha-env/observe.py outage 8c223da612aa6e14b126489d8556c601403782d5
+      - name: Publish sanitized outage evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: switch-outage
+          path: ${{ runner.temp }}/outage.json
+          if-no-files-found: ignore
+          retention-days: 2
       - name: Keep running
         id: keep-1
         run: source devenv/.github/dev-ha-env/tunnels.sh && keep_running
