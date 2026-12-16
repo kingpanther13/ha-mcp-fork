@@ -317,6 +317,105 @@ jobs:
         run: |
           nohup python3 devenv/.github/dev-ha-env/run_emulators.py "$RUNNER_TEMP/emulators" \
             > emulators.log 2>&1 &
+      - name: Observe the ZHA reader in the running dev environment
+        if: inputs.platform == 'docker' && inputs.server == 'embedded'
+        working-directory: src
+        env:
+          REPORT_DIR: ${{ runner.temp }}/radio-observations
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORT_DIR"
+          git rev-parse HEAD | tee "$REPORT_DIR/source.txt"
+          uv run --no-sync python - <<'PY'
+          import asyncio
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          seen = {}
+          def modules(frame, event, arg):
+              if event != "call" or frame.f_code.co_name != "<module>":
+                  return
+              name = frame.f_globals.get("__name__", "")
+              if name not in (
+                  "ha_mcp.tools.system_health_sections",
+                  "ha_mcp.tools.tools_radio",
+                  "ha_mcp.tools.radio_entries",
+                  "ha_mcp.tools.integration_ws_commands",
+                  "ha_mcp.tools.integration_flow_steps",
+                  "ha_mcp.tools.integration_schema",
+              ):
+                  return
+              trace = []
+              f = frame.f_back
+              while f:
+                  m = f.f_globals.get("__name__", "")
+                  if m.startswith("ha_mcp.") and m not in trace:
+                      trace.append(m)
+                  f = f.f_back
+              seen[name] = trace
+          sys.setprofile(modules)
+          import ha_mcp.tools.system_health_sections as health
+          sys.setprofile(None)
+          info = {
+              "import_callers": seen,
+              "reader": health.radio_entries.__module__,
+              "tool_imported": "ha_mcp.tools.tools_radio" in sys.modules,
+          }
+          sys.path.insert(0, "tests")
+          from test_constants import TEST_TOKEN
+          from ha_mcp.client.rest_client import HomeAssistantClient
+          from ha_mcp.client.websocket_client import get_websocket_client, websocket_manager
+          async def observe():
+              async with HomeAssistantClient("http://127.0.0.1:8123", token=TEST_TOKEN) as client:
+                  try:
+                      ws = await get_websocket_client(url=client.base_url, token=client.token, verify_ssl=client.verify_ssl)
+                      section = await health.read_zha_network(client, ws, full=True)
+                      if section is not None:
+                          info["zha_count"] = section["count"]
+                          info["no_enabled_entry"] = section.get("error") == "No enabled ZHA config entry found"
+                      info["entry_read_fn"] = health.read_zha_network.__module__
+                  except Exception as exc:
+                      info["live_error_class"] = type(exc).__name__
+                  finally:
+                      await websocket_manager.disconnect()
+          asyncio.run(observe())
+          print(json.dumps(info))
+          (Path(os.environ["REPORT_DIR"]) / "import.json").write_text(json.dumps(info))
+          PY
+          cat > tests/src/unit/test_review_3342_probe.py <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          from . import test_tools_system_health_sections as original
+          from ha_mcp.tools.tools_system import SystemTools
+
+          async def test_observe_fixture(hass, component_core_client):
+              await original._health(hass)
+              await original._set_up_zha(hass)
+              native = await component_core_client.send_websocket_message({"type": "zha/devices"})
+              health = await SystemTools(component_core_client).ha_get_system_health(include="zha_network_full")
+              def reading(devices):
+                  device = next(d for d in devices if d["ieee"] == original.IEEE)
+                  return {k:device.get(k) for k in ("last_seen", "lqi", "rssi", "available")}
+              data = {
+                  "native": reading(native["result"]),
+                  "health": reading(health["zha_network"]["devices"]),
+                  "full_equal": native["result"] == health["zha_network"]["devices"],
+              }
+              print(json.dumps(data))
+              (Path(os.environ["REPORT_DIR"]) / ("run-" + os.environ["SAMPLE"] + ".json")).write_text(json.dumps(data))
+          PY
+          for n in 1 2; do
+            SAMPLE="$n" uv run --no-sync python -m pytest -s -q --tb=short tests/src/unit/test_review_3342_probe.py
+          done
+      - name: Publish only the sampled import paths and signal readings
+        if: always() && inputs.platform == 'docker' && inputs.server == 'embedded'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: radio-observations
+          path: ${{ runner.temp }}/radio-observations/
+          retention-days: 2
       # A restarted tunnel has a new URL. Each Keep running step returns when
       # the URLs change so the next step can upload them again; after three,
       # new URLs are in the job log only.

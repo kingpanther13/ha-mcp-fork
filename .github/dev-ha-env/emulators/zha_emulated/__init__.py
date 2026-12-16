@@ -10,6 +10,7 @@ from __future__ import annotations
 import copy
 import importlib
 import logging
+import sys
 from types import MappingProxyType
 
 from homeassistant.config_entries import (
@@ -55,6 +56,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     )
     radio.install()
     entry.async_on_unload(radio.uninstall)
+
+    for name, module in tuple(sys.modules.items()):
+        if name.endswith("ha_mcp.tools.system_health_sections"):
+            reader = getattr(module, "radio_entries", None)
+            _LOGGER.warning(
+                "RADIO_CHECK service=%s entry_reader=%s",
+                name, getattr(reader, "__module__", "unavailable")
+            )
 
     if not ours:
         zha_entry = ConfigEntry(
