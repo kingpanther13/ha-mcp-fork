@@ -1,62 +1,38 @@
-name: "3380 - reproduce SDK drift and regenerate the lock"
+name: "3380 - shared MCP SDK checks"
 on:
   push:
     branches: [ci/3380-sdk]
 permissions:
   contents: read
 jobs:
-  reproduce:
+  focused:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          ref: a0972f1c50578b7a8e03126f125b08c0deebf58e
           submodules: true
+          fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
         with:
           version: "0.13.11"
       - run: |
+          git rev-parse HEAD
           uv python install 3.14
           uv sync --locked --dev
           uv run --locked python scripts/bundle_component.py --check --archives build
-      - name: Prove the drift assertion fails before the change
+      - name: Changed files
         run: |
-          set +e
-          uv run --locked pytest tests/src/unit/ci/test_sync_dev_integration_pins.py::test_locked_llm_sdk_matches_cores_mcp_integration -vv --tb=short | tee "$RUNNER_TEMP/baseline.log"
-          status=${PIPESTATUS[0]}
-          set -e
-          test "$status" = 1
-          grep -F '==1.30.0' "$RUNNER_TEMP/baseline.log"
-          grep -F '==2.3.0' "$RUNNER_TEMP/baseline.log"
-      - name: Use the repository's Core manifest sync and regenerate the lock
-        if: always() && !cancelled()
+          files=$(git diff --name-only --diff-filter=ACMR 0d74bdab1fb21616b7f676b8e26cdb0cb3175a44 HEAD -- '*.py')
+          uv run --locked ruff format --diff $files
+          uv run --locked ruff check $files
+      - name: Exercise LLM API, schema probe, and generated integration pins
+        if: success() || failure()
         run: |
-          sed -i '/^    "conversation",/a\    "mcp",' scripts/sync_dev_integration_pins.py
-          sed -i '/^    # Shared SDK for the component/,+1d' pyproject.toml
-          sed -i '/^      # A shared mcp stays/,+4d' .github/dependabot.yml
-          uv run --no-project --with packaging python -I scripts/sync_dev_integration_pins.py
-          uv lock
-          uv lock --check
-          git diff --stat
-          mkdir -p "$RUNNER_TEMP/outputs"
-          cp uv.lock pyproject.toml .github/dependabot.yml "$RUNNER_TEMP/outputs/"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: always() && !cancelled()
-        with:
-          name: core-mcp-pins
-          path: ${{ runner.temp }}/outputs/
-          if-no-files-found: error
-      - name: Check pin alignment on Core's SDK, then reproduce old API failures
-        if: always() && !cancelled()
+          uv run --locked pytest tests/src/unit/test_llm_api*.py tests/src/unit/test_llm_tool_metadata.py tests/src/unit/tool_search/test_llm_api_search.py tests/src/unit/e2e_harness/test_llm_api_probe.py tests/src/unit/ci/test_sync_dev_integration_pins.py tests/src/unit/ci/test_vendored_fastmcp.py -n 3 --dist worksteal -v --tb=short
+      - name: Check types
+        if: success() || failure()
         run: |
-          uv sync --locked --dev
-          uv run --locked pytest tests/src/unit/ci/test_sync_dev_integration_pins.py -q --tb=short
-          set +e
-          uv run --locked pytest tests/src/unit/test_llm_api*.py tests/src/unit/test_llm_tool_metadata.py -q --continue-on-collection-errors --tb=line > "$RUNNER_TEMP/old-api.log" 2>&1
-          status=$?
-          set -e
-          tail -100 "$RUNNER_TEMP/old-api.log"
-          test "$status" -ne 0
-          grep -m1 'McpError' "$RUNNER_TEMP/old-api.log"
-          grep -m1 'list_tools' "$RUNNER_TEMP/old-api.log"
+          uv run --locked mypy tests/src/unit/ tests/addon/
