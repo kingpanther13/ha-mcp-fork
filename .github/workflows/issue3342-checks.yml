@@ -15,7 +15,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: c95faa65cafefd6756e177febc3b43190d3890b4
+          ref: a6cef98d79e3eb53548f2d4ca54f8fc770bcaca1
           persist-credentials: false
           submodules: true
       - name: Install locked dependencies
