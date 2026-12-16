@@ -15,7 +15,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 228df5e7f68cc3c53b368623984246e7239041a0
+          ref: 470a96dad3c21b972f4cf4327eb2283c70596a11
           persist-credentials: false
           submodules: true
       - name: Install locked dependencies
@@ -48,7 +48,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 228df5e7f68cc3c53b368623984246e7239041a0
+          ref: 470a96dad3c21b972f4cf4327eb2283c70596a11
           persist-credentials: false
       - name: Component version matches the server version
         run: |
