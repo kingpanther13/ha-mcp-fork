@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          ref: a0972f1c50578b7a8e03126f125b08c0deebf58e
+          ref: e78490ef2893cec4610d8dd8ca9653d05e8d7d1b
           submodules: true
           fetch-depth: 0
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
