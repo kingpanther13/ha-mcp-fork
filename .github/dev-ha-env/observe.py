@@ -80,115 +80,114 @@ def observe():
             except (RuntimeError,subprocess.TimeoutExpired):
                 save(public_mcp_same_tree=False)
 
-def install_published_fixture():
-    """Replace from a published ZIP outside the holder's process, then restart over MCP."""
-    import hashlib
-    import types
-    import zipfile
-    save(phase="prepare fixture")
-    artifact=temp/'marketplace.zip'
-    profile=Path.cwd()
-    subprocess.run(['curl','-fsSL','--retry','3','--max-time','100','-o',str(artifact),
-       'https://github.com/homeassistant-ai/ha-mcp/releases/download/v10.0.0.dev4057/ha_mcp_tools.zip'], check=True)
-    if hashlib.sha256(artifact.read_bytes()).hexdigest() != '55cf2544129497dae690026be186a269a94c4b70ce30727e3f1d927d8632e3aa':
-        raise ValueError("wrong artifact")
-    save(phase="fixture verified",zip_sha256_verified=True)
-    sys.path[:0] = [str(profile),str(profile/'tests'),str(profile/'tests/src')]
-    with open(profile/'tests/src/e2e/_switch_fixture.py','wb') as output:
-        subprocess.run(['git','show','050a778c4b63a300bcba143b83f778ffdde7b98e:.github/dev-ha-env/hold.py'],stdout=output,check=True)
-    from tests.src.e2e import _switch_fixture as installer
-    installer.SRC = temp/'other'
-    with zipfile.ZipFile(artifact) as z:
-        z.extractall(installer.SRC/installer.COMPONENT)
-    save(phase="independent deployment")
-    # Use the original workflow's copy helper exclusively to seed this ZIP.
-    setup = installer.Instance.__new__(installer.Instance)
-    setup.haos = bool(os.environ.get('RUNNER_OS') and not os.environ.get('DOCKER_FIXTURE'))
-    if not setup.haos:
-        import docker
-        [container] = [c for c in docker.from_env().containers.list() if '8123/tcp' in c.ports]
-        setup.env = {'container': types.SimpleNamespace(get_wrapped_container=lambda:container)}
-    setup.replace_component()
-    save(phase="observing disk")
+
+def skills():
     call("ha_get_skill_guide",{})
     call("ha_get_skill_guide",{"file":"references/safe-refactoring.md"})
-    before=call("ha_dev_manage_server",{"action":"info"})["data"]
-    save(before_restart_running=before.get("running_server_source"), before_restart_installed=before.get("installed_server_source"))
-    if before.get("installed_server_source") != '854e756ac121a419d0fc3174a879323b813389eb':
-        raise RuntimeError('unexpected artifact')
-    save(phase="requesting restart")
-    call("ha_restart", {"confirm":True})
-    save(phase="waiting for new version")
-    deadline=time.monotonic()+475
-    time.sleep(12)
-    while time.monotonic()<deadline:
+
+def busy():
+    result=call("ha_call_service",{"ws_command":"supervisor/api","data":{"endpoint":"/jobs/info","method":"get"}})
+    def pending(jobs):
+        names=[]
+        for job in jobs:
+            name=job.get("name") or ""
+            if not job.get("done") and re.fullmatch(r"home_assistant_core_[a-z_]+",name):
+                names.append(name)
+            names.extend(pending(job.get("child_jobs",[])))
+        return names
+    packet=result.get("result",{})
+    if not isinstance(packet,dict) or "jobs" not in packet:
+        raise ValueError("no jobs from server")
+    return pending(packet["jobs"])
+
+def record():
+    now=round(time.monotonic()-start,1)
+    try:
+        jobs=busy()
+        report_list=data.get("sample",[])
+        if not report_list or jobs!=report_list[-1][1]:
+            report_list.append([now,jobs])
+        save(sample=report_list, polls=data.get("polls",0)+1, last_poll=now)
+    except (RuntimeError,ValueError,KeyError,subprocess.TimeoutExpired) as err:
+        save(unsuccessful_polls=data.get("unsuccessful_polls",0)+1,poll_issue=type(err).__name__)
+
+def log_review():
+    for source in ("supervisor","error_log"):
         try:
-            call("ha_get_skill_guide",{})
-            info = call("ha_dev_manage_server",{"action":"info"})["data"]
-            if info.get("running_server_source") == before["installed_server_source"]:
-                save(phase="published release active",version=info.get("server_version"))
-                return
-        except (RuntimeError,subprocess.TimeoutExpired):
-            pass
-        time.sleep(4)
-    raise RuntimeError("release not running")
+            packet=call("ha_get_logs",{"source":source,"limit":250})
+            s=json.dumps(packet).lower()
+            save(**{source+"_feedback":{
+              "restart_job": "home_assistant_core_restart" in s,
+              "job_in_progress": any(c in s for c in ["another job", "job is running", "already running", "another task","already in progress", "job group", "still running", "job for the current asyncio task"]),
+              "refusal": any(c in s for c in ["blocked from execution","rejected","restart failed","failed to restart","can't be executed","cannot be executed","joberror"]),
+              "core_restart": "/core/restart" in s,
+              "service_error": "error" in s and "homeassistant.restart" in s,
+            }})
+        except (RuntimeError,ValueError,KeyError,subprocess.TimeoutExpired):
+            save(**{source+"_feedback":"unavailable"})
+
+def switch_result(tail):
+    matches=[i for i,line in enumerate(tail) if line.get("switching_to")==wanted]
+    if not matches:
+        return False
+    idx=matches[-1]
+    if step=='return' and not any(e.get("switching_to")=="2bfc96c829daa596906e16b110225396d71a052c" for e in tail[:idx]):
+        return False
+    lines=tail[idx+1:]
+    failures=[e for e in lines if e.get("error")]
+    ready=next((e.get("sha") for e in lines if e.get("ready")),None)
+    save(attempted=True, ready_sha=ready, failure_shas=[e.get("sha") for e in failures],
+         errors=[e["error"].split(":")[0][:25] for e in failures if re.match("^[A-Za-z]+:",e["error"])],
+         http_statuses=[code for e in failures for code in re.findall(r"\b([45][0-9]{2})\b",e["error"])],
+         switch_success=ready==wanted, previous_fallback=bool(ready and ready!=wanted),
+         seen_switches=[e["switching_to"] for e in tail if e.get("switching_to")])
+    return ready or len(failures)>=2
 
 def main():
     save()
+    deadline=start+840
     if step=='boot':
-        deadline = time.monotonic()+600
         while time.monotonic()<deadline and not any(e.get("ready") for e in events()):
             time.sleep(2)
-        if not any(e.get("ready") for e in events()):
-            raise RuntimeError("initial status")
-        save(initial_ready=True)
-    elif step == 'external':
-        install_published_fixture()
+        save(initial_ready=any(e.get("ready") for e in events()))
     else:
-        offset = len(events())
-        deadline = time.monotonic()+1100
         while time.monotonic()<deadline:
-            p = subprocess.run(["git","ls-remote","origin",ref],capture_output=True,text=True,timeout=25)
-            if p.returncode==0 and p.stdout.split("\t")[0]==wanted:
+            tail=events()
+            if switch_result(tail):
+                save(transition_seconds=round(time.monotonic()-start,1))
                 break
+            if step=='rapid':
+                record()
+            time.sleep(1)
+        else:
+            save(transition_timeout=True)
+    if step=="slow":
+        record()
+    for attempt in range(22):
+        try:
+            skills()
+            if step in ("boot","slow","rapid","ordinary","return"):
+                record()
+            observe()
+            if data.get("running_server_source"):
+                break
+        except (RuntimeError,subprocess.TimeoutExpired,KeyError,ValueError) as err:
+            save(observation_error=type(err).__name__)
+        time.sleep(4)
+    if step in ('rapid','ordinary','return'):
+        log_review()
+    if step=='rapid':
+        until=time.monotonic()+180
+        while time.monotonic()<until and data.get("sample") and data["sample"][-1][1]:
             time.sleep(4)
-        else:
-            raise RuntimeError("ref not seen")
-        save(ref_seen=True)
-        first=time.monotonic()
-        if step=='baseline':
-            time.sleep(35)
-        else:
-            while time.monotonic()<first+1020:
-                tail=events()
-                idx = next((i for i,e in enumerate(tail) if e.get("switching_to")==wanted and (step!='badbuild' or i >= offset)),None)
-                if idx is not None and any(e.get("ready") for e in tail[idx+1:]):
-                    break
-                time.sleep(3)
-            else:
-                raise RuntimeError("switch incomplete")
-            time.sleep(3)
-        tail=events()
-        save(switch_attempts=sum(e.get("switching_to")==wanted for e in tail),
-             switch_seconds=round(time.monotonic()-first),
-             status_ready=[e.get('sha') for e in tail if e.get('ready')],
-             failure_shas=[e.get('sha') for e in tail if e.get('error')],
-             errors=[e['error'].split(':')[0][:30] for e in tail if e.get('error') and re.match(r'^[A-Za-z]+:',e['error'])])
-    call("ha_get_skill_guide",{})
-    call("ha_get_skill_guide",{"file":"references/safe-refactoring.md"})
-    observe()
-    if step == 'badbuild':
-        previous = json.loads((temp/'good.json').read_text())
-        save(previous_in_memory_log_retained=previous['wanted'] in data['system']['last_shas'] and data['system']['reports_switch'],
-             build_failure_logged=data['system']['reports_failure'] and data['system']['found_requested_sha'],
-             same_working_tree=data['running_server_source']==previous['running_server_source'])
-    if step == "fallback":
-        boot=json.loads((temp/'boot.json').read_text())
-        prev=boot["wanted"]
-        save(holder_reports_previous=data["status_ready"][-1]==prev and prev in data["system"]["last_shas"],
-             actual_matches_previous=data["running_server_source"]==boot["running_server_source"],
-             installed_matches_previous=data["installed_server_source"]==boot["installed_server_source"])
+            record()
+        save(settled=bool(data.get("sample")) and not data["sample"][-1][1])
+        try:
+            observe()
+        except (RuntimeError,ValueError,KeyError,subprocess.TimeoutExpired):
+            save(after_settle_unavailable=True)
     save(complete=True)
+
 try:
     main()
 except Exception as exc:
