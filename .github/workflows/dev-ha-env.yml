@@ -409,6 +409,90 @@ jobs:
           for n in 1 2; do
             SAMPLE="$n" uv run --no-sync python -m pytest -s -q --tb=short tests/src/unit/test_review_3342_probe.py
           done
+      - name: Read the embedded server through its own MCP endpoint
+        if: inputs.platform == 'docker' && inputs.server == 'embedded' && inputs.emulators
+        working-directory: src
+        env:
+          REPORT_DIR: ${{ runner.temp }}/radio-observations
+        run: |
+          uv run --no-sync python - <<'PY'
+          import json
+          import os
+          import subprocess
+          import sys
+          import time
+          from pathlib import Path
+          base = Path("..")
+          target = Path(os.environ["RUNNER_TEMP"]) / "radio-client"
+          target.write_text("MCP: http://127.0.0.1:8123" + (base / "mcp-path").read_text().strip() + "\n")
+          target.chmod(0o600)
+          def send(name, args=None, verb="call"):
+              reply = subprocess.run(
+                  [sys.executable, ".github/dev-ha-env/mcpshim.py", str(target), verb, name, json.dumps(args or {})],
+                  capture_output=True, text=True, timeout=90,
+              )
+              if reply.returncode:
+                  raise RuntimeError(f"{name} transport failure")
+              packet = json.loads(reply.stdout)
+              if verb == "describe":
+                  return packet
+              if packet.get("isError"):
+                  raise RuntimeError(f"{name} unsuccessful")
+              return packet.get("structuredContent") or {}
+          results = {}
+          def record(name, value):
+              results[name] = value
+              print(name, json.dumps(value), flush=True)
+              (Path(os.environ["REPORT_DIR"]) / "embedded.json").write_text(json.dumps(results))
+          def boot():
+              send("ha_get_skill_guide")
+              send("ha_get_skill_guide", {"file":"references/safe-refactoring.md"})
+              info = send("ha_dev_manage_server", {"action":"info"})["data"]
+              record("server", {k: info.get(k) for k in ("deployment_mode","ha_version","running_server_source")})
+          def read(name, include):
+              h = send("ha_get_system_health", {"include":include})
+              zha = h["zha_network"]
+              record(name, {
+                  "count":zha["count"],"total":zha["total_count"],
+                  "entry_state":zha.get("config_entry",{}).get("state"),
+                  "absence":zha.get("error") == "No enabled ZHA config entry found",
+                  "signal":[[row.get("lqi"),row.get("rssi"),row.get("last_seen")] for row in zha["devices"]],
+              })
+          boot()
+          tool = send("ha_get_system_health", verb="describe")
+          record("health_description", tool["inputSchema"]["properties"]["include"]["description"])
+          read("absent", "zha_network")
+          for _ in range(45):
+              if "zha_emulated copied" in (base/"emulators.log").read_text():
+                  break
+              time.sleep(2)
+          else:
+              raise RuntimeError("no emulated integration installed")
+          send("ha_restart", {"confirm": True})
+          time.sleep(12)
+          for _ in range(45):
+              try:
+                  boot()
+                  break
+              except (RuntimeError, subprocess.TimeoutExpired):
+                  time.sleep(4)
+          else:
+              raise RuntimeError("Home Assistant did not return")
+          read("absent-full", "repairs,zha_network_full")
+          send("ha_set_integration", {"domain":"zha_emulated","config":{}})
+          for _ in range(30):
+              entries = send("ha_manage_radio", {"radio":"zigbee"})["entries"]["zha"]
+              if entries and entries[0]["state"] == "loaded":
+                  break
+              time.sleep(2)
+          else:
+              raise RuntimeError("Emulated ZHA missing")
+          read("summary", "zha_network")
+          read("full", "zha_network_full")
+          logs = send("ha_get_logs", {"source":"error_log","search":"RADIO_CHECK"})
+          record("embedded_reader", [s.split("RADIO_CHECK ",1)[1] for s in logs.get("log","").splitlines() if "RADIO_CHECK service=" in s])
+          target.unlink()
+          PY
       - name: Publish only the sampled import paths and signal readings
         if: always() && inputs.platform == 'docker' && inputs.server == 'embedded'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
