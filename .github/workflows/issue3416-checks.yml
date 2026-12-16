@@ -1,0 +1,40 @@
+name: Dev environment regressions
+on:
+  push:
+    branches: [ci/3416-checks]
+permissions:
+  contents: read
+jobs:
+  dev:
+    name: Dev holder and tunnels
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    steps:
+      - run: apt-get update -qq && apt-get install -y -qq git jq g++ openssl >/dev/null
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 2ed23031a10efe872444ab19cc25a6e6bc1767a8
+          persist-credentials: false
+          submodules: true
+      - name: Install dependencies
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git rev-parse HEAD
+          uv sync --locked --all-extras --dev
+      - name: Exercise dev environment switching and tunnel publishing
+        run: >-
+          uv run --no-sync pytest --tb=short -v
+          tests/src/unit/ci/test_haos_dev_addon_context.py
+          tests/src/unit/ci/test_dev_env_tunnels.py
+          tests/src/unit/ci/test_dev_env_mcpshim.py
+      - name: Check changed Python lint, formatting and types
+        if: success() || failure()
+        run: |
+          files=".github/dev-ha-env/hold.py tests/src/unit/ci/test_haos_dev_addon_context.py tests/src/unit/ci/test_dev_env_tunnels.py"
+          status=0
+          uv run --no-sync ruff check $files || status=1
+          uv run --no-sync ruff format --diff $files || status=1
+          uv run --no-sync mypy tests/src/unit/ci/test_haos_dev_addon_context.py tests/src/unit/ci/test_dev_env_tunnels.py || status=1
+          exit "$status"
