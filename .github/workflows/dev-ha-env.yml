@@ -317,6 +317,13 @@ jobs:
         run: |
           nohup python3 devenv/.github/dev-ha-env/run_emulators.py "$RUNNER_TEMP/emulators" \
             > emulators.log 2>&1 &
+      - name: Check MCP from the runner
+        working-directory: src
+        run: |
+          umask 077
+          urls="$RUNNER_TEMP/runner-urls.txt"
+          printf 'MCP: %s%s\n' "$(cat ../tunnel-mcp.target)" "$(cat ../mcp-path)" > "$urls"
+          uv run --no-sync python .github/dev-ha-env/mcpshim.py "$urls" call ha_get_skill_guide '{}' > "$RUNNER_TEMP/guide.json"
       - name: Observe Quick Tunnel readiness without printing any addresses
         if: inputs.platform == 'docker' && inputs.server == 'embedded'
         run: |
@@ -465,14 +472,15 @@ jobs:
           uv run --no-sync python - <<'PY'
           import json
           import os
+          import re
           import subprocess
           import sys
           import time
           from pathlib import Path
           base = Path("..")
-          target = Path(os.environ["RUNNER_TEMP"]) / "radio-client"
-          target.write_text("MCP: http://127.0.0.1:8123" + (base / "mcp-path").read_text().strip() + "\n")
-          target.chmod(0o600)
+          target = Path(os.environ["RUNNER_TEMP"]) / "runner-urls.txt"
+          calls = set()
+          protocols = set()
           def send(name, args=None, verb="call"):
               reply = subprocess.run(
                   [sys.executable, ".github/dev-ha-env/mcpshim.py", str(target), verb, name, json.dumps(args or {})],
@@ -481,6 +489,8 @@ jobs:
               if reply.returncode:
                   raise RuntimeError(f"{name} transport failure")
               packet = json.loads(reply.stdout)
+              protocols.update(re.findall(r"\[protocol (\d{4}-\d\d-\d\d)\]", reply.stderr))
+              calls.add(verb + " " + name)
               if verb == "describe":
                   return packet
               if packet.get("isError"):
@@ -521,6 +531,8 @@ jobs:
                   "absence":zha.get("error") == "No enabled ZHA config entry found",
                   "signal":[[row.get("lqi"),row.get("rssi"),row.get("last_seen")] for row in zha["devices"]],
               })
+          sample = json.loads((target.parent / "guide.json").read_text())
+          record("guide_received", bool(sample.get("structuredContent")) and not sample.get("isError"))
           boot()
           tool = send("ha_get_system_health", verb="describe")
           record("health_description", tool["inputSchema"]["properties"]["include"]["description"])
@@ -556,6 +568,7 @@ jobs:
           via_quick_tunnel("public_mcp_loaded")
           logs = send("ha_get_logs", {"source":"error_log","search":"RADIO_CHECK"})
           record("embedded_reader", [s.split("RADIO_CHECK ",1)[1] for s in logs.get("log","").splitlines() if "RADIO_CHECK service=" in s])
+          record("client", {"protocols": sorted(protocols), "calls": sorted(calls)})
           target.unlink()
           PY
       - name: Open the ZHA integration in the runner's browser and check DNS replies
@@ -607,7 +620,9 @@ jobs:
                   record("browser_version", browser.version)
                   page = browser.new_page(viewport={"width":1440, "height":1024})
                   page.set_default_timeout(18000)
-                  root = "http://127.0.0.1:8123"
+                  root = Path("tunnel-ha.target").read_text().strip().rstrip("/")
+                  if urlsplit(root).hostname not in {"127.0.0.1", "localhost"}:
+                      raise ValueError("Expected the local Docker port")
                   page.goto(root + "/config/integrations/integration/zha", wait_until="domcontentloaded")
                   page.locator('input[name="username"], input[autocomplete="username"], input[type="text"]').first.fill("mcp")
                   password = page.locator('input[type="password"]').first
