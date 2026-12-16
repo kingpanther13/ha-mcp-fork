@@ -32,7 +32,7 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       with:
-        ref: 8c7094a03c2de40d0f54864f5b60ae45128d9244
+        ref: 18783892d044ebc8f65ebad4f21cd2cf26645bd2
         persist-credentials: false
 
     - name: Docs Size Check
@@ -166,7 +166,7 @@ jobs:
           fi
           base_sha=$(echo "$parents" | head -n 1)
         else
-          base_sha=$(gh api "repos/homeassistant-ai/ha-mcp/compare/master...8c7094a03c2de40d0f54864f5b60ae45128d9244" --jq .merge_base_commit.sha)
+          base_sha=$(gh api "repos/homeassistant-ai/ha-mcp/compare/master...18783892d044ebc8f65ebad4f21cd2cf26645bd2" --jq .merge_base_commit.sha)
         fi
         git fetch --depth=1 origin "$base_sha"
         echo "sha=$base_sha" >> "$GITHUB_OUTPUT"
