@@ -544,6 +544,8 @@ jobs:
               time.sleep(2)
           else:
               raise RuntimeError("no emulated integration installed")
+          setting = send("ha_dev_manage_settings", {"action":"set", "setting":"redact_secrets", "value": True})
+          record("redaction_accepted", setting.get("success") and setting["data"]["value"] is True)
           send("ha_restart", {"confirm": True})
           time.sleep(12)
           for _ in range(45):
@@ -555,7 +557,7 @@ jobs:
           else:
               raise RuntimeError("Home Assistant did not return")
           read("absent-full", "repairs,zha_network_full")
-          send("ha_set_integration", {"domain":"zha_emulated","config":{}})
+          emu_id = send("ha_set_integration", {"domain":"zha_emulated","config":{}})["entry_id"]
           for _ in range(30):
               entries = send("ha_manage_radio", {"radio":"zigbee"})["entries"]["zha"]
               if entries and entries[0]["state"] == "loaded":
@@ -566,6 +568,48 @@ jobs:
           read("summary", "zha_network")
           read("full", "zha_network_full")
           via_quick_tunnel("public_mcp_loaded")
+          def collect(stage, expected, state=None):
+              for _ in range(25):
+                  packet = send("ha_get_system_health", {"include":"zha_network"})
+                  sec = packet["zha_network"]
+                  if sec["count"] == expected and sec.get("config_entry",{}).get("state") == state:
+                      break
+                  time.sleep(2)
+              complete = send("ha_get_system_health", {"include":"repairs,zha_network_full"})["zha_network"]
+              radio = send("ha_manage_radio", {"radio":"zigbee"})
+              listing = radio["entries"]["zha"]
+              row = sec.get("config_entry", {})
+              data = {
+                  "summary":sec["count"], "full":complete["count"], "state":row.get("state"),
+                  "same_entry":row == complete.get("config_entry",{}) and (not row or row == listing[0]),
+                  "absent_both":all(s.get("error") == "No enabled ZHA config entry found" for s in (sec,complete)),
+                  "error_free":all("error" not in s for s in (sec,complete)),
+                  "redaction": bool(row) and all(s.get("options",{}).get("default_transition") == "<redacted: set>" for s in (row,complete.get("config_entry",{}),listing[0])),
+                  "warning": bool(packet.get("warnings")) and bool(radio.get("warnings")),
+              }
+              if expected:
+                  raw = send("ha_manage_radio", {"radio":"zigbee","command":"zha/devices"})["result"]
+                  data["raw_count"] = len(raw)
+                  data["raw_matches"] = raw == complete["devices"]
+              for source in ["error_log", "system"]:
+                  logs = send("ha_get_logs", {"source":source,"search":"Failed to fetch ZHA network data"})
+                  data[source + "_matches"] = logs.get("total_entries", logs.get("total_records"))
+                  data[source + "_warning"] = "Failed to fetch ZHA network data" in json.dumps([logs.get("entries"),logs.get("log")])
+              record(stage, data)
+          def enable(entry_id, value):
+              answer = send("ha_set_integration", {"entry_id":entry_id, "enabled":value})
+              if not answer.get("success") or answer.get("require_restart"):
+                  raise RuntimeError("Entry update did not complete in place")
+          id_zha = entries[0]["entry_id"]
+          collect("live_loaded", 3, "loaded")
+          enable(id_zha, False)
+          collect("live_disabled", 0)
+          enable(id_zha, True)
+          collect("live_reenabled", 3, "loaded")
+          enable(emu_id, False)
+          collect("live_unloaded", 0, "not_loaded")
+          enable(emu_id, True)
+          collect("live_recovered", 3, "loaded")
           logs = send("ha_get_logs", {"source":"error_log","search":"RADIO_CHECK"})
           record("embedded_reader", [s.split("RADIO_CHECK ",1)[1] for s in logs.get("log","").splitlines() if "RADIO_CHECK service=" in s])
           record("client", {"protocols": sorted(protocols), "calls": sorted(calls)})
