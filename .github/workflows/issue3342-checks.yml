@@ -15,7 +15,7 @@ jobs:
       - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: 470a96dad3c21b972f4cf4327eb2283c70596a11
+          ref: bc25084ccaa0ca37ac11f4dd54f666327c837196
           persist-credentials: false
           submodules: true
       - name: Install locked dependencies
@@ -26,6 +26,8 @@ jobs:
       - name: Exercise system health and the radio entry reader
         run: >-
           uv run --no-sync pytest -n logical --tb=short -v
+          tests/src/unit/ci/test_dev_env_tunnels.py
+          tests/src/unit/ci/test_dev_env_mcpshim.py
           tests/src/unit/test_system_health_networks.py
           tests/src/unit/test_tools_system_health_sections.py
           tests/src/unit/test_ha_system_health_component_routing.py
@@ -48,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: 470a96dad3c21b972f4cf4327eb2283c70596a11
+          ref: bc25084ccaa0ca37ac11f4dd54f666327c837196
           persist-credentials: false
       - name: Component version matches the server version
         run: |
