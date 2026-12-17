@@ -167,18 +167,24 @@ async def test_include_flows_lists_the_discovered_devices_of_the_domain(
     assert other["flows_in_progress"] == []
 
 
-async def test_ignoring_a_discovered_flow_ends_it_and_keeps_an_ignored_entry(
-    hass: HomeAssistant, flow_tools: IntegrationTools
+async def test_ignoring_a_discovered_flow_returns_the_entry_core_stored(
+    hass: HomeAssistant, flow_client: HomeAssistantClient, flow_tools: IntegrationTools
 ) -> None:
+    """Core answers an ignore with nothing; the entry it stored is read back
+    and returned as Core lists it."""
     flow_id = await start_discovery(hass)
 
-    await flow_tools.ha_set_integration(
+    result = await flow_tools.ha_set_integration(
         domain=STEPS, flow_id=flow_id, ignore=DISCOVERED
     )
 
     assert config_flow_ids(hass) == []
     (ignored,) = hass.config_entries.async_entries(STEPS, include_ignore=True)
     assert (ignored.source, ignored.title) == (SOURCE_IGNORE, DISCOVERED)
+    listed = await flow_client.send_websocket_message(
+        {"type": "config_entries/get", "domain": STEPS}
+    )
+    assert result["entries"] == listed["result"]
 
 
 @pytest.mark.parametrize("named", ["gone", "other_domain"])
