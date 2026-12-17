@@ -95,6 +95,7 @@ from .dashboard_read_errors import (
     is_no_stored_config_error,
     is_unknown_dashboard,
     no_stored_config,
+    raise_delete_refusal,
     raise_registry_read_error,
     raise_unresolved_delete,
     read_failure_code,
@@ -3659,25 +3660,8 @@ class DashboardConfigTools:
                         "url_path": url_path,
                         "message": "Dashboard already deleted or does not exist",
                     }
-                context: dict[str, Any] = {"action": "delete", "url_path": url_path}
-                suggestions = [DASHBOARD_LIST_SUGGESTION]
-                if listed_only and listed is not None:
-                    # Core's own row says how the dashboard is defined.
-                    context["mode"] = listed.get("mode")
-                    suggestions.insert(
-                        0,
-                        f"Home Assistant lists '{url_path}' with mode "
-                        f"'{listed.get('mode')}': remove its entry with "
-                        "ha_config_set_yaml(file='configuration.yaml', "
-                        f"yaml_path='lovelace.dashboards.{url_path}', action='remove')",
-                    )
-                raise_tool_error(
-                    create_error_response(
-                        ws_failure_code(response),
-                        f"Failed to delete dashboard: {response.get('error')}",
-                        suggestions=suggestions,
-                        context=context,
-                    )
+                raise_delete_refusal(
+                    url_path, response, listed if listed_only else None
                 )
 
             result: dict[str, Any] = {
