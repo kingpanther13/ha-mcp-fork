@@ -1,0 +1,36 @@
+name: rv3376 mutants
+on:
+  push:
+    branches: [rv3376-mut]
+permissions:
+  contents: read
+jobs:
+  unit:
+    name: ${{ matrix.mutation }} (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mutation: [not_supported, hyphen, reply_translation, client_error_flag, no_answer_unwrapped, render_code_overwritten, warning_format]
+        shard: ["1/2", "2/2"]
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    timeout-minutes: 25
+    steps:
+    - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        submodules: true
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version: "24"
+    - run: |
+        uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
+        (cd tests/js && corepack npm ci) && (cd tests/zwave_mock && npm ci --no-audit --no-fund)
+    - run: uv run --no-sync python .github/rv3376/mutate.py ${{ matrix.mutation }} && git diff --stat
+    - env:
+        UNIT_TEST_SHARD: ${{ matrix.shard }}
+      run: uv run --no-sync pytest tests/src/unit/ -n logical --dist worksteal --tb=line -q -rf -p no:cacheprovider -o log_cli=false --durations=5 2>&1 | tail -60
