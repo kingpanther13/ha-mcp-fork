@@ -1,0 +1,23 @@
+name: rv3376 verify
+on:
+  push:
+    branches: [rv3376-verify]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    timeout-minutes: 25
+    steps:
+    - run: apt-get update -qq && apt-get install -y -qq git jq g++ >/dev/null
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        submodules: true
+    - run: |
+        uv sync --all-extras --dev
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+    - run: uv run --no-sync pytest tests/src/unit/test_rv3376_verify.py -s -q -p no:cacheprovider -o log_cli=false 2>&1 | grep -A40 "RV3376\|passed\|failed\|Error" | head -300
+    - run: uv run --no-sync pytest tests/src/unit/test_core_refusal_raised.py -q -p no:cacheprovider -o log_cli=false --durations=0 2>&1 | tail -40
