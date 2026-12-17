@@ -377,14 +377,10 @@ def _note_kept_icon(
     updated_data: dict[str, Any],
     warnings: list[str],
 ) -> None:
-    """Say so when Core kept a stored icon the caller cleared.
-
-    A zone's update merges into the stored item, so leaving the icon out keeps
-    it, as it does when the zone dialog's icon is emptied and saved.
-    """
+    """Say so when the item Core's update returned still has an icon the
+    caller cleared."""
     if item_icon == "" and updated_data.get("icon"):
         warnings.append(
-            f"Home Assistant kept the {helper_type}'s icon "
-            f"{updated_data['icon']}: its update keeps a stored icon, as the "
-            f"{helper_type} dialog does, so it can be changed but not removed."
+            f"The {helper_type} Home Assistant's update returned still has the "
+            f"icon {updated_data['icon']} that was cleared."
         )

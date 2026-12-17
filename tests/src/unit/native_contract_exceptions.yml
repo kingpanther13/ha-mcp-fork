@@ -1773,6 +1773,11 @@ exceptions:
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/config_helpers/update.py
   rule: result-prose
+  symbol: _note_kept_icon
+  expr: warnings.append(f"The {helper_type} Home Assistant's update returned still has the icon {updated_data['icon']} that was cleared.")
+  reason: Reports the icon the item Home Assistant's update returned still holds after the caller cleared it.
+- path: src/ha_mcp/tools/config_helpers/update.py
+  rule: result-prose
   symbol: _resolve_update_unique_id
   expr: create_error_response(ErrorCode.CONFIG_NOT_FOUND, f'No unique_id found in entity registry for {entity_id}', context=_simple_helper_error_context(helper_type, entity_id=entity_id))
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
