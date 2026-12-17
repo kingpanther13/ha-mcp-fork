@@ -6220,6 +6220,21 @@ frozen_routes:
 - path: src/ha_mcp/tools/flow_steps_rest.py
   symbol: _outcome
   reason: Part of RestFlowRoute, which integration_flow_steps uses only when the component does not answer (Core REST flow route).
+- path: src/ha_mcp/tools/search/response.py
+  symbol: _build_hidden_ids
+  reason: Called only by _fetch_listing_snapshot (search/modes.py) and _exact_match_search (search/entities.py), entity modes of LegacySearchMixin._legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback).
+- path: src/ha_mcp/tools/smart_search/_deep.py
+  symbol: DeepSearchMixin._deep_search_helpers
+  reason: Called only by DeepSearchMixin.deep_search, from LegacySearchMixin._ha_deep_search in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback); the component route uses DeepSearchMixin only for search_dashboards_surface.
+- path: src/ha_mcp/tools/smart_search/_entities.py
+  symbol: EntitySearchMixin
+  reason: smart_entity_search and get_entities_by_area run only from LegacySearchMixin (search/modes.py, search/legacy.py) in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback); the dashboard-only split never reaches the entity surface.
+- path: src/ha_mcp/tools/smart_search/_scenes.py
+  symbol: SceneSearchMixin._index_scene_registry_entry
+  reason: Called only by _walk_scene_registry from _deep_search_scenes, which only DeepSearchMixin.deep_search calls, from LegacySearchMixin._ha_deep_search in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback).
+- path: src/ha_mcp/utils/fuzzy_search.py
+  symbol: apply_hidden_penalty
+  reason: Ranks results only on the legacy ha_search route (search/modes.py, search/entities.py and FuzzyEntitySearcher.search_entities from smart_entity_search), which ha_search runs only when no component serves its search (or with legacy_component_fallback); the component ranks in process.
 - path: src/ha_mcp/visibility/resolver.py
   symbol: _excluded_by_dimensions
   reason: Called only by hidden_entity_ids, which only _hidden_set_without_component (no_component_only) calls.
