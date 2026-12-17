@@ -472,7 +472,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
 
         component_response: dict[str, Any] | None = None
         component_answered = False
-        editor_body_notes = _check_editor_body_support(req, caps)
+        editor_body_notes = _check_editor_body_support(req) if caps is None else []
         visibility_warnings: list[str] = []
         if served:
             (
