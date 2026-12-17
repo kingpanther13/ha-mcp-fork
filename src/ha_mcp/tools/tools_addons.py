@@ -14,7 +14,7 @@ import json
 import logging
 import re
 import ssl
-from collections.abc import Sequence
+from collections.abc import KeysView, Sequence
 from typing import Annotated, Any, ClassVar, Literal, NoReturn
 from urllib.parse import unquote, urlsplit
 
@@ -88,15 +88,6 @@ from .helpers import (
 from .tool_hints import read_only_hints, write_hints
 
 logger = logging.getLogger(__name__)
-
-# Supervisor's StoreManager maps both official repository URLs to "core".
-_CORE_REPOSITORY_SOURCES = frozenset(
-    {
-        "core",
-        "https://github.com/home-assistant/apps",
-        "https://github.com/home-assistant/addons",
-    }
-)
 
 
 async def _create_ingress_session(client: HomeAssistantClient, slug: str) -> str:
@@ -1000,7 +991,8 @@ async def _call_addon_api(
         client: Home Assistant REST client
         slug: App slug (e.g., "<prefix>_nodered")
         path: API path relative to app root (e.g., "/flows")
-        method: HTTP method (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS)
+        method: HTTP method, sent as given; Core's ingress view (or the app on
+            a direct port) answers one it does not take
         body: Request body (dict, list, pre-encoded text, or raw bytes)
         timeout: Request timeout in seconds (default 30)
         port: Override port to connect to (e.g., direct access port instead of ingress port)
@@ -1840,15 +1832,12 @@ class AddOnTools:
             store = {}
         repos = store.get("result", {}).get("repositories")
         field = "source" if key == "add_repository" else "slug"
+        # An add is matched on each row's source and on the url Supervisor serves.
+        names = (field, "url") if key == "add_repository" else (field,)
         if isinstance(repos, list) and all(
             isinstance(row, dict) and isinstance(row.get(field), str) for row in repos
         ):
-            identities = (
-                _CORE_REPOSITORY_SOURCES
-                if field == "source" and repository in _CORE_REPOSITORY_SOURCES
-                else {repository}
-            )
-            present = any(row[field] in identities for row in repos)
+            present = any(repository in (row.get(n) for n in names) for row in repos)
             if present == (key == "add_repository"):
                 verb = "already registered" if present else "not registered"
                 return self._repo_noop_result(key, repository, verb)
@@ -1919,6 +1908,36 @@ class AddOnTools:
             payload[key] = ["protected"]
             raise tool_error_from_response(payload) from exc
 
+    async def _info_for_restart(
+        self, slug: str, keys: KeysView[str]
+    ) -> dict[str, Any] | None:
+        """The app's info when the write changes what it reads at start."""
+        if not {"options", "network", "audio_input", "audio_output"} & keys:
+            return None
+        reply = await _supervisor_api_call(self._client, f"/addons/{slug}/info")
+        info: dict[str, Any] = reply["result"]
+        return info
+
+    async def _write_config(self, slug: str, config_data: dict[str, Any]) -> None:
+        """Protection mode is saved by its own endpoint, as the Apps page does."""
+        protected = config_data.pop("protected", None)
+        if config_data:
+            await _supervisor_api_call(
+                self._client, f"/addons/{slug}/options", method="POST", data=config_data
+            )
+        if protected is not None:
+            await self._save_protection(slug, protected, saved=list(config_data))
+            config_data["protected"] = protected
+
+    @staticmethod
+    def _start_state(info: dict[str, Any]) -> dict[str, Any]:
+        """Supervisor's state for the app; a started app waits for a restart,
+        which the Apps page offers after such a save only then."""
+        state = info.get("state")
+        if state == "started":
+            return {"state": state, "status": "pending_restart"}
+        return {"state": state}
+
     async def _execute_config_mode(
         self, slug: str, config_data: dict[str, Any], *, merge: bool
     ) -> dict[str, Any]:
@@ -1937,9 +1956,10 @@ class AddOnTools:
                     )
                 )
             reject_redacted_options(options, parameter)
-            info = await _supervisor_api_call(self._client, f"/addons/{slug}/info")
+        info = await self._info_for_restart(slug, config_data.keys())
+        if options is not None:
             candidate, ignored_fields = prepare_app_options(
-                slug, info["result"], options, merge=merge
+                slug, info or {}, options, merge=merge
             )
             config_data["options"] = candidate
             if candidate:
@@ -1965,34 +1985,15 @@ class AddOnTools:
                         )
                     )
 
-        # Protection mode is saved by its own endpoint, as the Apps page does.
-        protected = config_data.pop("protected", None)
-        if config_data:
-            await _supervisor_api_call(
-                self._client,
-                f"/addons/{slug}/options",
-                method="POST",
-                data=config_data,
-            )
-        if protected is not None:
-            await self._save_protection(slug, protected, saved=list(config_data))
-            config_data["protected"] = protected
+        await self._write_config(slug, config_data)
         submitted_fields = list(config_data.keys())
-        if {"options", "network", "audio_input", "audio_output"} & config_data.keys():
-            response: dict = {
-                "status": "pending_restart",
-                "message": (
-                    f"Configuration submitted for app (add-on) '{slug}'. "
-                    "Start or restart the app for configuration changes to take effect."
-                ),
-                "submitted_fields": submitted_fields,
-            }
-        else:
-            response = {
-                "success": True,
-                "message": f"Configuration updated for app (add-on) '{slug}'.",
-                "submitted_fields": submitted_fields,
-            }
+        response: dict = {
+            "success": True,
+            "message": f"Configuration updated for app (add-on) '{slug}'.",
+            "submitted_fields": submitted_fields,
+        }
+        if info is not None:
+            response.update(self._start_state(info))
         if ignored_fields:
             response.setdefault("warnings", []).append(
                 f"{len(ignored_fields)} field(s) not in app (add-on) schema were ignored "
@@ -2395,14 +2396,6 @@ class AddOnTools:
         request_headers: dict[str, str] | None,
         timeout: int,
     ) -> dict[str, Any]:
-        valid_methods = {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"}
-        if method.upper() not in valid_methods:
-            raise_tool_error(
-                create_validation_error(
-                    f"Invalid HTTP method: {method}. Must be one of: {', '.join(sorted(valid_methods))}",
-                    parameter="method",
-                )
-            )
         result = await _call_addon_api(
             client=self._client,
             slug=slug,
@@ -2701,7 +2694,9 @@ def register_addon_tools(mcp: Any, client: HomeAssistantClient, **kwargs: Any) -
         method: Annotated[
             str,
             Field(
-                description="Proxy mode only. HTTP method: GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS.",
+                description="Proxy mode only. HTTP method, sent as given (GET, POST, "
+                "PUT, DELETE, PATCH, HEAD, OPTIONS, ...); Home Assistant's ingress view, "
+                "or the app on a direct port, answers one it does not take.",
                 default="GET",
             ),
         ] = "GET",
