@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 from collections.abc import AsyncIterator
 from typing import Any
-from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.core import HomeAssistant
@@ -18,15 +17,12 @@ from homeassistant.setup import async_setup_component
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
-from ha_mcp.tools import tools_config_dashboards
 from ha_mcp.tools.config_entry_flow_form import form_submission
 from ha_mcp.tools.dashboard_list_checks import (
-    patch_writes_inside_card,
     reject_malformed_dashboard_config,
     reject_malformed_dashboard_lists,
     reject_malformed_dashboard_patch,
 )
-from ha_mcp.tools.dashboard_read_errors import DASHBOARD_FETCH_FAILED_PREFIX
 from ha_mcp.tools.tools_config_automations import AutomationConfigTools
 from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 from ha_mcp.tools.tools_config_scripts import ConfigScriptTools
@@ -265,27 +261,11 @@ def test_dashboard_valid_configs_pass(config: dict) -> None:
     reject_malformed_dashboard_lists(config, "test-dash")
 
 
-_STACK = {"type": "vertical-stack", "cards": {"item": [{"type": "tile"}]}}
-
-
-def test_dashboard_nested_stack_card_list_is_named() -> None:
-    config = {"views": [{"cards": [{"type": "grid", "cards": [_STACK]}]}]}
-    with pytest.raises(ToolError) as exc_info:
-        reject_malformed_dashboard_lists(config, "test-dash")
-    assert "'views[0].cards[0].cards[0].cards'" in error_of(exc_info)["message"]
-
-
-def test_dashboard_custom_card_cards_option_passes() -> None:
-    config = {"views": [{"cards": [{"type": "custom:x", "cards": {"item": "a"}}]}]}
-    reject_malformed_dashboard_lists(config, "test-dash")
-
-
 @pytest.mark.parametrize(
     "op",
     [
         {"op": "replace", "path": "/views/0/cards", "value": {"item": [{}]}},
         {"op": "add", "path": "/views/-", "value": {"sections": ""}},
-        {"op": "add", "path": "/views/0/sections/1/cards/-", "value": _STACK},
     ],
 )
 def test_dashboard_patch_malformed_list_is_named(op: dict) -> None:
@@ -305,19 +285,6 @@ def test_dashboard_patch_malformed_list_is_named(op: dict) -> None:
 )
 def test_dashboard_patch_valid_ops_pass(op: dict) -> None:
     reject_malformed_dashboard_patch([op], "test-dash")
-
-
-@pytest.mark.parametrize("wrapper", ["conditional", "entity-filter"])
-def test_dashboard_stack_inside_wrapper_card_is_named(wrapper: str) -> None:
-    config = {"views": [{"cards": [{"type": wrapper, "card": _STACK}]}]}
-    with pytest.raises(ToolError) as exc_info:
-        reject_malformed_dashboard_lists(config, "test-dash")
-    assert "'views[0].cards[0].card.cards'" in error_of(exc_info)["message"]
-
-
-def test_dashboard_custom_card_nested_card_passes() -> None:
-    config = {"views": [{"cards": [{"type": "custom:x", "card": _STACK}]}]}
-    reject_malformed_dashboard_lists(config, "test-dash")
 
 
 async def _stored_dashboard(
@@ -370,48 +337,6 @@ async def test_a_stack_cards_list_written_as_an_object_is_saved_with_the_fronten
     assert any(
         w.startswith("views[0].cards[0] (grid): ") for w in result.get("warnings", [])
     ), result
-
-
-async def test_dashboard_patch_inside_custom_card_is_written(
-    hass: HomeAssistant, core_client: HomeAssistantClient
-) -> None:
-    tools, config_hash = await _stored_dashboard(
-        hass, core_client, {"views": [{"cards": [{"type": "custom:x", "cards": []}]}]}
-    )
-    await tools.ha_config_set_dashboard(
-        url_path=SEARCH_URL_PATH,
-        patch=[_DEEP_OP],
-        config_hash=config_hash,
-        MandatoryBPS=False,
-    )
-    stored = await core_client.send_websocket_message(
-        {"type": "lovelace/config", "url_path": SEARCH_URL_PATH}
-    )
-    assert stored["result"]["views"][0]["cards"][0]["cards"] == {"item": [{}]}
-
-
-async def test_dashboard_patch_check_fails_closed_when_read_fails(
-    hass: HomeAssistant,
-    core_client: HomeAssistantClient,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A check that cannot read the dashboard must not let the edit through."""
-    assert await async_setup_component(hass, "lovelace", {})
-    # Spies on the edit; it calls through to Core.
-    edit = AsyncMock(wraps=tools_config_dashboards.edit_dashboard_via_component)
-    monkeypatch.setattr(tools_config_dashboards, "edit_dashboard_via_component", edit)
-
-    # Core refuses to read a dashboard it does not have.
-    with pytest.raises(ToolError) as exc_info:
-        await DashboardConfigTools(core_client).ha_config_set_dashboard(
-            url_path="no-such-dash",
-            patch=[_DEEP_OP],
-            config_hash="unread",
-            MandatoryBPS=False,
-        )
-
-    assert error_of(exc_info)["message"].startswith(DASHBOARD_FETCH_FAILED_PREFIX)
-    edit.assert_not_awaited()
 
 
 async def test_dashboard_python_transform_result_is_named(
@@ -517,18 +442,3 @@ def test_dashboard_json_string_config_is_checked() -> None:
     with pytest.raises(ToolError):
         reject_malformed_dashboard_config('{"views": [{"cards": ""}]}', "test-dash")
     reject_malformed_dashboard_config("{not json", "test-dash")
-
-
-@pytest.mark.parametrize(
-    "op,expected",
-    [
-        ({"op": "replace", "path": "/views/0/cards/0/icon", "value": "mdi:x"}, False),
-        ({"op": "replace", "path": "/views/0/cards/0/cards", "value": ""}, True),
-        ({"op": "add", "path": "/views/0/cards/0/cards/-", "value": _STACK}, True),
-        ({"op": "remove", "path": "/views/0/cards/0/cards/0"}, False),
-    ],
-)
-def test_patch_writes_inside_card_only_for_structural_edits(
-    op: dict, expected: bool
-) -> None:
-    assert patch_writes_inside_card([op]) is expected

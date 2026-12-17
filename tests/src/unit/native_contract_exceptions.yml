@@ -4343,6 +4343,11 @@ exceptions:
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_config_dashboards.py
   rule: result-prose
+  symbol: DashboardConfigTools._attach_panel_after_delete
+  expr: 'result[''warnings''] = [f''The dashboard was deleted; get_panels failed: {failure}'']'
+  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/tools_config_dashboards.py
+  rule: result-prose
   symbol: DashboardConfigTools._fetch_search_dashboard_config
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Dashboard config is empty or invalid'', suggestions=[''Initialize dashboard with ha_config_set_dashboard''], context={''action'': ''search'', ''url_path'': url_path})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -4451,6 +4456,11 @@ exceptions:
   symbol: <module>
   expr: '_DASHBOARD_SKILL_FILES: tuple[str, ...] = (''references/dashboard-guide.md'',)'
   reason: HA-MCP's own skill files.
+- path: src/ha_mcp/tools/tools_config_dashboards.py
+  rule: string-list
+  symbol: <module>
+  expr: _NON_CARD_CHILD_KEYS = ('elements',)
+  reason: 'HA-MCP''s card-search coverage disclosure: a card holding these keys is reported as not searched as cards (native-core-contracts.md: nested-card discovery is a heuristic, not a frontend contract).'
 - path: src/ha_mcp/tools/tools_config_helpers.py
   rule: refusal
   symbol: HelperConfigTools.ha_config_set_helper
