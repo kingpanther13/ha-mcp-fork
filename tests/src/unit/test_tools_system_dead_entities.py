@@ -203,7 +203,12 @@ async def test_a_live_entity_without_a_value_is_not_flagged(
 async def test_a_disabled_entity_of_a_loaded_integration_is_not_flagged(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
-    _entity(hass, "off", _live_entry(hass), disabled_by=er.RegistryEntryDisabler.USER)
+    """Disabling an entity Core restored removes the state Core wrote for it."""
+    entity = _entity(hass, "off", _live_entry(hass))
+    _restored(hass, entity.entity_id)
+    er.async_get(hass).async_update_entity(
+        entity.entity_id, disabled_by=er.RegistryEntryDisabler.USER
+    )
 
     dead, _ = await _dead(client)
 

@@ -273,15 +273,9 @@ class TestSystemTools:
 
         logger.info(f"Reload invalid target result: {data}")
 
-        # Should fail with helpful error
+        # Core refuses the service it does not have, with its own code
         assert data.get("success") is False, "Reload should fail for invalid target"
-        error = data.get("error", {})
-        error_msg = (
-            error.get("message", str(error)) if isinstance(error, dict) else str(error)
-        )
-        assert "invalid" in error_msg.lower(), (
-            f"Expected 'invalid' in error, got: {error_msg}"
-        )
+        assert data.get("ha_error_code") == "not_found", data
 
         # Should provide valid targets (returned at top level in error response)
         assert "valid_targets" in data, "Should provide list of valid targets"
