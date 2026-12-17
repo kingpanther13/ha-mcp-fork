@@ -189,6 +189,42 @@ class TestGetTodo:
         assert sent.await_count == 0
 
 
+@pytest.mark.usefixtures("todo_core")
+@pytest.mark.parametrize(
+    ("call", "core_code"),
+    [
+        pytest.param(
+            lambda tools: tools.ha_get_todo("light.kitchen"),
+            "home_assistant_error",
+            id="get",
+        ),
+        pytest.param(
+            lambda tools: tools.ha_set_todo_item("light.kitchen", summary="Milk"),
+            "not_found",
+            id="set",
+        ),
+        pytest.param(
+            lambda tools: tools.ha_remove_todo_item(
+                "light.kitchen", remove_completed=True
+            ),
+            "not_found",
+            id="remove",
+        ),
+    ],
+)
+async def test_an_entity_that_is_no_todo_list_gets_cores_refusal(
+    hass: HomeAssistant, tools: TodoTools, call: Any, core_code: str
+) -> None:
+    """Core's todo integration, not an entity_id prefix rule of the tool's,
+    says that the entity is no list it holds."""
+    hass.states.async_set("light.kitchen", "on")
+
+    with pytest.raises(ToolError) as excinfo:
+        await call(tools)
+
+    assert error_body(excinfo)["ha_error_code"] == core_code
+
+
 class TestSetTodoItem:
     async def test_a_created_item_is_the_row_core_stored(
         self,
