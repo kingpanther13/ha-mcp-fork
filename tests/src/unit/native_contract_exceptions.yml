@@ -1543,6 +1543,11 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/config_flows_in_progress.py
   rule: result-prose
+  symbol: ignore_flow
+  expr: 'response[''warnings''] = [f''Flow {flow_id!r} was ignored, but the entries of {domain!r} were not read back: {unread}'']'
+  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/config_flows_in_progress.py
+  rule: result-prose
   symbol: read_flows_in_progress
   expr: 'warnings.append(f''config flows in progress unread: config_entries/flow/progress failed: {failure}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
