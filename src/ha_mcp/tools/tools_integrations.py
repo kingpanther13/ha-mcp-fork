@@ -989,6 +989,8 @@ class IntegrationTools:
                     "flow, as the Integrations page's Ignore does, and keep an "
                     "ignored entry with this title (the page uses the "
                     "discovery's name, from its context.title_placeholders). "
+                    "The result's entries are the entries Home Assistant lists "
+                    "for the domain afterwards that it did not list before. "
                     "Removing that entry with ha_remove_helpers_integrations "
                     "lets the device be discovered again."
                 ),
