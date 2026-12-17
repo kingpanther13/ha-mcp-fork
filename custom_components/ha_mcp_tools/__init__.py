@@ -26,6 +26,7 @@ import probatio
 import voluptuous as vol
 import yaml  # type: ignore[import-untyped]
 from annotatedyaml import SECRET_YAML
+from annotatedyaml.loader import _is_file_valid
 from homeassistant.bootstrap import ERROR_LOG_FILENAME
 from homeassistant.components import persistent_notification
 from homeassistant.config_entries import ConfigEntry
@@ -1531,23 +1532,15 @@ def _check_edit_yaml_containment(
             ),
         }
 
-    # ``themes/*.yaml`` matches dot-prefixed paths (fnmatch's ``*`` matches a
-    # leading ``.`` and spans ``/``), but HA's ``!include_dir_merge_named``
-    # loader skips them: ``annotatedyaml``'s ``_find_files`` filters every
-    # walked directory AND file basename through ``_is_file_valid`` (which
-    # is ``return not name.startswith(".")``), so a dot-prefixed file
-    # (``themes/.hidden.yaml``) OR directory (``themes/.foo/bar.yaml``) is
-    # pruned and the theme never loads — a phantom ``reload_performed``.
-    # Reject if any path segment is dot-prefixed, mirroring the loader,
-    # rather than only checking the basename.
-    if is_theme and any(seg.startswith(".") for seg in normalized.split("/")):
+    # ``themes/*.yaml`` also matches a path whose folder or file the
+    # ``!include_dir_*`` walk of Core's YAML loader skips (``_find_files``).
+    skipped = [seg for seg in normalized.split("/") if not _is_file_valid(seg)]
+    if is_theme and skipped:
         return {
             "success": False,
             "error": (
-                f"Theme path '{rel_path}' has a dot-prefixed file or "
-                "directory segment. Home Assistant's !include_dir_merge_named "
-                "skips any path segment whose name starts with '.', so it "
-                "would never load. Use a path with no dot-prefixed segment."
+                f"Theme path '{rel_path}' would not be loaded: Home Assistant's "
+                f"YAML loader skips '{skipped[0]}'."
             ),
         }
     return None

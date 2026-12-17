@@ -399,7 +399,7 @@ class TestThemeEditHandler:
         )
 
         assert result["success"] is False
-        assert "dot-prefixed" in result["error"]
+        assert "skips '.hidden.yaml'" in result["error"]
 
     async def test_theme_dot_prefixed_directory_rejected(
         self, edit_yaml: EditYaml
@@ -423,7 +423,7 @@ class TestThemeEditHandler:
         )
 
         assert result["success"] is False
-        assert "dot-prefixed" in result["error"]
+        assert "skips '.foo'" in result["error"]
 
     async def test_theme_mid_name_dot_allowed(
         self, edit_yaml: EditYaml, tmp_path: Path

@@ -141,6 +141,11 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/__init__.py
   rule: result-prose
+  symbol: _check_edit_yaml_containment
+  expr: '{''error'': f"Theme path ''{rel_path}'' would not be loaded: Home Assistant''s YAML loader skips ''{skipped[0]}''."}'
+  reason: 'Passes on the verdict of Core''s YAML loader: the path segment its !include_dir_* walk skips (annotatedyaml.loader._is_file_valid).'
+- path: custom_components/ha_mcp_tools/__init__.py
+  rule: result-prose
   symbol: _check_packages_key_gate
   expr: '{''error'': f"yaml_path key {top_segment!r} is disabled by the caller''s runtime configuration. Re-enable it in the caller (the ha-mcp Server Settings → YAML config editing → ''Allow {top_segment} in package files'' toggle), or use the storage-mode equivalent."}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
