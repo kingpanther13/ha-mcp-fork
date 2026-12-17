@@ -5626,11 +5626,6 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/tools_system.py
   rule: result-prose
-  symbol: SystemTools._reload_config_entry
-  expr: '{''message'': f''Reloaded config entry {entry_id}''}'
-  reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_system.py
-  rule: result-prose
   symbol: SystemTools.ha_reload_core
   expr: '{''message'': f''Home Assistant ran {domain}.{service}''}'
   reason: HA-MCP's own report of what the tool did.
