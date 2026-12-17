@@ -1391,6 +1391,11 @@ exceptions:
   symbol: automation_describe
   expr: ('trigger', 'condition')
   reason: Picks which of Core's two description readers (triggers or conditions) the call reads.
+- path: src/ha_mcp/tools/component_flow.py
+  rule: core-value
+  symbol: _shown
+  expr: step.get('type') != 'form'
+  reason: Compares the step label ha_mcp_tools/flow_outline writes for a declared schema-flow step (menu or form), not a flow result type Core sent.
 - path: src/ha_mcp/tools/component_helper_collections.py
   rule: result-prose
   symbol: _raise_outcome_unknown
@@ -1551,6 +1556,11 @@ exceptions:
   symbol: read_flows_in_progress
   expr: 'warnings.append(f''config flows in progress unread: config_entries/flow/progress failed: {failure}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/config_helpers/core_payload.py
+  rule: refusal
+  symbol: _reject
+  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message, context=_simple_helper_error_context(helper_type, **context))
+  reason: 'The tool''s own parameter interface: config''s type, the request-addressing keys kept out of the item (protected command envelope), and name or icon given twice; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/config_helpers/create.py
   rule: result-prose
   symbol: _apply_create_entity_registry
@@ -2682,6 +2692,11 @@ exceptions:
   expr: 'create_error_response(ws_failure_code(result), f"Failed to set the log level for ''{domain}'': {result.get(''error'') or ''unknown error''}", context={''domain'': domain, ''entry_id'': entry_id})'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/integration_flow_steps.py
+  rule: refusal
+  symbol: _refuse
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message, context={''flow_id'': flow_id})'
+  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/integration_flow_steps.py
   rule: result-prose
   symbol: _ComponentRoute._call
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"{_COMMAND_TYPE} failed: {reply.get(''error'')}", suggestions=[_FAILED_IN_HOME_ASSISTANT], context={''flow_id'': flow_id, ''ha_error_code'': reply.get(''error_code'')})'
@@ -2721,6 +2736,11 @@ exceptions:
   symbol: _finished
   expr: '{''message'': f''{target.domain} integration created''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/integration_ws_commands.py
+  rule: refusal
+  symbol: _message
+  expr: 'create_validation_error(f"''{command}'' is not a WebSocket command or a service: " + '', ''.join((f''{key} {reason}'' for key, reason in errors.items())), parameter=''command'')'
+  reason: 'HA-MCP safeguard: a mixed-case service name Core would lowercase and run cannot pass the exact-name confirm gate; the rest is the tool''s own command syntax.'
 - path: src/ha_mcp/tools/integration_ws_commands.py
   rule: refusal
   symbol: _refuse_own_matter_fabric
@@ -6201,6 +6221,11 @@ exceptions:
   symbol: set_home_zone
   expr: '{''message'': ''Successfully updated the home zone''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/transforms/component_helpers.py
+  rule: core-value
+  symbol: render_core_keys
+  expr: ('name', 'icon')
+  reason: ha_config_set_helper's own top-level parameters (name, icon), left out of the config key list it renders; not registry fields.
 - path: src/ha_mcp/visibility/enforcement.py
   rule: core-value
   symbol: _place_names
