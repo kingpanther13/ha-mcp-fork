@@ -6396,11 +6396,6 @@ exceptions:
   symbol: set_home_zone
   expr: '{''message'': ''Successfully updated the home zone''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/transforms/component_helpers.py
-  rule: core-value
-  symbol: render_core_keys
-  expr: ('name', 'icon')
-  reason: ha_config_set_helper's own top-level parameters (name, icon), left out of the config key list it renders; not registry fields.
 - path: src/ha_mcp/visibility/enforcement.py
   rule: core-value
   symbol: _place_names
