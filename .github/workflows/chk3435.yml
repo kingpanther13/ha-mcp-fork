@@ -1,0 +1,27 @@
+name: chk3435 guard vs 3376
+on:
+  push:
+    branches: [chk3435-b2]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    steps:
+    - run: apt-get update -qq && apt-get install -y -qq git g++ >/dev/null
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+        fetch-depth: 0
+    - run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        uv sync --all-extras --dev -q
+        uv run --no-sync python -c "import homeassistant.const as c; print('core', c.__version__)"
+    - name: ratchet, 3376 judged against the commit before it
+      run: uv run --no-sync python scripts/native_contract_ratchet.py --base d10751188099ec7697af1df2392495ad03c456c9 2>&1 | tail -80 || true
+    - name: raw scan of the files 3376 touched
+      run: |
+        for f in $(git diff --name-only d10751188099ec7697af1df2392495ad03c456c9 HEAD -- src); do echo "== $f"; done
+        uv run --no-sync python scripts/native_contract_scan.py --help 2>&1 | head -20 || true
