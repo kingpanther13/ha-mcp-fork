@@ -137,10 +137,6 @@ _RE_ANY_TEMPLATE = re.compile(r"\{\{|\{%")
 # `this.X` self-reference (e.g. `{{ this.entity_id }}`)
 _RE_THIS_REFERENCE = re.compile(r"\bthis\s*\.\s*\w+")
 
-# Keys that hold the service/action name in an action step. HA accepts both
-# ``service:`` (legacy) and ``action:`` (modern, 2024+) for the same field.
-_SERVICE_KEYS = ("service", "action")
-
 # Trigger ``options.behavior`` values renamed in HA 2026.7: any→each,
 # last→all (home-assistant/core#173259). The old values still load but raise
 # an HA repair issue and face removal. Condition ``options.behavior`` keeps
@@ -524,14 +520,12 @@ def _check_action_tree(
             continue
 
         # Inline condition steps (e.g. `- condition: template, value_template: ...`
-        # in a sequence). Detect by `condition: <str>` AND no service/action key
-        # present — a service-call step uses `condition:` as a legacy run-if
-        # filter, not as a step kind. Without this branch, templates in
-        # condition shorthand inside scripts/automation actions slipped past
-        # the checker; only conditions in `if:`, `choose.conditions`, and
-        # `repeat.while/until` were inspected.
+        # in a sequence). Without this branch, templates in condition shorthand
+        # inside scripts/automation actions slipped past the checker; only
+        # conditions in `if:`, `choose.conditions`, and `repeat.while/until`
+        # were inspected.
         cond_kind = action.get("condition")
-        if isinstance(cond_kind, str) and not any(k in action for k in _SERVICE_KEYS):
+        if isinstance(cond_kind, str):
             _check_condition_templates([action], warnings, skill_prefix)
 
         if "wait_template" in action:
@@ -545,8 +539,8 @@ def _check_action_tree(
                 "automation-actions.md#wait-actions",
             )
 
-        # Templated service dispatch: `service:`/`action:` containing `{{ }}`
-        # or any `service_template:` field. The native alternative is a
+        # Templated service dispatch: `action:` containing `{{ }}` or any
+        # `service_template:` field. The native alternative is a
         # `choose` (or `if/then/else`) action that picks between hardcoded
         # service names based on state.
         _check_service_template(action, warnings, skill_prefix)
@@ -574,11 +568,10 @@ def _check_service_template(
 ) -> None:
     """Flag template-based service dispatch in an action.
 
-    Three shapes:
+    Two shapes:
     - ``service_template:`` — legacy explicit way to template a service name.
       Flag any value.
-    - ``service:`` containing ``{{`` — modern syntax with a template.
-    - ``action:`` containing ``{{`` — HA's 2024+ rename of ``service:``.
+    - ``action:`` containing ``{{``.
 
     The native alternative is a ``choose`` (or ``if/then/else``) action that
     dispatches to different hardcoded service names based on state.
@@ -594,19 +587,17 @@ def _check_service_template(
             "automation-actions.md#ifthen-vs-choose",
         )
         return
-    for key in _SERVICE_KEYS:
-        value = action.get(key)
-        if isinstance(value, str) and _RE_ANY_TEMPLATE.search(value):
-            _emit(
-                warnings,
-                f"Action `{key}:` field contains a template — use a `choose` "
-                "(or `if/then/else`) action with hardcoded service names instead. "
-                "Templates here bypass HA's service-name validation and fail "
-                "silently if the resolved string is invalid.",
-                skill_prefix,
-                "automation-actions.md#ifthen-vs-choose",
-            )
-            return
+    value = action.get("action")
+    if isinstance(value, str) and _RE_ANY_TEMPLATE.search(value):
+        _emit(
+            warnings,
+            "Action `action:` field contains a template — use a `choose` "
+            "(or `if/then/else`) action with hardcoded service names instead. "
+            "Templates here bypass HA's service-name validation and fail "
+            "silently if the resolved string is invalid.",
+            skill_prefix,
+            "automation-actions.md#ifthen-vs-choose",
+        )
 
 
 def _check_target_dict(

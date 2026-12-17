@@ -979,7 +979,7 @@ class TestInlineConditionSteps:
 
 
 class TestActionServiceTemplate:
-    """Templates in `service:` or `service_template:` are anti-patterns."""
+    """Templates in `action:` or `service_template:` are anti-patterns."""
 
     def test_service_template_field_flagged(self):
         config = {
@@ -997,19 +997,6 @@ class TestActionServiceTemplate:
             "choose" in w.lower() or "if/then" in w.lower() or "if-then" in w.lower()
             for w in warnings
         )
-
-    def test_service_with_template_value_flagged(self):
-        config = {
-            "trigger": [{"platform": "time", "at": "08:00:00"}],
-            "action": [
-                {
-                    "service": "{{ states('input_select.service') }}",
-                    "target": {"entity_id": "light.x"},
-                }
-            ],
-        }
-        warnings = check_automation_config(config)
-        assert any("service" in w.lower() for w in warnings)
 
     def test_clean_literal_service_no_warning(self):
         config = {
@@ -1074,14 +1061,12 @@ class TestInlineGuidance:
 
 
 # ---------------------------------------------------------------------------
-# Modern `action:` step key (HA 2024+ rename of `service:`)
+# `action:` step key
 # ---------------------------------------------------------------------------
 
 
 class TestActionKeyStep:
-    """HA accepts both `service:` and `action:` for the service-name field
-    in an action step. Both must be checked for templated dispatch, and
-    neither should be confused with an inline `condition:` step."""
+    """A templated `action:` name is flagged; a literal one is not."""
 
     def test_action_key_with_template_flagged(self):
         config = {
@@ -1110,28 +1095,6 @@ class TestActionKeyStep:
         assert not any(
             "template" in w.lower() and "service" in w.lower() for w in warnings
         )
-
-    def test_action_key_step_with_legacy_condition_filter_not_double_flagged(self):
-        """A service-call step with an `action:` key plus a legacy `condition:`
-        run-if filter (a dict) must NOT be cross-checked as an inline
-        condition step. The inline-condition-step branch should bail when any
-        service-key is present, regardless of which key (service/action)."""
-        config = {
-            "trigger": [{"platform": "time", "at": "08:00:00"}],
-            "action": [
-                {
-                    "action": "light.turn_on",
-                    "target": {"entity_id": "light.x"},
-                    "condition": "state",  # legacy run-if filter shorthand
-                }
-            ],
-        }
-        # We don't expect a condition-related warning here because this is a
-        # service-call step, not a standalone condition step.
-        warnings = check_automation_config(config)
-        # The action's "condition: state" string is a stub legacy filter,
-        # not a templated condition — should produce no warnings.
-        assert warnings == []
 
 
 # ---------------------------------------------------------------------------

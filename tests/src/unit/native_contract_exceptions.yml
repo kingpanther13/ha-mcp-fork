@@ -1391,11 +1391,6 @@ exceptions:
   symbol: check_automation_config
   expr: ('variables', 'trigger_variables')
   reason: The two blocks whose key order HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) inspects; it only warns and Core still validates the write.
-- path: src/ha_mcp/tools/best_practice_checker.py
-  rule: string-list
-  symbol: <module>
-  expr: _SERVICE_KEYS = ('service', 'action')
-  reason: HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) reads the config as the caller wrote it, before Core renames service to action, to find a templated action name; it only warns and Core still validates the write.
 - path: src/ha_mcp/tools/best_practice_variables.py
   rule: string-list
   symbol: <module>
