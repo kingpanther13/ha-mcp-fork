@@ -268,6 +268,26 @@ class TestCategories:
 
         assert result["category"] == "addons"
 
+    async def test_with_the_component_an_unloaded_supervisor_update_is_not_filed_by_title(
+        self,
+        hass: HomeAssistant,
+        entity_registry: er.EntityRegistry,
+        component_core_client: HomeAssistantClient,
+    ) -> None:
+        """Core restored it with no entity behind it, so Core's hassio classes
+        say nothing about its kind; no Supervisor category is guessed for it."""
+        entry = entity_registry.async_get_or_create(
+            "update", "hassio", "unloaded", suggested_object_id="unloaded"
+        )
+        entry.write_unavailable_state(hass)
+
+        result = await manage_updates(
+            component_core_client, action="get", entity_ids=[entry.entity_id]
+        )
+
+        assert result["platform"] == "hassio"
+        assert result["category"] not in {"core", "os", "supervisor", "addons"}
+
 
 class TestUpdateRows:
     """A listed update is Core's state, with what the component reads from
