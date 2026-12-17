@@ -286,11 +286,6 @@ exceptions:
   symbol: <module>
   expr: _DOMAINS = ('automation', 'script')
   reason: The domains the component's lookup command serves (its own domain field); each selects its own Core parts (automation's readers or the script integration's), and Core keeps no list of them.
-- path: custom_components/ha_mcp_tools/automation_config.py
-  rule: string-list
-  symbol: <module>
-  expr: _REFERENCES = ('entities', 'devices', 'areas', 'floors', 'labels')
-  reason: The lookup command's own references result keys, each naming the Core reader <kind>_in_<domain> it calls; Core keeps these as separate functions with no list of them.
 - path: custom_components/ha_mcp_tools/blueprint_checks.py
   rule: string-list
   symbol: <module>
