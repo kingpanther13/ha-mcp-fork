@@ -2366,11 +2366,6 @@ exceptions:
   symbol: set_registry_wide
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'expose_new_entities names no assistant; nothing to change.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/entity_removal.py
-  rule: core-value
-  symbol: _stored_helper_note
-  expr: platform == 'zone'
-  reason: Names HA-MCP's own dedicated tool (ha_remove_zone) for a stored zone; which HA-MCP tool removes an item is HA-MCP's tool layout.
 - path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
   symbol: reject_name_with_use_device_name
