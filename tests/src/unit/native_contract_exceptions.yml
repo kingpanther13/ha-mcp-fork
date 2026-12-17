@@ -1931,6 +1931,11 @@ exceptions:
   symbol: stored_item
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f"Failed to fetch {helper_type} config list: {list_result.get(''error'', ''Unknown'')}", context=_simple_helper_error_context(helper_type, entity_id=entity_id))'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/config_helpers/update.py
+  rule: result-prose
+  symbol: _note_kept_icon
+  expr: warnings.append(f"The icon was cleared, but Home Assistant's update reply still has {updated_data['icon']} for the {helper_type}.")
+  reason: Reports the icon the item Home Assistant's update returned still holds after the caller cleared it.
 - path: src/ha_mcp/tools/config_helpers/validation.py
   rule: refusal
   symbol: _reject_flow_params_on_storage_helper
@@ -3674,7 +3679,7 @@ exceptions:
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose
   symbol: restart_home_assistant
-  expr: '{''message'': ''Home Assistant restart scheduled. This MCP server runs inside Home Assistant and goes down with it; calls fail until it is back (1-5 minutes).''}'
+  expr: '{''message'': ''Home Assistant restart scheduled. This MCP server runs inside Home Assistant and goes down with it; calls fail until it is back.''}'
   reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose

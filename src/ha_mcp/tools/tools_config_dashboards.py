@@ -3638,9 +3638,10 @@ class DashboardConfigTools:
             if dashboards is None:
                 raise_registry_read_error(action="delete", url_path=url_path)
             # A row without a collection id (YAML): Core answers its delete itself.
-            listed_only = resolved is None and any(
-                d.get("url_path") == url_path for d in dashboards
+            listed = next(
+                (d for d in dashboards if d.get("url_path") == url_path), None
             )
+            listed_only = resolved is None and listed is not None
             if resolved is None and not listed_only:
                 raise_unresolved_delete(url_path, dashboards)
             resolved_id = resolved["id"] if resolved else url_path
@@ -3658,12 +3659,24 @@ class DashboardConfigTools:
                         "url_path": url_path,
                         "message": "Dashboard already deleted or does not exist",
                     }
+                context: dict[str, Any] = {"action": "delete", "url_path": url_path}
+                suggestions = [DASHBOARD_LIST_SUGGESTION]
+                if listed_only and listed is not None:
+                    # Core's own row says how the dashboard is defined.
+                    context["mode"] = listed.get("mode")
+                    suggestions.insert(
+                        0,
+                        f"Home Assistant lists '{url_path}' with mode "
+                        f"'{listed.get('mode')}': remove its entry with "
+                        "ha_config_set_yaml(file='configuration.yaml', "
+                        f"yaml_path='lovelace.dashboards.{url_path}', action='remove')",
+                    )
                 raise_tool_error(
                     create_error_response(
                         ws_failure_code(response),
                         f"Failed to delete dashboard: {response.get('error')}",
-                        suggestions=[DASHBOARD_LIST_SUGGESTION],
-                        context={"action": "delete", "url_path": url_path},
+                        suggestions=suggestions,
+                        context=context,
                     )
                 )
 

@@ -181,7 +181,7 @@ class SystemTools:
         """Execute a Home Assistant restart.
 
         WARNING: restarts the entire Home Assistant instance; all automations
-        are unavailable during the restart, which typically takes 1-5 minutes.
+        are unavailable until Home Assistant is back.
         Config is validated automatically before the restart proceeds (to
         pre-check, call ha_get_system_health(include="config_check")). For
         configuration changes, consider ha_reload_core() instead, which reloads

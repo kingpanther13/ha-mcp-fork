@@ -381,6 +381,6 @@ def _note_kept_icon(
     caller cleared."""
     if item_icon == "" and updated_data.get("icon"):
         warnings.append(
-            f"The {helper_type} Home Assistant's update returned still has the "
-            f"icon {updated_data['icon']} that was cleared."
+            f"The icon was cleared, but Home Assistant's update reply still has "
+            f"{updated_data['icon']} for the {helper_type}."
         )
