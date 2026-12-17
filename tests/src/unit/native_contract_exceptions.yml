@@ -5439,6 +5439,11 @@ exceptions:
   symbol: _resolve_device_id_via_legacy
   expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"Entity ''{entity_id}'' not found or has no associated device", suggestions=[''Use ha_search() to find valid entity IDs''], context={''entity_id'': entity_id})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/tools_registry.py
+  rule: string-list
+  symbol: <module>
+  expr: _SUMMARY_FIELDS = frozenset({'id', 'name', 'name_by_user', 'manufacturer', 'model', 'area_id', 'effective_area_id', 'disabled_by', 'parent_device_id', 'via_device_id'})
+  reason: HA-MCP response-size policy for ha_get_device's summary list (progressive disclosure); detail_level='full' and a single-device lookup return Core's whole row.
 - path: src/ha_mcp/tools/tools_resources.py
   rule: refusal
   symbol: ResourceTools._patch_inline_resource
