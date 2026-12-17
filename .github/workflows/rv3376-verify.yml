@@ -21,3 +21,7 @@ jobs:
         git config --global --add safe.directory "$GITHUB_WORKSPACE"
     - run: uv run --no-sync pytest tests/src/unit/test_rv3376_verify.py -s -q -p no:cacheprovider -o log_cli=false 2>&1 | grep -A40 "RV3376\|passed\|failed\|Error" | head -300
     - run: uv run --no-sync pytest tests/src/unit/test_core_refusal_raised.py -q -p no:cacheprovider -o log_cli=false --durations=0 2>&1 | tail -40
+    - name: mutate None guard, run mapping table
+      run: |
+        sed -i 's/code is not None and code.startswith("invalid_")/code.startswith("invalid_")/' src/ha_mcp/client_error_responses.py && git diff --stat
+        uv run --no-sync pytest tests/src/unit/test_core_refusal_raised.py -k one_mapping -q -rf -p no:cacheprovider -o log_cli=false 2>&1 | tail -15
