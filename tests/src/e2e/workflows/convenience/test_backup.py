@@ -261,13 +261,14 @@ class TestBackupTools:
 
     async def test_backup_of_an_app_that_is_not_installed_is_refused(self, mcp_client):
         """Supervisor leaves a slug it does not have out of a backup without an
-        error, so the request is refused before a backup starts; a Core install
-        refuses any app. The installed dev app must not be named: an app list
-        read as empty would name it too."""
+        error, so the request is refused before a backup starts; on a Core
+        install Home Assistant's backup manager refuses any app itself. The
+        installed dev app must not be named: an app list read as empty would
+        name it too."""
         expected = (
             "apps not installed: e2e_not_installed"
             if is_haos_backend_selected()
-            else "need a Supervisor install"
+            else "Addons and folders are not supported by core backup"
         )
         async with MCPAssertions(mcp_client) as mcp:
             await mcp.call_tool_failure(
