@@ -588,6 +588,11 @@ exceptions:
   reason: Discloses an HA-MCP response or workload bound.
 - path: custom_components/ha_mcp_tools/log_time_window.py
   rule: result-prose
+  symbol: _file_source
+  expr: '{''error'': f"Core''s log file could not be read ({type(exc).__name__})."}'
+  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: custom_components/ha_mcp_tools/log_time_window.py
+  rule: result-prose
   symbol: _merge
   expr: warnings.append(f'The {name} records at {first.isoformat()} fill one read of {len(lines)} lines; anything more at that instant is not returned.')
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -721,6 +726,11 @@ exceptions:
   symbol: <module>
   expr: REGISTRY_KINDS = ('area', 'floor', 'label', 'category')
   reason: Registry kinds of the component's own command.
+- path: custom_components/ha_mcp_tools/websocket_api/dashboards.py
+  rule: string-list
+  symbol: <module>
+  expr: _NAMED_CARD_MAP_KEYS = frozenset({'custom_fields', 'states'})
+  reason: 'HA-MCP''s nested-card discovery heuristic over custom cards'' keys, used only to attribute search matches to a card (native-core-contracts.md: discovery, not a frontend contract).'
 - path: custom_components/ha_mcp_tools/websocket_api/hidden_reference.py
   rule: core-value
   symbol: _place_names
@@ -851,6 +861,11 @@ exceptions:
   symbol: build_config_payload
   expr: create_validation_error('Supply a nonempty configuration object on its own, or use the partial configuration fields.', parameter='configuration')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/addon_configuration.py
+  rule: refusal
+  symbol: prepare_app_options
+  expr: 'create_validation_error(f"Unknown app options: {ignored}. See ha_get_app for this app''s schema.", parameter=''configuration'')'
+  reason: 'HA-MCP safeguard: Supervisor drops an unknown option without an error, so a replacement is refused against the option names Supervisor''s /addons/<slug>/info schema serves for this app.'
 - path: src/ha_mcp/tools/addon_configuration.py
   rule: refusal
   symbol: reject_redacted_options
