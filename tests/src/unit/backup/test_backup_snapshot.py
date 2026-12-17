@@ -98,7 +98,9 @@ class TestFullBackup:
         result = await create_backup(core_client, name="mine")
 
         assert result["name"] != "mine"
-        assert "the name 'mine' was not used" in result["warnings"][-1]
+        # The name Core stored the backup under, not a claim about Core's naming.
+        assert "'mine' was not sent" in result["warnings"][-1]
+        assert repr(result["name"]) in result["warnings"][-1]
 
     @pytest.mark.parametrize(
         ("mounts", "default_mount", "expected"),
@@ -212,13 +214,14 @@ class TestFullBackup:
         backup_install: BackupInstall,
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
-        """A Supervisor install read as Core would pick an agent it does not have."""
+        """A Supervisor install read as Core would pick an agent it does not have:
+        only Core's unknown_command for supervisor/api says there is none."""
         await backup_install.core()
         await backup_install.configure(password=PASSWORD)
         monkeypatch.setattr(
             core_client,
-            "get_config",
-            AsyncMock(side_effect=HomeAssistantConnectionError("config unreachable")),
+            "send_websocket_message",
+            AsyncMock(side_effect=HomeAssistantConnectionError("no answer")),
         )
 
         with pytest.raises(ToolError):
@@ -302,30 +305,6 @@ class TestCustomBackup:
             ),
             pytest.param(
                 True,
-                {"include_database": True},
-                ["set include_homeassistant=true with it"],
-                id="database-alone",
-            ),
-            pytest.param(
-                True,
-                {"include_all_addons": True, "include_addons": ["core_ssh"]},
-                ["exclude each other"],
-                id="all-and-some-apps",
-            ),
-            pytest.param(
-                False,
-                {"include_homeassistant": True, "include_folders": ["share"]},
-                ["need a Supervisor install"],
-                id="core-folders",
-            ),
-            pytest.param(
-                False,
-                {"include_addons": ["core_ssh"]},
-                ["need a Supervisor install"],
-                id="core-apps",
-            ),
-            pytest.param(
-                True,
                 {"include_addons": ["core_mosquitto", "core_nope"]},
                 ["apps not installed: core_nope"],
                 id="app-not-installed",
@@ -353,6 +332,50 @@ class TestCustomBackup:
         assert ErrorCode.VALIDATION_INVALID_PARAMETER.value in str(exc_info.value)
         for reason in reasons:
             assert reason in str(exc_info.value)
+        assert await backup_install.listed() == {}
+
+    @pytest.mark.parametrize(
+        ("supervised", "given", "core_says"),
+        [
+            pytest.param(
+                True,
+                {"include_database": True},
+                "Cannot create a backup with database but without Home Assistant",
+                id="database-alone",
+            ),
+            pytest.param(
+                True,
+                {"include_all_addons": True, "include_addons": ["core_mosquitto"]},
+                "Cannot include all addons and specify specific addons",
+                id="all-and-some-apps",
+            ),
+            pytest.param(
+                False,
+                {"include_homeassistant": True, "include_folders": ["share"]},
+                "Addons and folders are not supported by core backup",
+                id="core-folders",
+            ),
+        ],
+    )
+    async def test_a_selection_home_assistant_refuses_gets_its_refusal(
+        self,
+        core_client: HomeAssistantClient,
+        backup_install: BackupInstall,
+        supervised: bool,
+        given: dict[str, Any],
+        core_says: str,
+    ) -> None:
+        """Core's backup manager judges the parts, not a copy of its rules."""
+        if supervised:
+            await backup_install.supervisor()
+        else:
+            await backup_install.core()
+        await backup_install.configure(password=PASSWORD)
+
+        with pytest.raises(ToolError) as exc_info:
+            await create_backup(core_client, **given)
+
+        assert core_says in str(exc_info.value)
         assert await backup_install.listed() == {}
 
     async def test_unreadable_app_list_starts_no_backup(
