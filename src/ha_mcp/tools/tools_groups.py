@@ -321,10 +321,10 @@ class GroupTools:
         not a restart.
 
         Core creates group.<object_id> when it does not exist (members from entities or
-        add_entities) and updates it otherwise. An update reports Core's `auto` for the
-        group as it was before the write, as ha_config_list_groups does: false for a
-        group group.set did not create, such as a YAML group, which group.reload
-        rebuilds from YAML without this change. entities, add_entities, and remove_entities
+        add_entities) and updates it otherwise. An update returns the group's `auto`
+        attribute from before the write, as ha_config_list_groups reports it; it is
+        false for a YAML group, and group.reload rebuilds a YAML group without this
+        change. entities, add_entities, and remove_entities
         are mutually exclusive.
 
         EXAMPLES:
