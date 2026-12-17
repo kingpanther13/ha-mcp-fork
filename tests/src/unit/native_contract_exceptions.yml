@@ -5036,11 +5036,6 @@ exceptions:
   symbol: EntityTools.ha_remove_entity
   expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"Entity ''{entity_id}'' not found in registry", context={''entity_id'': entity_id, ''ha_error_code'': ''not_found''}, suggestions=[''Use ha_search() to find valid entity IDs'', ''The entity may have already been removed''])'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_entities.py
-  rule: core-value
-  symbol: _validate_enabled_constraint
-  expr: ('automation', 'script')
-  reason: 'HA-MCP safeguard (#794/#796): agents reached for a registry disable to switch an automation off; these are the domains that guardrail covers, not a Core rule.'
 - path: src/ha_mcp/tools/tools_filesystem.py
   rule: refusal
   symbol: FilesystemTools.ha_delete_file
