@@ -47,6 +47,12 @@ _OBJECT_ID_DESCRIPTION = (
 
 
 @no_component_only
+def _auto(state: dict[str, Any]) -> bool:
+    """Core's ``auto`` attribute of a group's state, which Core sets only on a
+    group group.set created."""
+    return bool((state.get("attributes") or {}).get("auto"))
+
+
 async def _rest_states(client: Any) -> list[dict[str, Any]]:
     """Core's REST states, whose last_reported can lag."""
     states: list[dict[str, Any]] = await client.get_states()
@@ -315,7 +321,10 @@ class GroupTools:
         not a restart.
 
         Core creates group.<object_id> when it does not exist (members from entities or
-        add_entities) and updates it otherwise. entities, add_entities, and remove_entities
+        add_entities) and updates it otherwise. An update reports Core's `auto` for the
+        group as it was before the write, as ha_config_list_groups does: false for a
+        group group.set did not create, such as a YAML group, which group.reload
+        rebuilds from YAML without this change. entities, add_entities, and remove_entities
         are mutually exclusive.
 
         EXAMPLES:
@@ -363,13 +372,8 @@ class GroupTools:
                         "members; remove_entities had nothing to remove."
                     )
                 ]
-            if existing is not None and not existing.get("attributes", {}).get("auto"):
-                result["warnings"] = [
-                    (
-                        f"{entity_id} is defined in YAML: group.reload and a restart "
-                        "rebuild it from YAML and drop this change."
-                    )
-                ]
+            if existing is not None:
+                result["auto"] = _auto(existing)
             if wait:
                 try:
                     registered = await wait_for_entity_registered(
@@ -446,7 +450,8 @@ class GroupTools:
         **WARNING:**
         - Removing a group used in automations may cause those automations to fail.
         - Groups defined in YAML can be removed at runtime but come back on group.reload
-          or a restart.
+          or a restart. The result's `auto` is Core's, as ha_config_list_groups reports
+          it: false for such a group.
         - This only removes old-style groups, not platform-specific groups.
         """
         try:
@@ -478,14 +483,7 @@ class GroupTools:
                 )
             await self._call_group_service("remove", {"object_id": object_id})
 
-            result: dict[str, Any] = {}
-            if not existing.get("attributes", {}).get("auto"):
-                result["warnings"] = [
-                    (
-                        f"{entity_id} is defined in YAML: group.reload and a restart "
-                        "bring it back."
-                    )
-                ]
+            result: dict[str, Any] = {"auto": _auto(existing)}
             if wait:
                 await verify_entity_removed(self._client, entity_id, result)
 
