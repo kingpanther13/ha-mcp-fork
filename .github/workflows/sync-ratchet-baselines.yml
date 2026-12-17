@@ -1,10 +1,11 @@
 name: Sync Ratchet Baselines
 
-# Pull requests only check the module-size and duplicate-code ratchets against
-# their baselines and never edit them: every pull request touching a listed
-# file would otherwise rewrite the same two files and conflict with the next.
-# After a merge this lowers the size baseline and rewrites the duplicate-code
-# baseline to master's files, and commits them.
+# Pull requests only check the module-size, duplicate-code and native-contract
+# ratchets against their baselines and never edit them: every pull request
+# touching a listed file would otherwise rewrite the same files and conflict
+# with the next. After a merge this lowers the size baseline, rewrites the
+# duplicate-code baseline to master's files, drops the native-contract entries
+# whose copy is gone, and commits them.
 on:
   push:
     branches: [master]
@@ -47,7 +48,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    timeout-minutes: 5
+    # uv sync --dev installs Core for the native-contract scan.
+    timeout-minutes: 15
 
     steps:
     - name: Generate GitHub App token
@@ -68,16 +70,22 @@ jobs:
         # Use app token to bypass branch protection ruleset
         token: ${{ steps.app-token.outputs.token || secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
-    - name: Set up Python
-      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+    - name: Install uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
-        python-version: '3.14'
+        # renovate: datasource=github-releases depName=astral-sh/uv
+        version: "0.13.11"
 
-    # Both scripts use only the standard library. A push rejected as a
+    # The native-contract scan reads Core's vocabularies from the installed
+    # Core, so the dev group is installed as Fast Checks installs it.
+    - name: Install dependencies
+      run: uv sync --dev
+
+    # A push rejected as a
     # non-fast-forward means another merge landed after this checkout: its
     # files can be larger than the entries computed here while staying under
     # the entries it merged against, and the sync never raises an entry. So
-    # each retry resets to the latest master and recomputes both baselines
+    # each retry resets to the latest master and recomputes the baselines
     # from its files, rather than rebasing values computed from an older tree.
     - name: Lower the baselines, commit and push
       run: |
@@ -85,13 +93,14 @@ jobs:
         git config user.email "github-actions[bot]@users.noreply.github.com"
         for attempt in 1 2 3 4 5; do
           status=0
-          python scripts/module_size_ratchet.py || status=1
-          python scripts/duplicate_code_ratchet.py || status=1
+          uv run python scripts/module_size_ratchet.py || status=1
+          uv run python scripts/duplicate_code_ratchet.py || status=1
+          uv run python scripts/native_contract_ratchet.py || status=1
           if [ "$status" -ne 0 ]; then
             echo "::error::A ratchet script failed: master breaks a ratchet, or the script crashed (see the output above). Nothing synced."
             exit 1
           fi
-          git add tests/src/unit/module_size_baseline.json tests/src/unit/duplicate_code_baseline.json
+          git add tests/src/unit/module_size_baseline.json tests/src/unit/duplicate_code_baseline.json tests/src/unit/native_contract_baseline.json
           if git diff --staged --quiet; then
             echo "No baseline changes to sync."
             exit 0
