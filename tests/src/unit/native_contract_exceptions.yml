@@ -1286,6 +1286,21 @@ exceptions:
   symbol: configure_update_backup_settings
   expr: create_error_response(ErrorCode.CONNECTION_FAILED, f'Home Assistant did not answer the settings change ({err}); it may have been applied', suggestions=["Read the settings with ha_manage_backup(scope='snapshot', action='list') before retrying"])
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/best_practice_checker.py
+  rule: core-value
+  symbol: _check_triggers
+  expr: platform == 'template'
+  reason: Picks the template triggers HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) runs its own anti-pattern detectors on; it only warns and Core still validates the write.
+- path: src/ha_mcp/tools/best_practice_checker.py
+  rule: core-value
+  symbol: check_automation_config
+  expr: ('variables', 'trigger_variables')
+  reason: The two blocks whose key order HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) inspects; it only warns and Core still validates the write.
+- path: src/ha_mcp/tools/best_practice_checker.py
+  rule: string-list
+  symbol: <module>
+  expr: _SERVICE_KEYS = ('service', 'action')
+  reason: HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) reads the config as the caller wrote it, before Core renames service to action, to find a templated action name; it only warns and Core still validates the write.
 - path: src/ha_mcp/tools/best_practice_variables.py
   rule: string-list
   symbol: <module>
