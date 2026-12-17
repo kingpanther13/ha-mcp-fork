@@ -881,11 +881,6 @@ exceptions:
   symbol: <module>
   expr: '{''device'', ''entity''}'
   reason: HA-MCP's own backup kinds, not selector names.
-- path: src/ha_mcp/client/admin_routes.py
-  rule: string-list
-  symbol: <module>
-  expr: '_ANY_METHOD = frozenset({''GET'', ''POST'', ''PUT'', ''PATCH'', ''DELETE''})'
-  reason: 'HTTP request methods (RFC 9110), the any-method wildcard of HA-MCP''s own admin-route gate (#2546); Core marks require_admin with no readable attribute and serves no list of admin routes.'
 - path: src/ha_mcp/client/rest_client.py
   rule: string-list
   symbol: <module>
