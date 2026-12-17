@@ -76,7 +76,7 @@ def _refuse_new_repeats(
                 f"twice: {', '.join(repeats)}",
                 context={"mode": "set", "dry_run": dry_run, "repeats": repeats},
                 suggestions=[
-                    "Each device of a list has its own meter and power sensor, as in Settings > Energy",
+                    "Give each device of a list its own meter and power sensor",
                 ],
             )
         )

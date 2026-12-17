@@ -13,7 +13,6 @@ from typing import Literal
 
 from .._version import is_running_in_addon
 from ..errors import ErrorCode, create_error_response
-from .app_supervisor_calls import _is_valid_supervisor_slug
 from .helpers import raise_tool_error
 
 DEFAULT_LIMIT = 50
@@ -26,6 +25,9 @@ SUPERVISOR_SEARCH_WINDOW_LINES = 2000
 MAX_LIMIT = 500
 # One Supervisor service or app name, as the component's commands accept it.
 SLUG_PATTERN = r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
+# Characters that take an app slug out of its one segment of the log path,
+# on Core's proxy route and on Supervisor's own; Supervisor judges the rest.
+_PATH_DELIMITERS = ("/", "\\", "?", "#", "%")
 
 
 def _coerce_limit(
@@ -165,20 +167,22 @@ def _validate_log_slug(source: str, slug: str | None) -> None:
                 ],
             )
         )
-    elif source == "supervisor" and slug and not _is_valid_supervisor_slug(slug):
-        # The slug is one segment of the app's log path, so it is checked as the
-        # app tools check theirs.
+    elif source == "supervisor" and slug and _leaves_its_segment(slug):
         raise_tool_error(
             create_error_response(
                 ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"Invalid app slug '{slug}': use only ASCII letters, numbers, "
-                "hyphens, underscores and periods, and not '.' or '..' alone",
+                f"The slug '{slug}' would not stay one segment of the app's log "
+                "path: it is '.' or '..', or holds / \\ ? # or %",
                 suggestions=[
                     "Provide the app (add-on) slug, e.g. slug='core_mosquitto'",
                     "Use ha_get_app() to list installed app slugs",
                 ],
             )
         )
+
+
+def _leaves_its_segment(slug: str) -> bool:
+    return slug in {".", ".."} or any(c in slug for c in _PATH_DELIMITERS)
 
 
 def _addon_auth_error_suggestions() -> list[str]:
