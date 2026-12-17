@@ -428,23 +428,23 @@ class TestHomeZone:
     @pytest.mark.parametrize(
         "other", [{"name": "Castle"}, {"icon": "mdi:castle"}, {"passive": True}]
     )
-    async def test_another_home_zone_field_is_refused_before_the_write(
+    async def test_a_field_cores_settings_do_not_take_is_refused_by_core(
         self,
         hass: HomeAssistant,
         office_client: HomeAssistantClient,
         other: dict[str, Any],
     ) -> None:
+        """Core's config/core/update schema says what the home zone takes, and
+        refuses the whole update for a key it lacks."""
         radius = hass.config.radius
-        with (
-            sent_messages(office_client) as spy,
-            pytest.raises(ToolError) as exc_info,
-        ):
+        with pytest.raises(ToolError) as exc_info:
             await ZoneTools(office_client).ha_set_zone(
                 zone_id="zone.home", radius=250, **other
             )
 
-        assert error_of(exc_info)["code"] == "VALIDATION_FAILED"
-        assert _sent(spy, "config/core/update") == []
+        error = error_of(exc_info)
+        assert error["code"] == "VALIDATION_INVALID_PARAMETER"
+        assert next(iter(other)) in error["message"]
         assert hass.config.radius == radius
 
     async def test_core_refuses_a_home_zone_value_it_does_not_take(
