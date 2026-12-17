@@ -376,19 +376,17 @@ class TestZoneWrites:
         assert "passive" not in create
 
     @pytest.mark.parametrize("zone_id", [None, "office"])
-    async def test_blank_name_is_refused(
+    async def test_a_blank_name_goes_to_core_as_given(
         self, office_client: HomeAssistantClient, zone_id: str | None
     ) -> None:
-        with (
-            sent_messages(office_client) as spy,
-            pytest.raises(ToolError) as exc_info,
-        ):
+        """Core's zone schema judges the name; the tool sends it as given."""
+        with sent_messages(office_client) as spy:
             await ZoneTools(office_client).ha_set_zone(
-                name="  ", latitude=52.5, longitude=13.4, zone_id=zone_id
+                name="  ", latitude=52.5, longitude=13.4, zone_id=zone_id, wait=False
             )
 
-        assert "name cannot be blank" in error_of(exc_info)["message"]
-        assert _sent(spy, "zone/create") == [] and _sent(spy, "zone/update") == []
+        (write,) = _sent(spy, "zone/create") + _sent(spy, "zone/update")
+        assert write["name"] == "  "
 
 
 class TestHomeZone:
