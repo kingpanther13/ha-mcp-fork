@@ -443,6 +443,16 @@ exceptions:
   reason: HA-MCP's own report of what the tool did.
 - path: custom_components/ha_mcp_tools/file_post_action.py
   rule: result-prose
+  symbol: _custom_template_action
+  expr: result['warnings'] = [f"Home Assistant's template loader holds no {name} after the reload, so templates cannot import it."]
+  reason: Discloses what Core's template loader holds after the reload (helpers.template HassLoader.sources), read back, not a rule of its own.
+- path: custom_components/ha_mcp_tools/file_post_action.py
+  rule: result-prose
+  symbol: _dashboard_action
+  expr: '{''warnings'': [f"No YAML dashboard names {rel_path} as its file (files a dashboard !includes were not checked); ha_config_set_yaml adds one under yaml_path ''lovelace.dashboards.<url_path>''."]}'
+  reason: Discloses that none of the dashboards Core loaded is served from the file, and what went unchecked; the pointer names HA-MCP's own tool.
+- path: custom_components/ha_mcp_tools/file_post_action.py
+  rule: result-prose
   symbol: after_file_delete
   expr: '{''warnings'': [f"The dashboard resources {'', ''.join(urls)} load {normalized} and fail in the browser until it is restored or they are removed (ha_config_delete_dashboard_resource)."]}'
   reason: HA-MCP's own report of what the tool did.
@@ -456,6 +466,11 @@ exceptions:
   symbol: after_file_delete
   expr: '{''warnings'': [f''The dashboard resources could not be read, so whether one still loads {normalized} is unknown; the Home Assistant log has the error.'']}'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: custom_components/ha_mcp_tools/file_post_action.py
+  rule: result-prose
+  symbol: after_file_write
+  expr: '{''warnings'': [f"Home Assistant''s HTTP server has no /local/ route, so /local/{normalized[4:]} is not served; check again after ha_restart."]}'
+  reason: Discloses that Core's HTTP router serves no /local/ route, read from hass.http; the pointer names HA-MCP's own tool.
 - path: custom_components/ha_mcp_tools/file_post_action.py
   rule: string-list
   symbol: <module>

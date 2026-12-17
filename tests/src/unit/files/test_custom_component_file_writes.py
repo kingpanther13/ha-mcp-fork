@@ -277,7 +277,7 @@ class TestAfterFileWrite:
     async def test_a_theme_is_reloaded(self, hass: HomeAssistant, path: str) -> None:
         reload_calls = async_mock_service(hass, "frontend", "reload_themes")
 
-        info = await file_post_action.after_file_write(hass, path, 10)
+        info = await file_post_action.after_file_write(hass, path)
 
         assert len(reload_calls) == 1
         assert reload_calls[0].data == {}
@@ -299,9 +299,7 @@ class TestAfterFileWrite:
             homeassistant_services, "async_load_custom_templates", fail_reload
         )
 
-        info = await file_post_action.after_file_write(
-            hass, "custom_templates/x.jinja", 1
-        )
+        info = await file_post_action.after_file_write(hass, "custom_templates/x.jinja")
 
         assert info["post_action"] == "reload_available"
         assert info["reload_service"] == "homeassistant.reload_custom_templates"
@@ -312,9 +310,7 @@ class TestAfterFileWrite:
         await _write_template(hass, "custom_templates/sub/rev.jinja")
 
         info = await file_post_action.after_file_write(
-            hass,
-            "custom_templates/sub/rev.jinja",
-            MAX_CUSTOM_TEMPLATE_SIZE,
+            hass, "custom_templates/sub/rev.jinja"
         )
 
         assert info == {
@@ -335,9 +331,7 @@ class TestAfterFileWrite:
         assert await async_setup_component(hass, "homeassistant", {})
         await _write_template(hass, f"custom_templates/{name}", size)
 
-        info = await file_post_action.after_file_write(
-            hass, f"custom_templates/{name}", size
-        )
+        info = await file_post_action.after_file_write(hass, f"custom_templates/{name}")
 
         assert info["post_action"] == "reload_performed"
         assert info["reload_service"] == "homeassistant.reload_custom_templates"
@@ -368,11 +362,7 @@ class TestAfterFileWrite:
             },
         )
 
-        info = await file_post_action.after_file_write(
-            hass,
-            "dashboards/rev.yaml",
-            10,
-        )
+        info = await file_post_action.after_file_write(hass, "dashboards/rev.yaml")
 
         assert [row["url_path"] for row in info["dashboards"]] == ["rev-2976"]
         assert info["dashboards"][0]["mode"] == "yaml"
@@ -384,11 +374,7 @@ class TestAfterFileWrite:
     ) -> None:
         assert await async_setup_component(hass, "lovelace", {"lovelace": {}})
 
-        info = await file_post_action.after_file_write(
-            hass,
-            "dashboards/rev.yaml",
-            10,
-        )
+        info = await file_post_action.after_file_write(hass, "dashboards/rev.yaml")
 
         assert "No YAML dashboard names dashboards/rev.yaml" in info["warnings"][0]
 
@@ -401,9 +387,7 @@ class TestAfterFileWrite:
         await _write_template(hass, "custom_templates/rev.jinja")
         path = str(Path(hass.config.config_dir) / "custom_templates" / "rev.jinja")
 
-        info = await file_post_action.after_file_write(
-            hass, path, MAX_CUSTOM_TEMPLATE_SIZE
-        )
+        info = await file_post_action.after_file_write(hass, path)
 
         assert info == {
             "post_action": "reload_performed",
@@ -415,11 +399,7 @@ class TestAfterFileWrite:
     ) -> None:
         """Without Core's dashboards nothing was checked, so nothing is said."""
 
-        info = await file_post_action.after_file_write(
-            hass,
-            "dashboards/rev.yaml",
-            10,
-        )
+        info = await file_post_action.after_file_write(hass, "dashboards/rev.yaml")
 
         assert info == {}
 
@@ -432,7 +412,7 @@ class TestAfterFileWrite:
             (Path(hass.config.config_dir) / "www").mkdir()
         assert await async_setup_component(hass, "frontend", {})
 
-        info = await file_post_action.after_file_write(hass, "www/sub/card.js", 1)
+        info = await file_post_action.after_file_write(hass, "www/sub/card.js")
 
         if www_at_start:
             assert info == {}
@@ -447,7 +427,7 @@ class TestAfterFileWrite:
     ) -> None:
         reload_calls = async_mock_service(hass, "frontend", "reload_themes")
 
-        assert await file_post_action.after_file_write(hass, path, 1) == {}
+        assert await file_post_action.after_file_write(hass, path) == {}
         assert reload_calls == []
 
 
