@@ -2892,7 +2892,7 @@ def _build_write_file_handler(
             "modified": modified_dt.isoformat(),
             "created": is_new,
             "message": f"File {'created' if is_new else 'updated'} successfully",
-            **(await after_file_write(hass, rel_path, size)),
+            **(await after_file_write(hass, rel_path)),
         }
 
     return handle_write_file
