@@ -267,6 +267,11 @@ exceptions:
 - path: custom_components/ha_mcp_tools/automation_config.py
   rule: core-value
   symbol: <module>
+  expr: ('automation', 'script')
+  reason: The domains the component's lookup command serves (its own domain field); each selects its own Core parts (automation's readers or the script integration's), and Core keeps no list of them.
+- path: custom_components/ha_mcp_tools/automation_config.py
+  rule: core-value
+  symbol: <module>
   expr: ('entity_id', 'unique_id')
   reason: The fields the component's own lookup command reads from its message, not registry fields.
 - path: custom_components/ha_mcp_tools/automation_config.py
@@ -277,8 +282,18 @@ exceptions:
 - path: custom_components/ha_mcp_tools/automation_config.py
   rule: string-list
   symbol: <module>
+  expr: _DOMAINS = ('automation', 'script')
+  reason: The domains the component's lookup command serves (its own domain field); each selects its own Core parts (automation's readers or the script integration's), and Core keeps no list of them.
+- path: custom_components/ha_mcp_tools/automation_config.py
+  rule: string-list
+  symbol: <module>
   expr: _KINDS = ('trigger', 'condition')
   reason: Picks which of Core's two description readers (triggers or conditions) the describe command calls.
+- path: custom_components/ha_mcp_tools/automation_config.py
+  rule: string-list
+  symbol: <module>
+  expr: _REFERENCES = ('entities', 'devices', 'areas', 'floors', 'labels')
+  reason: The lookup command's own references result keys, each naming the Core reader <kind>_in_<domain> it calls; Core keeps these as separate functions with no list of them.
 - path: custom_components/ha_mcp_tools/blueprint_checks.py
   rule: string-list
   symbol: <module>
@@ -309,11 +324,41 @@ exceptions:
   symbol: <module>
   expr: _MARKERS = ('["reauth","reconfigure"]', 'migration_error:"error"')
   reason: Source strings that find the frontend's own module in the installed build (frontend_build.py).
+- path: custom_components/ha_mcp_tools/config_file_items.py
+  rule: core-value
+  symbol: <module>
+  expr: ('automation', 'scene', 'script')
+  reason: 'HA-MCP enforce-mode policy: the item kinds whose hidden definitions a config file can hold, each keyed its own way (no native marker).'
+- path: custom_components/ha_mcp_tools/config_file_items.py
+  rule: string-list
+  symbol: <module>
+  expr: _DOMAINS = ('automation', 'scene', 'script')
+  reason: 'HA-MCP enforce-mode policy: the item kinds whose hidden definitions a config file can hold, each keyed its own way (no native marker).'
 - path: custom_components/ha_mcp_tools/config_flow_text.py
   rule: string-list
   symbol: <module>
   expr: _NO_ASCII_SENTENCE_SPACE = frozenset({'zh', 'ja'})
   reason: 'HA-MCP text joining: languages written without a space between sentences.'
+- path: custom_components/ha_mcp_tools/config_keys.py
+  rule: core-value
+  symbol: <module>
+  expr: ('automation', 'script')
+  reason: The domains the component's config_keys command serves (its own domain field); each selects which Core schema it reads, and Core keeps no list of them.
+- path: custom_components/ha_mcp_tools/config_keys.py
+  rule: string-list
+  symbol: <module>
+  expr: DOMAINS = ('automation', 'script')
+  reason: The domains the component's config_keys command serves (its own domain field); each selects which Core schema it reads, and Core keeps no list of them.
+- path: custom_components/ha_mcp_tools/config_references.py
+  rule: core-value
+  symbol: <module>
+  expr: ('automation', 'script', 'scene')
+  reason: The config kinds the component's config_references command validates (its own kind field); each selects its own Core validator, and Core keeps no list of them.
+- path: custom_components/ha_mcp_tools/config_references.py
+  rule: string-list
+  symbol: <module>
+  expr: _KINDS = ('automation', 'script', 'scene')
+  reason: The config kinds the component's config_references command validates (its own kind field); each selects its own Core validator, and Core keeps no list of them.
 - path: custom_components/ha_mcp_tools/const.py
   rule: core-value
   symbol: <module>
@@ -1597,6 +1642,11 @@ exceptions:
 - path: src/ha_mcp/tools/config_file_visibility.py
   rule: string-list
   symbol: <module>
+  expr: _CORE_FORMATTED = frozenset({'created', 'breaks_in_ha_version', 'dismissed_version', 'severity', 'level'})
+  reason: 'HA-MCP enforce-mode filter: the fields of Core''s repair and log rows its hidden-name text scan skips, as their values come from Core''s clock, version scheme or severity scale (no native marker).'
+- path: src/ha_mcp/tools/config_file_visibility.py
+  rule: string-list
+  symbol: <module>
   expr: '_LOAD_ERROR_SUGGESTIONS = [''Fix the error in details: a whole-file ha_write_file, a confirmed ha_delete_file and a ha_manage_backup restore still run while the configuration does not load'', ''Or turn off enforce mode in the ha-mcp settings UI (Entity Visibility tab)'']'
   reason: HA-MCP's own suggestions and result keys.
 - path: src/ha_mcp/tools/config_file_visibility.py
@@ -2329,6 +2379,11 @@ exceptions:
   symbol: set_registry_wide
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'expose_new_entities names no assistant; nothing to change.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/entity_removal.py
+  rule: core-value
+  symbol: _stored_helper_note
+  expr: platform == 'zone'
+  reason: Names HA-MCP's own dedicated tool (ha_remove_zone) for a stored zone; which HA-MCP tool removes an item is HA-MCP's tool layout.
 - path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
   symbol: reject_name_with_use_device_name
@@ -3269,6 +3324,11 @@ exceptions:
   symbol: run_script_sequence
   expr: '{''warnings'': ["Check the actions'' effects before sending them again: a second run would repeat any step the first one has already done."]}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/script_sequence_run.py
+  rule: string-list
+  symbol: <module>
+  expr: _PAYLOAD_KEYS = frozenset({'data', 'data_template', 'event_data', 'event_data_template', 'variables', 'for_each'})
+  reason: 'HA-MCP safety guard for run_sequence (ha_call_service''s policy): the action-name walk skips these data positions and descends into every other key, so a new Core key can only add a refusal; Core has no marker for them.'
 - path: src/ha_mcp/tools/search/component.py
   rule: result-prose
   symbol: _component_listing_metadata
@@ -4914,6 +4974,11 @@ exceptions:
   symbol: EnergyTools._set_prefs
   expr: '{''message'': ''Energy prefs updated.''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_entities.py
+  rule: core-value
+  symbol: _validate_enabled_constraint
+  expr: ('automation', 'script')
+  reason: 'HA-MCP safeguard (#794/#796): agents reached for a registry disable to switch an automation off; these are the domains that guardrail covers, not a Core rule.'
 - path: src/ha_mcp/tools/tools_entities.py
   rule: refusal
   symbol: EntityTools._bulk_remove_entities
