@@ -455,7 +455,7 @@ class TestThemeEditHandler:
 
         assert result["success"] is False
         assert result["error_code"] == "file_unsupported"
-        assert "(mine)" in result["error"]
+        assert "frontend: themes:" in result["error"]
         assert not (tmp_path / "themes" / "dark.yaml").exists()
 
     async def test_a_theme_file_frontend_themes_includes_is_written(
