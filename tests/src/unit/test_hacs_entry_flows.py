@@ -353,7 +353,7 @@ class TestConnectGitHub:
         tools: HacsTools,
     ) -> None:
         """The Marketplace answers nothing after a reload that failed: the
-        call says what the reload ended in, not that it did not answer yet."""
+        call passes on the state and the reason Core gives the entry."""
         entry = await self._signing_in(hass, aioclient_mock, hass_storage, CONFIRMED)
         try:
             flow_id = await self._flow_id(tools)
@@ -369,9 +369,11 @@ class TestConnectGitHub:
             await hass.config_entries.async_unload(entry.entry_id)
 
         failed = ConfigEntryState.SETUP_ERROR.value
+        reason = "GitHub refused the token"
         assert outcome["data"]["github_connected"] is None
         assert outcome["data"]["entry_state"] == failed
-        assert any(failed in w for w in outcome["warnings"])
+        assert outcome["data"]["entry_reason"] == reason
+        assert any(failed in w and reason in w for w in outcome["warnings"])
 
     @pytest.mark.parametrize("fault", ["unanswered", "dropped"])
     async def test_a_finished_sign_in_whose_status_read_gets_no_answer_says_so(
