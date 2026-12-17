@@ -16,7 +16,11 @@ from pytest_homeassistant.common import async_mock_service
 
 from custom_components.ha_mcp_tools.file_ops import file_lock, write_text_atomic
 
+from .._config_dir_yaml import write_config_files
 from .._edit_yaml import EditYaml, make_edit_yaml
+
+# Core loads themes only from what ``frontend: themes:`` reads.
+_THEMES_FOLDER = "frontend:\n  themes: !include_dir_merge_named themes\n"
 
 
 @pytest.fixture
@@ -380,14 +384,17 @@ class TestThemeEditHandler:
         assert result["success"] is False
         assert "not allowed" in result["error"]
 
-    async def test_theme_dotfile_basename_rejected(self, edit_yaml: EditYaml) -> None:
+    async def test_theme_dotfile_basename_rejected(
+        self, hass: HomeAssistant, edit_yaml: EditYaml
+    ) -> None:
         """A dotfile theme basename is rejected before write.
 
-        ``themes/.hidden.yaml`` matches the ``themes/*.yaml`` allowlist, but
-        HA's ``!include_dir_merge_named`` skips dot-prefixed files, so writing
-        it would report a phantom ``reload_performed`` for a theme that never
-        loads.
+        ``themes/.hidden.yaml`` is in the folder ``frontend: themes:`` binds,
+        but HA's ``!include_dir_merge_named`` skips dot-prefixed files, so
+        writing it would report a phantom ``reload_performed`` for a theme that
+        never loads.
         """
+        await write_config_files(hass, {"configuration.yaml": _THEMES_FOLDER})
         result = await edit_yaml(
             {
                 "file": "themes/.hidden.yaml",
@@ -402,16 +409,17 @@ class TestThemeEditHandler:
         assert "skips '.hidden.yaml'" in result["error"]
 
     async def test_theme_dot_prefixed_directory_rejected(
-        self, edit_yaml: EditYaml
+        self, hass: HomeAssistant, edit_yaml: EditYaml
     ) -> None:
         """A theme file under a dot-prefixed subdirectory is rejected.
 
-        ``themes/.foo/bar.yaml`` matches ``themes/*.yaml`` (fnmatch ``*`` spans
-        ``/``) and its basename ``bar.yaml`` is not a dotfile, but HA's
-        ``_find_files`` prunes dot-prefixed directories from the walk, so the
-        theme never loads — the same phantom ``reload_performed`` the basename
-        guard catches, one directory level up.
+        ``themes/.foo/bar.yaml`` is under the bound folder and its basename
+        ``bar.yaml`` is not a dotfile, but HA's ``_find_files`` prunes
+        dot-prefixed directories from the walk, so the theme never loads — the
+        same phantom ``reload_performed`` the basename guard catches, one
+        directory level up.
         """
+        await write_config_files(hass, {"configuration.yaml": _THEMES_FOLDER})
         result = await edit_yaml(
             {
                 "file": "themes/.foo/bar.yaml",
@@ -424,6 +432,57 @@ class TestThemeEditHandler:
 
         assert result["success"] is False
         assert "skips '.foo'" in result["error"]
+
+    async def test_a_theme_file_frontend_themes_does_not_read_is_refused(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """Core loads themes only from what ``frontend: themes:`` reads, so a
+        theme written anywhere else would never show up."""
+        await write_config_files(
+            hass,
+            {"configuration.yaml": _THEMES_FOLDER.replace(" themes\n", " mine\n")},
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "add",
+                "yaml_path": "dark",
+                "content": "primary-color: red",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is False
+        assert result["error_code"] == "file_unsupported"
+        assert "frontend: themes:" in result["error"]
+        assert not (tmp_path / "themes" / "dark.yaml").exists()
+
+    async def test_a_theme_file_frontend_themes_includes_is_written(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """``!include`` reads a file whatever its name; only the
+        ``!include_dir_*`` walk skips a dot-prefixed one."""
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": "frontend:\n  themes: !include themes/.all.yaml\n",
+                "themes/.all.yaml": "dark:\n  primary-color: red\n",
+            },
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/.all.yaml",
+                "action": "add",
+                "yaml_path": "light",
+                "content": "primary-color: white",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert "light:" in (tmp_path / "themes" / ".all.yaml").read_text()
 
     async def test_theme_mid_name_dot_allowed(
         self, edit_yaml: EditYaml, tmp_path: Path

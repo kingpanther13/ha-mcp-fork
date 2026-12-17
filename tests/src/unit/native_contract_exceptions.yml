@@ -221,11 +221,6 @@ exceptions:
   symbol: _walk_lovelace_dashboards
   expr: '{''error'': ''lovelace.dashboards.<url_path> content must be a YAML mapping''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: custom_components/ha_mcp_tools/__init__.py
-  rule: result-prose
-  symbol: _check_edit_yaml_containment
-  expr: '{''error'': f"Theme path ''{rel_path}'' would not be loaded: Home Assistant''s YAML loader skips ''{skipped[0]}''."}'
-  reason: 'Passes on the verdict of Core''s YAML loader: the path segment its !include_dir_* walk skips (annotatedyaml.loader._is_file_valid).'
 - path: custom_components/ha_mcp_tools/app_details.py
   rule: string-list
   symbol: <module>
@@ -286,11 +281,6 @@ exceptions:
   symbol: <module>
   expr: _DOMAINS = ('automation', 'script')
   reason: The domains the component's lookup command serves (its own domain field); each selects its own Core parts (automation's readers or the script integration's), and Core keeps no list of them.
-- path: custom_components/ha_mcp_tools/automation_config.py
-  rule: string-list
-  symbol: <module>
-  expr: _REFERENCES = ('entities', 'devices', 'areas', 'floors', 'labels')
-  reason: The lookup command's own references result keys, each naming the Core reader <kind>_in_<domain> it calls; Core keeps these as separate functions with no list of them.
 - path: custom_components/ha_mcp_tools/blueprint_checks.py
   rule: string-list
   symbol: <module>
