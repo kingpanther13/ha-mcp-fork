@@ -131,6 +131,12 @@ _COMPONENT_BODY_SEARCH_TYPES: frozenset[str] = frozenset(
 )
 
 
+# What ``load_hidden_set`` says on the legacy route for the same failure.
+_VISIBILITY_UNLOADED_WARNING = (
+    "Entity visibility config could not be loaded; the filter is disabled."
+)
+
+
 # The ``search_types`` value the component's ``search`` command cannot serve;
 # the dashboards leg serves it instead (issue #2289).
 _DASHBOARD_SEARCH_TYPE = "dashboard"
@@ -656,21 +662,22 @@ class ComponentSearchMixin(LegacySearchMixin):
 
     async def _resolve_component_search_visibility(
         self,
-    ) -> tuple[bool, VisibilityWire | None]:
-        """Decide the ha_search route under the entity-visibility gate.
+    ) -> tuple[VisibilityWire | None, list[str]]:
+        """The component search's ``visibility`` param and its warnings.
 
-        Returns ``(route_component, visibility_param)`` for a caller that has
-        already confirmed the component advertises ``search``:
+        For a caller that has already confirmed the component advertises
+        ``search``:
 
-        - filter inactive → ``(True, None)``: the plain component search.
-        - filter active and config serialized → ``(True, <wire dict>)`` with
+        - filter inactive → ``(None, [])``: the plain component search.
+        - filter active and config serialized → ``(<wire dict>, [])`` with
           ``allowlist_authorization: True`` (an allow match authorizes past
           category, HA-hidden, and Assist filters) and, in enforce mode,
           ``enforce: True`` (the component omits the config records that
           reference a hidden entity).
-        - config could not be loaded → ``(False, None)``: the legacy path applies
-          the filter server-side before the counts/pagination (fail-closed to
-          legacy, matching ``visibility_state_and_wire``'s fail-closed pairing).
+        - config could not be loaded → ``(None, [warning])``: the filter is
+          off, as ``load_hidden_set`` leaves it on the route for installations
+          without the component, which this one never takes. Enforce mode's
+          middleware keeps its own last good config.
 
         ``visibility_state_and_wire`` loads the config once for both the active
         gate and its wire form, instead of the active check and the wire fetch
@@ -678,12 +685,12 @@ class ComponentSearchMixin(LegacySearchMixin):
         """
         active, visibility, enforce = await visibility_state_and_wire()
         if not active:
-            return True, None
+            return None, []
         if visibility is None:
-            return False, None
+            return None, [_VISIBILITY_UNLOADED_WARNING]
         if enforce:
             visibility["enforce"] = True
-        return True, visibility
+        return visibility, []
 
     async def _ha_search_via_component(
         self,
@@ -698,8 +705,8 @@ class ComponentSearchMixin(LegacySearchMixin):
         response the failure fallback took from the legacy path.
 
         ``visibility`` is the serialized hide config the component applies
-        in-process (``None`` ⇒ no filter: the caller routes here then only
-        when the filter is inactive).
+        in-process (``None`` ⇒ no filter: the filter is inactive, or its
+        config could not be loaded and the caller says so).
 
         A ``search_types`` naming ``dashboard`` splits the work — the command
         serves the surfaces it has, the dashboards leg serves that bucket, and

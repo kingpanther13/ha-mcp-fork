@@ -473,16 +473,16 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
         component_response: dict[str, Any] | None = None
         component_answered = False
         editor_body_notes = _check_editor_body_support(req, caps)
+        visibility_warnings: list[str] = []
         if served:
             (
-                route_component,
                 visibility,
+                visibility_warnings,
             ) = await self._resolve_component_search_visibility()
-            if route_component:
-                (
-                    component_response,
-                    component_answered,
-                ) = await self._ha_search_via_component(req, ctx, visibility=visibility)
+            (
+                component_response,
+                component_answered,
+            ) = await self._ha_search_via_component(req, ctx, visibility=visibility)
 
         response = (
             component_response
@@ -498,6 +498,9 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             and not response.get("entity_total_matches")
             and not response.get("config_total_matches"),
         )
+        # A legacy answer loaded the config again and warns for itself.
+        if component_answered:
+            response.setdefault("warnings", []).extend(visibility_warnings)
         response.setdefault("warnings", []).extend(editor_body_notes + notes)
         _describe_entry_search(response, req, caps, component_answered)
         _describe_helper_search(response, req, caps, component_answered)
