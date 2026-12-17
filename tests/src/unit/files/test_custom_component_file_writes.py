@@ -51,6 +51,17 @@ def _replace_file(path: str, content: str) -> dict[str, str]:
     }
 
 
+async def _write_template(hass: HomeAssistant, rel_path: str, size: int = 1) -> None:
+    """Put a ``size``-byte template file at ``rel_path`` in the config dir."""
+    path = Path(hass.config.path(rel_path))
+
+    def write() -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"x" * size)
+
+    await hass.async_add_executor_job(write)
+
+
 @pytest.fixture
 async def edit_yaml(hass: HomeAssistant) -> EditYaml:
     return await make_edit_yaml(hass)
@@ -298,6 +309,7 @@ class TestAfterFileWrite:
 
     async def test_a_custom_template_is_reloaded(self, hass: HomeAssistant) -> None:
         assert await async_setup_component(hass, "homeassistant", {})
+        await _write_template(hass, "custom_templates/sub/rev.jinja")
 
         info = await file_post_action.after_file_write(
             hass,
@@ -311,30 +323,26 @@ class TestAfterFileWrite:
         }
 
     @pytest.mark.parametrize(
-        ("path", "size", "says"),
-        [
-            ("custom_templates/rev.txt", 10, "*.jinja"),
-            (
-                "custom_templates/rev.jinja",
-                MAX_CUSTOM_TEMPLATE_SIZE + 1,
-                f"over {MAX_CUSTOM_TEMPLATE_SIZE:,} bytes",
-            ),
-        ],
+        ("name", "size"),
+        [("rev.txt", 10), ("rev.jinja", MAX_CUSTOM_TEMPLATE_SIZE + 1)],
         ids=["not-jinja", "too-large"],
     )
-    async def test_a_template_core_skips_is_flagged(
-        self,
-        hass: HomeAssistant,
-        path: str,
-        size: int,
-        says: str,
+    async def test_a_template_cores_loader_did_not_load_is_flagged(
+        self, hass: HomeAssistant, name: str, size: int
     ) -> None:
+        """The reload runs, and a file Core's template loader does not hold
+        after it is named."""
         assert await async_setup_component(hass, "homeassistant", {})
+        await _write_template(hass, f"custom_templates/{name}", size)
 
-        info = await file_post_action.after_file_write(hass, path, size)
+        info = await file_post_action.after_file_write(
+            hass, f"custom_templates/{name}", size
+        )
 
-        assert "post_action" not in info
-        assert says in info["warnings"][0]
+        assert info["post_action"] == "reload_performed"
+        assert info["reload_service"] == "homeassistant.reload_custom_templates"
+        [warning] = info["warnings"]
+        assert name in warning
 
     async def test_a_dashboard_file_names_its_dashboard(
         self, hass: HomeAssistant
@@ -390,6 +398,7 @@ class TestAfterFileWrite:
     ) -> None:
         """A custom directory can name the config dir by its absolute path."""
         assert await async_setup_component(hass, "homeassistant", {})
+        await _write_template(hass, "custom_templates/rev.jinja")
         path = str(Path(hass.config.config_dir) / "custom_templates" / "rev.jinja")
 
         info = await file_post_action.after_file_write(
