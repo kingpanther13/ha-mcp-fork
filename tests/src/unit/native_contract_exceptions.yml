@@ -4752,6 +4752,11 @@ exceptions:
   expr: 'create_error_response(ErrorCode.VALIDATION_MISSING_PARAMETER, "''config_hash'' is required when mode=''set'' and dry_run=False", context={''mode'': mode}, suggestions=["Call ha_manage_energy_prefs(mode=''get'') to obtain a fresh config_hash", ''Or call again with dry_run=True to validate without a hash''])'
   reason: 'HA-MCP optimistic lock (config_hash): a stale or missing hash never replaces an item (native-core-contracts.md).'
 - path: src/ha_mcp/tools/tools_energy.py
+  rule: refusal
+  symbol: _refuse_new_repeats
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"A device list would use the same meter or power sensor twice: {'', ''.join(repeats)}", context={''mode'': ''set'', ''dry_run'': dry_run, ''repeats'': repeats}, suggestions=[''Give each device of a list its own meter and power sensor''])'
+  reason: 'HA-MCP duplicate guard (native-core-contracts.md, Preserve independent safeguards): Core''s energy/save_prefs accepts a device list that uses a meter twice.'
+- path: src/ha_mcp/tools/tools_energy.py
   rule: result-prose
   symbol: EnergyTools._check_config_hash
   expr: 'create_error_response(ErrorCode.RESOURCE_LOCKED, ''Energy prefs modified since last read (conflict)'', context={''mode'': ''set''}, suggestions=["Call ha_manage_energy_prefs(mode=''get'') again", ''Re-apply your changes to the fresh config'', ''Pass the new config_hash back in''])'
