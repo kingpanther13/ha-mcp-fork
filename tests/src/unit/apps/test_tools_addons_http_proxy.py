@@ -612,13 +612,15 @@ class TestUnreachableApp:
 
 
 class TestRefusedRequests:
-    @pytest.mark.parametrize("route_fixture", ["core_route", "bridge_route"])
+    @pytest.mark.parametrize(
+        "routed_client", ["core_route", "bridge_route"], indirect=True
+    )
     async def test_a_method_cores_ingress_view_does_not_take_gets_cores_answer(
-        self, request: pytest.FixtureRequest, route_fixture: str
+        self, routed_client: Route
     ) -> None:
         """The method goes to Core's ingress view as given, from outside the
         app and through the component; Core answers one it does not take."""
-        route: Route = request.getfixturevalue(route_fixture)
+        route = routed_client
         route.supervisor.running()
 
         result = await rejected_call_body(
