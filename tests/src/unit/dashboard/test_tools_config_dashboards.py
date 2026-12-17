@@ -384,11 +384,12 @@ class TestDeleteDashboard:
         assert body["error"]["code"] == "SERVICE_CALL_FAILED"
         assert "Storage file not found" in body["error"]["message"]
 
-    async def test_yaml_mode_dashboard_gets_a_precise_error(
+    async def test_a_yaml_dashboard_delete_returns_cores_refusal(
         self, hass: HomeAssistant, core_client: HomeAssistantClient
     ) -> None:
-        """A YAML row has no collection id; the error names YAML mode and
-        nothing is deleted."""
+        """A YAML row has no collection id: the delete goes to Core, whose
+        refusal comes back (never an idempotent success), and nothing is
+        deleted."""
         assert await async_setup_component(
             hass,
             "lovelace",
@@ -417,10 +418,10 @@ class TestDeleteDashboard:
             )
 
         body = error_body(exc_info)
-        assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
-        assert "YAML-mode" in body["error"]["message"]
-        assert "configuration.yaml" in body["error"]["details"]
-        assert "lovelace/dashboards/delete" not in _sent_types(spy)
+        assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
+        assert "yaml-dash" in body["error"]["message"]
+        assert "lovelace/dashboards/delete" in _sent_types(spy)
+        assert "yaml-dash" in await _listed_url_paths(core_client)
 
     async def test_default_alias_deletes_the_lovelace_item(
         self,
@@ -436,6 +437,7 @@ class TestDeleteDashboard:
             "key": "lovelace",
             "data": {"config": _STORED_CONFIG},
         }
+        assert await async_setup_component(hass, "frontend", {})
         assert await async_setup_component(hass, "lovelace", {})
         assert "lovelace" in await _listed_url_paths(core_client)
 
@@ -445,5 +447,7 @@ class TestDeleteDashboard:
 
         assert result["success"] is True
         assert result["url_path"] == "lovelace"
-        assert "auto-generated default dashboard" in result["note"]
         assert "lovelace" not in await _listed_url_paths(core_client)
+        # The panel Core serves at /lovelace once the item is gone.
+        panels = await core_client.send_websocket_message({"type": "get_panels"})
+        assert result["panel"] == panels["result"]["lovelace"]
