@@ -20,7 +20,12 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 
 from ..error_wording import dashboard_has_no_config, dashboard_unknown
 from ..errors import ErrorCode, create_error_response, get_error_code, get_error_message
-from .helpers import extract_tool_error_message, raise_tool_error, tool_error_ha_code
+from .helpers import (
+    extract_tool_error_message,
+    raise_tool_error,
+    tool_error_ha_code,
+    ws_failure_code,
+)
 from .no_component import no_component_only
 
 CONFIG_NOT_FOUND_CODE = "config_not_found"
@@ -107,5 +112,31 @@ def raise_unresolved_delete(
                 "url_path": url_path,
                 "available_dashboard_ids": available_ids,
             },
+        )
+    )
+
+
+def raise_delete_refusal(
+    url_path: str, response: dict[str, Any], listed: dict[str, Any] | None
+) -> NoReturn:
+    """Raise Core's refusal of a dashboard delete. ``listed`` is the row Core
+    lists for ``url_path`` without a collection id: its ``mode`` says how the
+    dashboard is defined, so the refusal points to its YAML entry."""
+    context: dict[str, Any] = {"action": "delete", "url_path": url_path}
+    suggestions = [DASHBOARD_LIST_SUGGESTION]
+    if listed is not None:
+        context["mode"] = listed.get("mode")
+        suggestions.insert(
+            0,
+            f"Home Assistant lists '{url_path}' with mode '{listed.get('mode')}': "
+            "remove its entry with ha_config_set_yaml(file='configuration.yaml', "
+            f"yaml_path='lovelace.dashboards.{url_path}', action='remove')",
+        )
+    raise_tool_error(
+        create_error_response(
+            ws_failure_code(response),
+            f"Failed to delete dashboard: {response.get('error')}",
+            suggestions=suggestions,
+            context=context,
         )
     )
