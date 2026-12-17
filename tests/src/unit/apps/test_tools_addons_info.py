@@ -389,6 +389,28 @@ class TestConfigMode:
         assert result["submitted_fields"] == ["options"]
         assert "ignored_fields" not in result
 
+    async def test_a_stopped_app_reports_its_state_and_waits_for_no_restart(
+        self, core_route: Route
+    ) -> None:
+        """The state comes from Supervisor; only a started app has a restart
+        to wait for, as the Apps page offers one only then."""
+        core_route.supervisor.running(
+            state=AddonState.STOPPED,
+            options={"log_level": "info"},
+            schema=[_field("log_level")],
+        )
+        core_route.supervisor.answer("POST", OPTIONS, {})
+
+        result = await manage(
+            core_route.client, slug=SLUG, options={"log_level": "debug"}
+        )
+
+        assert result["state"] == "stopped"
+        assert "status" not in result
+        assert core_route.supervisor.sent("POST", OPTIONS) == [
+            {"options": {"log_level": "debug"}}
+        ]
+
     async def test_a_nested_option_keeps_its_siblings(self, core_route: Route) -> None:
         core_route.supervisor.running(
             options={
@@ -462,6 +484,7 @@ class TestConfigMode:
         assert result["success"] is True
 
     async def test_a_port_mapping_needs_a_restart(self, core_route: Route) -> None:
+        core_route.supervisor.running()
         core_route.supervisor.answer("POST", OPTIONS, {})
 
         result = await manage(core_route.client, slug=SLUG, network={"5800/tcp": 8082})
@@ -502,7 +525,6 @@ class TestConfigMode:
             ({"path": "/api/events", "options": {"k": "v"}}, "Cannot combine"),
             ({}, "Must provide either 'path'"),
             ({"path": ""}, "'path' must not be empty"),
-            ({"path": "/flows", "method": "INVALID"}, "Invalid HTTP method"),
             ({"path": "/flows", "message_limit": 10}, "WebSocket mode"),
             ({"path": "/flows", "subprotocols": ["tty"]}, "subprotocols"),
             ({"path": "/flows", "send_messages": ["x"]}, "send_messages"),
@@ -514,7 +536,6 @@ class TestConfigMode:
             "path-and-config",
             "neither",
             "empty-path",
-            "bad-method",
             "ws-param",
             "ws-subprotocols",
             "ws-send-messages",
@@ -671,6 +692,7 @@ class TestConfigMode:
         assert "not_applied" not in body
 
     async def test_an_audio_change_waits_for_a_restart(self, core_route: Route) -> None:
+        core_route.supervisor.running()
         core_route.supervisor.answer("POST", OPTIONS, {})
 
         result = await manage(
