@@ -633,13 +633,20 @@ class TestReleaseChannel:
         assert refusal in error_of(exc_info)["message"]
         assert ("POST", "/supervisor/reload") not in core_supervisor.requests
 
-    async def test_without_a_supervisor_set_channel_is_refused(
+    async def test_without_a_supervisor_set_channel_is_refused_with_cores_answer(
         self, hass: HomeAssistant, core_client: HomeAssistantClient
     ) -> None:
+        """Core has no Supervisor relay here; its own refusal reaches the caller."""
+        reply = await core_client.send_websocket_message(
+            {"type": "supervisor/api", "endpoint": "/supervisor/info", "method": "get"}
+        )
+
         with pytest.raises(ToolError) as exc_info:
             await manage_updates(core_client, action="set_channel", channel="beta")
 
         assert error_of(exc_info)["code"] == "RESOURCE_NOT_FOUND"
+        assert error_body(exc_info)["ha_error_code"] == reply["error_code"]
+        assert core_error_message(reply["error"]) in error_of(exc_info)["message"]
 
     async def test_list_carries_the_channel_supervisor_reports(
         self,
