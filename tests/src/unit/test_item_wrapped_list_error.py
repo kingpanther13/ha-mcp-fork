@@ -31,6 +31,9 @@ from ha_mcp.tools.tools_config_automations import AutomationConfigTools
 from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 from ha_mcp.tools.tools_config_scripts import ConfigScriptTools
 
+from ._card_definitions_core import card_index as card_index
+from ._card_definitions_core import cd
+from ._card_definitions_core import fresh_card_state as fresh_card_state
 from ._config_writes import automation_tools, script_tools
 from ._dashboard_search_helpers import SEARCH_URL_PATH, store_dashboard
 from ._tool_errors import error_body, error_of
@@ -340,16 +343,33 @@ async def _dashboard_rejected(
 _DEEP_OP = {"op": "replace", "path": "/views/0/cards/0/cards", "value": {"item": [{}]}}
 
 
-async def test_dashboard_patch_inside_stack_card_is_named(
-    hass: HomeAssistant, core_client: HomeAssistantClient
+@pytest.mark.usefixtures("card_index")
+async def test_a_stack_cards_list_written_as_an_object_is_saved_with_the_frontends_verdict(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
+    """A card's own options are the card's to judge: the patch is saved and
+    the save reports what the installed frontend shows for the grid card."""
     tools, config_hash = await _stored_dashboard(
-        hass, core_client, {"views": [{"cards": [{"type": "grid", "cards": []}]}]}
+        hass,
+        component_core_client,
+        {"views": [{"cards": [{"type": "grid", "cards": []}]}]},
     )
-    exc_info = await _dashboard_rejected(
-        tools, patch=[_DEEP_OP], config_hash=config_hash
+    assert await cd.async_get_definitions(hass, timeout=10) is not None
+
+    result = await tools.ha_config_set_dashboard(
+        url_path=SEARCH_URL_PATH,
+        patch=[_DEEP_OP],
+        config_hash=config_hash,
+        MandatoryBPS=False,
     )
-    assert "'views[0].cards[0].cards'" in error_of(exc_info)["message"]
+
+    stored = await component_core_client.send_websocket_message(
+        {"type": "lovelace/config", "url_path": SEARCH_URL_PATH}
+    )
+    assert stored["result"]["views"][0]["cards"][0]["cards"] == {"item": [{}]}
+    assert any(
+        w.startswith("views[0].cards[0] (grid): ") for w in result.get("warnings", [])
+    ), result
 
 
 async def test_dashboard_patch_inside_custom_card_is_written(
