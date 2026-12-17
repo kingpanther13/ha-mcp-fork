@@ -2426,11 +2426,6 @@ exceptions:
   symbol: <module>
   expr: _EVENT_TYPE_SEPARATORS = ('/', '\\', '?', '#', '%')
   reason: Characters the REST event route cannot carry in its URL path (transport, not a Core rule).
-- path: src/ha_mcp/tools/event_call.py
-  rule: refusal
-  symbol: EventCallMixin.ha_call_event
-  expr: 'create_validation_error(''event_type cannot be empty or whitespace'', parameter=''event_type'')'
-  reason: 'HA-MCP''s own guard against a blank event_type: Core fires any event_type within its length limit, a blank one too.'
 - path: src/ha_mcp/tools/event_listener_fields.py
   rule: result-prose
   symbol: event_listener_fields
