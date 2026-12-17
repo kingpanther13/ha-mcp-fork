@@ -6,6 +6,8 @@ blueprint skipping, skill_prefix modes, false-positive rejection, and
 recursive config structure traversal.
 """
 
+from homeassistant.helpers import config_validation as cv
+
 from ha_mcp.tools.best_practice_checker import (
     check_automation_config,
     check_script_config,
@@ -955,6 +957,20 @@ class TestInlineConditionSteps:
         }
         warnings = check_script_config(config)
         assert _has_warning_containing(warnings, "float/int comparison")
+
+    def test_a_condition_step_with_an_action_key_is_checked_as_core_reads_it(self):
+        """Core picks a step's kind by ACTIONS_MAP order, where `condition`
+        comes before `action`, so this step is a condition step."""
+        step = {
+            "condition": "template",
+            "value_template": "{{ is_state('light.x', 'on') }}",
+            "action": "light.turn_off",
+        }
+        assert cv.determine_script_action(step) == cv.SCRIPT_ACTION_CHECK_CONDITION
+
+        warnings = check_script_config({"sequence": [step]})
+
+        assert _has_warning_containing(warnings, "is_state()")
 
 
 # ---------------------------------------------------------------------------
