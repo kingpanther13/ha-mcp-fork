@@ -420,6 +420,9 @@ class TestDeleteDashboard:
         body = error_body(exc_info)
         assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
         assert "yaml-dash" in body["error"]["message"]
+        # The mode comes from Core's own listed row, and points to the YAML tool.
+        assert body["mode"] == "yaml"
+        assert "lovelace.dashboards.yaml-dash" in body["error"]["suggestion"]
         assert "lovelace/dashboards/delete" in _sent_types(spy)
         assert "yaml-dash" in await _listed_url_paths(core_client)
 

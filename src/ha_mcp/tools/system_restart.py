@@ -223,7 +223,7 @@ async def restart_home_assistant(
                 "message": (
                     "Home Assistant restart scheduled. This MCP server runs "
                     "inside Home Assistant and goes down with it; calls fail "
-                    "until it is back (1-5 minutes)."
+                    "until it is back."
                 ),
                 "warnings": warnings,
             }

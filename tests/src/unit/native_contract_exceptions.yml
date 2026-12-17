@@ -1914,7 +1914,7 @@ exceptions:
 - path: src/ha_mcp/tools/config_helpers/update.py
   rule: result-prose
   symbol: _note_kept_icon
-  expr: warnings.append(f"The {helper_type} Home Assistant's update returned still has the icon {updated_data['icon']} that was cleared.")
+  expr: warnings.append(f"The icon was cleared, but Home Assistant's update reply still has {updated_data['icon']} for the {helper_type}.")
   reason: Reports the icon the item Home Assistant's update returned still holds after the caller cleared it.
 - path: src/ha_mcp/tools/config_helpers/validation.py
   rule: refusal
@@ -3644,7 +3644,7 @@ exceptions:
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose
   symbol: restart_home_assistant
-  expr: '{''message'': ''Home Assistant restart scheduled. This MCP server runs inside Home Assistant and goes down with it; calls fail until it is back (1-5 minutes).''}'
+  expr: '{''message'': ''Home Assistant restart scheduled. This MCP server runs inside Home Assistant and goes down with it; calls fail until it is back.''}'
   reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose
