@@ -6364,6 +6364,11 @@ exceptions:
   symbol: _place_names
   expr: ('name', 'name_by_user')
   reason: 'HA-MCP visibility heuristic: the device names a hidden entity''s name may contain.'
+- path: src/ha_mcp/visibility/identifier_aliases.py
+  rule: core-value
+  symbol: <module>
+  expr: frozenset({'script', 'scene'})
+  reason: Which of HA-MCP's own config tools fall back to reading a bare id as an object ID (their parameter interface), for the hidden-entity check.
 - path: src/ha_mcp/visibility/model.py
   rule: core-value
   symbol: VisibilityConfig
