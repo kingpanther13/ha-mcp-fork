@@ -661,9 +661,8 @@ class TestSystemTools:
 
         supervisor = data["supervisor"]
         if "error" in supervisor:
-            assert supervisor["error"] == (
-                "Supervisor is not available on this installation"
-            )
+            # Core registers its Supervisor relay only with hassio loaded.
+            assert supervisor["error_code"] == "unknown_command"
         else:
             assert isinstance(supervisor["resolution"]["unhealthy"], list)
             assert "cpu_percent" in supervisor["core_stats"]

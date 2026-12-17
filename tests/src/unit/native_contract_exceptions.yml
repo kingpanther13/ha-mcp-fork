@@ -3448,11 +3448,6 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/system_health_sections.py
   rule: result-prose
-  symbol: read_supervisor
-  expr: '{''error'': f''Supervisor data not available: {exc}''}'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/system_health_sections.py
-  rule: result-prose
   symbol: read_zha_network
   expr: section['hint'] = f"Showing {limit} of {len(devices)} devices. Use ha_manage_radio(radio='zigbee', command='zha/devices') for the full list."
   reason: Discloses an HA-MCP response or workload bound.
