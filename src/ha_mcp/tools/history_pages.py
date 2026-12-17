@@ -41,17 +41,18 @@ async def resolve_entities(
         if key.startswith("missing_") and value
     }
     if not entities:
+        # What Core leaves out comes from Core: the same target resolved with
+        # its non-primary entities.
+        whole = await _resolve_target(client, target, primary_entities_only=False)
         raise_tool_error(
             create_error_response(
                 ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "The target matches no entities",
-                context=missing,
-                suggestions=[
-                    (
-                        "Core resolves a target to its primary entities only; name a "
-                        "diagnostic or configuration entity in entity_ids"
-                    )
-                ],
+                "Home Assistant resolved the target to no entities",
+                context={
+                    **missing,
+                    "including_non_primary": sorted(whole["referenced_entities"]),
+                },
+                suggestions=["Name the entities to read in entity_ids"],
             )
         )
     return entities, [
@@ -103,10 +104,12 @@ def _parse_entity_ids(entity_ids: str | list[str]) -> list[str]:
     return entity_ids
 
 
-async def _resolve_target(client: Any, target: dict[str, Any]) -> dict[str, Any]:
+async def _resolve_target(
+    client: Any, target: dict[str, Any], **options: bool
+) -> dict[str, Any]:
     """Core's own expansion of a target, with what it could not find."""
     reply = await client.send_websocket_message(
-        {"type": "extract_from_target", "target": target}
+        {"type": "extract_from_target", "target": target, **options}
     )
     if not reply.get("success"):
         raise_core_refusal("extract_from_target failed", reply)
