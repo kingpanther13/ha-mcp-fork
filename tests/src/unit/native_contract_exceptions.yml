@@ -3496,6 +3496,11 @@ exceptions:
   reason: Says the restart precheck went unchecked (native-core-contracts.md, ha_restart).
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose
+  symbol: _embedded_precheck
+  expr: 'warnings.append(f"safe_mode: {described or ''no description could be read.''} This server is a custom integration, so it stays down until Home Assistant is next restarted normally.")'
+  reason: Passes on Core's own description of the restart service's safe_mode field, beside HA-MCP's statement about itself (it is a custom integration).
+- path: src/ha_mcp/tools/system_restart.py
+  rule: result-prose
   symbol: restart_home_assistant
   expr: '{''message'': ''Home Assistant restart initiated. Connection was closed as expected during restart.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
@@ -3509,6 +3514,11 @@ exceptions:
   symbol: restart_home_assistant
   expr: '{''warnings'': [''Connection will be lost during restart. Wait for Home Assistant to become available again.'']}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/system_restart.py
+  rule: result-prose
+  symbol: restart_home_assistant
+  expr: '{''message'': ''Home Assistant restart initiated.''}'
+  reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/tool_search_hint_middleware.py
   rule: result-prose
   symbol: ToolSearchHintMiddleware.on_call_tool
