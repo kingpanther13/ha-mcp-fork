@@ -714,12 +714,6 @@ class ZoneTools:
                 )
                 if value is not None
             }
-            if name is not None and not name.strip():
-                raise_tool_error(
-                    create_validation_error(
-                        "name cannot be blank.", context={"zone_id": zone_id}
-                    )
-                )
             if zone_id:
                 operation = "update"
                 updated = [

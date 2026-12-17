@@ -235,17 +235,6 @@ async def _execute_update_simple_helper(
                 context=_simple_helper_error_context(helper_type),
             )
         )
-    # As create does: Core's zone schema stores a blank name, which the zone
-    # and person dialogs refuse.
-    if name is not None and not name.strip():
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "name cannot be blank. Omit it to keep the current name.",
-                context=_simple_helper_error_context(helper_type),
-            )
-        )
-
     warnings: list[str] = []
     item_icon, registry_icon = await icon_targets(client, helper_type, "update", icon)
     native = await _update_via_component(
