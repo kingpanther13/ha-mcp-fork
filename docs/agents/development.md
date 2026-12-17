@@ -177,7 +177,7 @@ are listed with their line count in
 grow, so a file that grew has to be split. Vendored trees, test fixtures and
 the stable webhook-proxy copy are not counted.
 
-Do not edit either ratchet baseline in a pull request: nearly every change to
+Do not edit a ratchet baseline in a pull request: nearly every change to
 a listed file would rewrite the same shared file, and those edits conflict
 with each other. A shrunk or deleted file, or an edited copy, passes the
 checks as it is; after the merge, `sync-ratchet-baselines.yml` updates the
@@ -214,6 +214,28 @@ that already existed are listed in
 listed copy passes without a baseline edit; the post-merge sync rewrites it.
 `python scripts/duplicate_code_ratchet.py` refuses to write the baseline while
 a group has a new copy, so it cannot accept one.
+
+`scripts/native_contract_ratchet.py` (in the commit hook and Fast Checks)
+fails a new or edited handwritten copy of a Home Assistant rule in
+`src/ha_mcp` or the component (#2632). `scripts/native_contract_scan.py` finds
+four kinds: a value from one of Core's vocabularies, read from the installed
+Core, compared with the key Core keeps it under or listed by hand
+(`core-value`); a string-collection constant in the tool, client or component
+code (`string-list`); a validation error the server raises itself
+(`refusal`); and text written into a result's `error`, `warnings`, `hint`,
+`message` or `note` (`result-prose`). Copies that were already there are
+listed by file in `tests/src/unit/native_contract_baseline.json`: what is left
+to replace with what Core serves. Each entry is keyed by its file, the
+definition around it and its exact expression, so a listed copy can be removed
+but not edited, moved or renamed, and a `core-value` entry in a file a pull
+request changes fails until that pull request converts it. HA-MCP's own
+policies and vocabulary that the scan also matches are in
+`tests/src/unit/native_contract_exceptions.yml`, one expression per entry with
+a one-line reason; editing a kept expression needs a fresh entry, and an entry
+that matches nothing fails. Code inside a `no_component_only` function or a function
+the file lists under `frozen_routes` serves only installations without the
+component; those routes are frozen and not scanned. The baseline is synced after a merge like the two above and is never
+edited in a pull request.
 
 `BLE001` (a handler that catches `Exception` without re-raising it or logging
 its traceback) is enabled. Each handler that existed before carries
