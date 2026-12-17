@@ -2419,7 +2419,7 @@ exceptions:
 - path: src/ha_mcp/tools/hacs_github.py
   rule: result-prose
   symbol: _outcome
-  expr: 'warnings.append(f"The Marketplace did not report its GitHub state ({err}): {_unanswered_why(outcome.entry_state)}. Read store.github_connected with ha_get_hacs_info(action=''search'').")'
+  expr: 'warnings.append(f"The Marketplace did not report its GitHub state ({err}); {_entry_after(outcome)}. Read store.github_connected with ha_get_hacs_info(action=''search'').")'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/hacs_github.py
   rule: result-prose
