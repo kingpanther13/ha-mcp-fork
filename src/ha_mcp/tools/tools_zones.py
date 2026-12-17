@@ -679,8 +679,9 @@ class ZoneTools:
         Omit zone_id to create a new zone (name, latitude, longitude required).
         Provide zone_id to update an existing zone (only specified fields change).
         The home zone (zone_id 'zone.home', or 'home' when no stored zone has
-        that id) takes only latitude, longitude and radius, which Home
-        Assistant keeps in its general settings. YAML zones cannot be changed.
+        that id) is written to Home Assistant's general settings with
+        config/core/update, whose schema refuses what they do not take
+        (latitude, longitude and radius move it). YAML zones cannot be changed.
 
         EXAMPLES:
         - Create: ha_set_zone(name="Office", latitude=40.7128, longitude=-74.0060, radius=150, icon="mdi:briefcase")
