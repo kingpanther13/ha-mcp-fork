@@ -259,6 +259,11 @@ exceptions:
   symbol: _request
   expr: '{''error'': f''The app refused the WebSocket handshake: {exc.message}''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: custom_components/ha_mcp_tools/app_ingress.py
+  rule: string-list
+  symbol: <module>
+  expr: _FRAMING_HEADERS = frozenset({'content-encoding', 'content-length', 'transfer-encoding'})
+  reason: HTTP framing headers of the wire encoding aiohttp undid, removed from HA-MCP's own reply of the decoded body; not Home Assistant values.
 - path: custom_components/ha_mcp_tools/automation_config.py
   rule: core-value
   symbol: <module>
@@ -3617,6 +3622,11 @@ exceptions:
 - path: src/ha_mcp/tools/tools_addons.py
   rule: refusal
   symbol: AddOnTools._execute_registry_action
+  expr: create_validation_error("'registry' is the registry's bare hostname, without a path.", parameter='registry')
+  reason: 'HA-MCP path safety: the value must stay one segment of the Supervisor endpoint the tool builds (URL syntax, not a Supervisor rule; Supervisor only looks the key up).'
+- path: src/ha_mcp/tools/tools_addons.py
+  rule: refusal
+  symbol: AddOnTools._execute_registry_action
   expr: create_validation_error(f"action='{key}' requires 'registry', the registry's hostname.", parameter='registry')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_addons.py
@@ -3754,6 +3764,11 @@ exceptions:
   symbol: _op_patch
   expr: 'create_validation_error(f"array_patch patch op #{index} missing ''id''", parameter=f''array_patch.operations[{index}].id'')'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/tools_addons.py
+  rule: refusal
+  symbol: _validate_addon_access
+  expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, f"App (add-on) ''{addon_name}'' does not support Ingress", suggestions=ingress_suggestions, context={''slug'': slug})'
+  reason: 'Refuses against Supervisor''s own ingress: false for this app, read live from /addons/<slug>/info; with no ingress entry there is no native endpoint to send the request to.'
 - path: src/ha_mcp/tools/tools_addons.py
   rule: result-prose
   symbol: AddOnTools._add_state_after_start
