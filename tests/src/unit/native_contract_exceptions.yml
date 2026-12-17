@@ -881,11 +881,6 @@ exceptions:
   symbol: <module>
   expr: '{''device'', ''entity''}'
   reason: HA-MCP's own backup kinds, not selector names.
-- path: src/ha_mcp/client/admin_routes.py
-  rule: string-list
-  symbol: <module>
-  expr: '_ANY_METHOD = frozenset({''GET'', ''POST'', ''PUT'', ''PATCH'', ''DELETE''})'
-  reason: 'HTTP request methods (RFC 9110), the any-method wildcard of HA-MCP''s own admin-route gate (#2546); Core marks require_admin with no readable attribute and serves no list of admin routes.'
 - path: src/ha_mcp/client/rest_client.py
   rule: string-list
   symbol: <module>
@@ -1396,11 +1391,6 @@ exceptions:
   symbol: check_automation_config
   expr: ('variables', 'trigger_variables')
   reason: The two blocks whose key order HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) inspects; it only warns and Core still validates the write.
-- path: src/ha_mcp/tools/best_practice_checker.py
-  rule: string-list
-  symbol: <module>
-  expr: _SERVICE_KEYS = ('service', 'action')
-  reason: HA-MCP's best-practice checker (an HA-MCP policy, native-core-contracts.md) reads the config as the caller wrote it, before Core renames service to action, to find a templated action name; it only warns and Core still validates the write.
 - path: src/ha_mcp/tools/best_practice_variables.py
   rule: string-list
   symbol: <module>
@@ -2376,11 +2366,6 @@ exceptions:
   symbol: set_registry_wide
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'expose_new_entities names no assistant; nothing to change.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/entity_removal.py
-  rule: core-value
-  symbol: _stored_helper_note
-  expr: platform == 'zone'
-  reason: Names HA-MCP's own dedicated tool (ha_remove_zone) for a stored zone; which HA-MCP tool removes an item is HA-MCP's tool layout.
 - path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
   symbol: reject_name_with_use_device_name
@@ -2441,11 +2426,6 @@ exceptions:
   symbol: <module>
   expr: _EVENT_TYPE_SEPARATORS = ('/', '\\', '?', '#', '%')
   reason: Characters the REST event route cannot carry in its URL path (transport, not a Core rule).
-- path: src/ha_mcp/tools/event_call.py
-  rule: refusal
-  symbol: EventCallMixin.ha_call_event
-  expr: 'create_validation_error(''event_type cannot be empty or whitespace'', parameter=''event_type'')'
-  reason: 'HA-MCP''s own guard against a blank event_type: Core fires any event_type within its length limit, a blank one too.'
 - path: src/ha_mcp/tools/event_listener_fields.py
   rule: result-prose
   symbol: event_listener_fields
@@ -2841,11 +2821,6 @@ exceptions:
   symbol: abort_flow
   expr: '{''message'': ''The flow was aborted; nothing it asked for was saved.''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/integration_flow_steps.py
-  rule: refusal
-  symbol: _refuse
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message, context={''flow_id'': flow_id})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/integration_get_params.py
   rule: string-list
   symbol: <module>
@@ -4966,11 +4941,6 @@ exceptions:
   symbol: EnergyTools._set_prefs
   expr: '{''message'': ''Energy prefs updated.''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_energy.py
-  rule: refusal
-  symbol: _refuse_new_repeats
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"A device list would use the same meter or power sensor twice: {'', ''.join(repeats)}", context={''mode'': ''set'', ''dry_run'': dry_run, ''repeats'': repeats}, suggestions=[''Give each device of a list its own meter and power sensor''])'
-  reason: 'HA-MCP duplicate guard (native-core-contracts.md, Preserve independent safeguards): Core''s energy/save_prefs accepts a device list that uses a meter twice.'
 - path: src/ha_mcp/tools/tools_entities.py
   rule: refusal
   symbol: EntityTools._bulk_remove_entities
@@ -5066,11 +5036,6 @@ exceptions:
   symbol: EntityTools.ha_remove_entity
   expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f"Entity ''{entity_id}'' not found in registry", context={''entity_id'': entity_id, ''ha_error_code'': ''not_found''}, suggestions=[''Use ha_search() to find valid entity IDs'', ''The entity may have already been removed''])'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/tools/tools_entities.py
-  rule: core-value
-  symbol: _validate_enabled_constraint
-  expr: ('automation', 'script')
-  reason: 'HA-MCP safeguard (#794/#796): agents reached for a registry disable to switch an automation off; these are the domains that guardrail covers, not a Core rule.'
 - path: src/ha_mcp/tools/tools_filesystem.py
   rule: refusal
   symbol: FilesystemTools.ha_delete_file
@@ -6431,11 +6396,6 @@ exceptions:
   symbol: set_home_zone
   expr: '{''message'': ''Successfully updated the home zone''}'
   reason: HA-MCP's own report of what the tool did.
-- path: src/ha_mcp/transforms/component_helpers.py
-  rule: core-value
-  symbol: render_core_keys
-  expr: ('name', 'icon')
-  reason: ha_config_set_helper's own top-level parameters (name, icon), left out of the config key list it renders; not registry fields.
 - path: src/ha_mcp/visibility/enforcement.py
   rule: core-value
   symbol: _place_names
