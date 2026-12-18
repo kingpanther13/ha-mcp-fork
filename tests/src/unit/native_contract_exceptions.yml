@@ -906,11 +906,6 @@ exceptions:
   symbol: validate_action_options
   expr: 'create_validation_error(''action_options applies only to these actions: '' + '', ''.join(sorted(option_actions)) + ''.'', parameter=''action_options'')'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/addon_configuration.py
-  rule: refusal
-  symbol: prepare_app_options
-  expr: 'create_validation_error(f"Unknown app options: {ignored}. See ha_get_app for this app''s schema.", parameter=''configuration'')'
-  reason: 'HA-MCP safeguard: Supervisor drops an unknown option without an error, so a replacement is refused against the option names Supervisor''s /addons/<slug>/info schema serves for this app.'
 - path: src/ha_mcp/tools/addon_ingress_bridge.py
   rule: result-prose
   symbol: ask_app_ingress

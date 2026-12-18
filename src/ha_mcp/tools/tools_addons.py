@@ -1943,7 +1943,6 @@ class AddOnTools:
     ) -> dict[str, Any]:
         if is_running_in_addon():
             await self._reject_self_change_in_addon(slug, "configure")
-        ignored_fields: list[str] = []
         # The parameter the caller named the options in.
         parameter = "options" if merge else "configuration"
         options = config_data.get("options")
@@ -1958,9 +1957,7 @@ class AddOnTools:
             reject_redacted_options(options, parameter)
         info = await self._info_for_restart(slug, config_data.keys())
         if options is not None:
-            candidate, ignored_fields = prepare_app_options(
-                slug, info or {}, options, merge=merge
-            )
+            candidate = prepare_app_options(slug, info or {}, options, merge=merge)
             config_data["options"] = candidate
             if candidate:
                 # Supervisor interprets an empty validation payload as "use the
@@ -1993,14 +1990,18 @@ class AddOnTools:
             "submitted_fields": submitted_fields,
         }
         if info is not None:
-            response.update(self._start_state(info))
-        if ignored_fields:
-            response.setdefault("warnings", []).append(
-                f"{len(ignored_fields)} field(s) not in app (add-on) schema were ignored "
-                f"before write: {ignored_fields}. Use ha_get_app(slug) to see the "
-                "declared schema."
-            )
-            response["ignored_fields"] = ignored_fields
+            # Read after the save: the state Supervisor reports now, and the
+            # options it stored once its schema had dropped what it does not take.
+            saved = await self._info_for_restart(slug, config_data.keys()) or {}
+            response.update(self._start_state(saved))
+            if options is not None:
+                stored = saved.get("options") or {}
+                if ignored := [
+                    name
+                    for name, value in options.items()
+                    if value is not None and name not in stored
+                ]:
+                    response["ignored_fields"] = ignored
         return response
 
     @staticmethod

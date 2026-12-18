@@ -28,7 +28,7 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.redaction import REDACTED_EMPTY, REDACTED_SET, known_secret_values
 
 from .._tool_errors import rejected_call_body
-from .._tools_addons_core import SLUG, Route, manage, read
+from .._tools_addons_core import SLUG, Route, app_info, manage, read
 from .._tools_addons_core import core_route as core_route
 from .._tools_addons_core import core_supervisor as core_supervisor
 from .._tools_addons_core import fresh_secrets as fresh_secrets
@@ -441,14 +441,23 @@ class TestConfigMode:
             "log_level": "info",
         }
 
-    async def test_an_option_the_schema_lacks_is_dropped_and_reported(
+    async def test_an_option_supervisor_did_not_store_is_named(
         self, core_route: Route
     ) -> None:
-        """Supervisor drops an unknown option silently; the caller is told."""
+        """The options go to Supervisor as given. It accepts an option its
+        schema lacks and stores the options without it; the info read after
+        the save names what it left out."""
         core_route.supervisor.running(
             options={"log_level": "info"}, schema=[_field("log_level")]
         )
         core_route.supervisor.answer("POST", OPTIONS, {})
+        core_route.supervisor.answer(
+            "GET",
+            f"/addons/{SLUG}/info",
+            app_info(
+                SLUG, options={"log_level": "debug"}, schema=[_field("log_level")]
+            ),
+        )
 
         result = await manage(
             core_route.client,
@@ -457,12 +466,34 @@ class TestConfigMode:
         )
 
         assert core_route.supervisor.sent("POST", OPTIONS) == [
-            {"options": {"log_level": "debug"}}
+            {"options": {"log_level": "debug", "zombie_field": "ghost"}}
         ]
         assert result["ignored_fields"] == ["zombie_field"]
-        assert any(
-            "not in app (add-on) schema were ignored" in w for w in result["warnings"]
+
+    async def test_the_restart_notice_follows_the_state_after_the_save(
+        self, core_route: Route
+    ) -> None:
+        """An app started while its options were saved waits for a restart:
+        the state is the one Supervisor reports after the save."""
+        core_route.supervisor.running(
+            state=AddonState.STOPPED,
+            options={"log_level": "info"},
+            schema=[_field("log_level")],
         )
+        core_route.supervisor.answer("POST", OPTIONS, {})
+        core_route.supervisor.answer(
+            "GET",
+            f"/addons/{SLUG}/info",
+            app_info(
+                SLUG, options={"log_level": "debug"}, schema=[_field("log_level")]
+            ),
+        )
+
+        result = await manage(
+            core_route.client, slug=SLUG, options={"log_level": "debug"}
+        )
+
+        assert result["status"] == "pending_restart"
 
     async def test_settings_that_need_no_restart_are_written_as_given(
         self, core_route: Route
