@@ -25,6 +25,7 @@ from homeassistant.helpers import label_registry as lr
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools.component_devices import device_list_reply
 from ha_mcp.visibility import resolver
@@ -556,9 +557,10 @@ async def test_assist_exposure_without_the_component_is_skipped_with_a_warning(
 async def test_strict_assist_exposure_without_the_component_fails_closed(
     core: Core,
 ) -> None:
+    """Enforce mode refuses, with the component's own error."""
     core.entity("light.a")
 
-    with pytest.raises(VisibilityDataUnavailable):
+    with pytest.raises(ToolError, match="install it via the Marketplace"):
         hidden_entity_ids(
             await core.registry(),
             _cfg(respect_assist_exposure=True),

@@ -13,7 +13,11 @@ import asyncio
 import logging
 from typing import Any
 
-from ..tools.component_advice import component_unusable_warning
+from .._vendor.fastmcp.exceptions import ToolError
+from ..tools.component_advice import (
+    component_unusable_warning,
+    raise_component_unusable,
+)
 from ..tools.component_api import ask_component
 from ..tools.component_devices import device_areas, device_list_reply, entity_area
 from ..tools.no_component import no_component_only
@@ -51,9 +55,10 @@ class VisibilityDataUnavailable(Exception):
     tolerate that — a silently dropped area/label deny would leak the very entities
     it must conceal — so it calls the resolver with ``strict=True``, turning every
     degradation that would otherwise surface a degraded-dimension warning
-    (``_REGISTRY_UNAVAILABLE_WARNING``, ``_ALLOWLIST_REGISTRY_EMPTY_WARNING``,
-    ``_ASSIST_NEEDS_COMPONENT_WARNING``, an unusable device registry, or a config-load
-    failure) into this exception (fail closed).
+    (``_REGISTRY_UNAVAILABLE_WARNING``, ``_ALLOWLIST_REGISTRY_EMPTY_WARNING``, an
+    unusable device registry, or a config-load failure) into this exception
+    (fail closed). ``respect_assist_exposure`` without the component raises the
+    component's own error instead, which says to install it.
     """
 
 
@@ -362,9 +367,11 @@ def hidden_entity_ids(
         )
     elif config.respect_assist_exposure:
         # Under strict mode a skipped dimension could leak an un-exposed
-        # entity, so it raises.
+        # entity, so the call fails with what to do about it.
         if strict:
-            raise VisibilityDataUnavailable(_ASSIST_NEEDS_COMPONENT_WARNING)
+            raise_component_unusable(
+                None, "enforce mode cannot apply respect_assist_exposure"
+            )
         warnings.append(_ASSIST_NEEDS_COMPONENT_WARNING)
 
     return hidden, warnings
@@ -541,8 +548,9 @@ async def _hidden_set_without_component(
             await _needed_device_list(client, config, strict),
             strict=strict,
         )
-    except VisibilityDataUnavailable:
-        # Strict degradation from the pure resolver — propagate (fail closed).
+    except VisibilityDataUnavailable, ToolError:
+        # Strict degradation from the pure resolver, or the component's own
+        # error — propagate (fail closed).
         raise
     except Exception as exc:
         if strict:

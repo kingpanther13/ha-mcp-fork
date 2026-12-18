@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import (
     HomeAssistantClient,
     HomeAssistantConnectionError,
@@ -24,7 +25,7 @@ from ha_mcp.client.rest_client import (
 from ha_mcp.visibility import resolver
 from ha_mcp.visibility.model import VisibilityConfig
 from ha_mcp.visibility.persistence import save_visibility_config
-from ha_mcp.visibility.resolver import VisibilityDataUnavailable, load_hidden_set
+from ha_mcp.visibility.resolver import load_hidden_set
 
 _ASSIST_READS = {
     "homeassistant/expose_entity/list",
@@ -173,14 +174,13 @@ async def test_assist_exposure_without_the_component_fails_closed_in_strict_mode
     core_client: HomeAssistantClient,
     save_config: Any,
 ) -> None:
-    """Enforcement refuses rather than skip the Assist dimension."""
+    """Enforcement refuses rather than skip the Assist dimension, with the
+    component's own error."""
     save_config(respect_assist_exposure=True)
     _register(entity_registry, "light.a")
     registry = await _registry(core_client)
 
-    with pytest.raises(
-        VisibilityDataUnavailable, match="skips respect_assist_exposure"
-    ):
+    with pytest.raises(ToolError, match="cannot apply respect_assist_exposure"):
         await load_hidden_set(registry, None, core_client, strict=True)
 
 
