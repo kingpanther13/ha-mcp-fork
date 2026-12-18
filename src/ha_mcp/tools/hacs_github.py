@@ -20,6 +20,7 @@ from .helpers import raise_tool_error
 from .integration_flow_steps import (
     FlowOutcome,
     FlowTarget,
+    _form_fields,
     abort_flow,
     advance_flow,
     step_response,
@@ -115,7 +116,7 @@ async def connect_github(
     if flow_id is None:
         return await _open_step(client, target, await advance_flow(client, target))
     outcome = await advance_flow(client, target, flow_id=flow_id)
-    if outcome.is_open and outcome.step.get("data_schema") is not None:
+    if outcome.is_open and _form_fields(outcome.step) is not None:
         # The confirmation form has no fields; answering it asks GitHub for
         # the code. GitHub's progress step is not answered: it waits for the
         # user.
