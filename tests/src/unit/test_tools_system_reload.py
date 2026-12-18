@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from homeassistant.components.websocket_api.const import ERR_NOT_FOUND
 from homeassistant.config_entries import ConfigEntryState, ConfigFlow
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import Event, HomeAssistant
@@ -206,7 +207,7 @@ async def test_the_plural_of_a_reloadable_domain_is_answered_with_the_domain(
         await SystemTools(core_client).ha_reload_core(target="automations")
 
     response = json.loads(str(excinfo.value))
-    assert response["ha_error_code"] == "not_found"
+    assert response["ha_error_code"] == ERR_NOT_FOUND
     assert any("'automation'" in hint for hint in response["error"]["suggestions"])
 
 

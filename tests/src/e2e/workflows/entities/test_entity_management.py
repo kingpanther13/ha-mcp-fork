@@ -3,6 +3,7 @@ E2E tests for entity management tools.
 """
 
 import logging
+import uuid
 
 import pytest
 
@@ -337,38 +338,41 @@ class TestEntityManagement:
         """Registry-disables and re-enables a script entity: the registry is a
         script's only disable, Home Assistant has no script enable service."""
         cleaner = EntityCleaner(mcp_client)
-        script_id = "e2e_registry_disable_script"
+        # Core restores a deleted entry's disabled state on a recreated id, so
+        # each run uses its own.
+        script_id = f"e2e_registry_disable_{uuid.uuid4().hex[:8]}"
         entity_id = f"script.{script_id}"
-        create_result = await mcp_client.call_tool(
-            "ha_config_set_script",
-            {
-                "script_id": script_id,
-                "config": {
-                    "alias": "E2E Registry Disable Script",
-                    "sequence": [{"delay": {"seconds": 1}}],
+        try:
+            create_result = await mcp_client.call_tool(
+                "ha_config_set_script",
+                {
+                    "script_id": script_id,
+                    "config": {
+                        "alias": "E2E Registry Disable Script",
+                        "sequence": [{"delay": {"seconds": 1}}],
+                    },
                 },
-            },
-        )
-        assert_mcp_success(create_result, "Create test script")
-        cleaner.track_entity("script", entity_id)
+            )
+            assert_mcp_success(create_result, "Create test script")
+            cleaner.track_entity("script", entity_id)
 
-        disable_result = await mcp_client.call_tool(
-            "ha_set_entity", {"entity_id": entity_id, "enabled": False}
-        )
-        disable_data = assert_mcp_success(disable_result, "Disable script")
-        assert disable_data.get("entity_entry", {}).get("disabled_by") == "user", (
-            f"Script not disabled: {disable_data}"
-        )
+            disable_result = await mcp_client.call_tool(
+                "ha_set_entity", {"entity_id": entity_id, "enabled": False}
+            )
+            disable_data = assert_mcp_success(disable_result, "Disable script")
+            assert disable_data.get("entity_entry", {}).get("disabled_by") == "user", (
+                f"Script not disabled: {disable_data}"
+            )
 
-        enable_result = await mcp_client.call_tool(
-            "ha_set_entity", {"entity_id": entity_id, "enabled": True}
-        )
-        enable_data = assert_mcp_success(enable_result, "Enable script")
-        assert enable_data.get("entity_entry", {}).get("disabled_by") is None, (
-            f"Script not enabled: {enable_data}"
-        )
-
-        await cleaner.cleanup_all()
+            enable_result = await mcp_client.call_tool(
+                "ha_set_entity", {"entity_id": entity_id, "enabled": True}
+            )
+            enable_data = assert_mcp_success(enable_result, "Enable script")
+            assert enable_data.get("entity_entry", {}).get("disabled_by") is None, (
+                f"Script not enabled: {enable_data}"
+            )
+        finally:
+            await cleaner.cleanup_all()
 
     async def test_set_entity_hidden(self, mcp_client, cleanup_tracker):
         """Test hiding and unhiding entity via hidden parameter."""

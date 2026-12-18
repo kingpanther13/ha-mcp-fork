@@ -55,7 +55,7 @@ def _unavailable(error: str) -> dict[str, Any]:
 def _reference_readers(module: Any, domain: str) -> dict[str, Any] | None:
     """Core's ``<kind>_in_<domain>`` readers listed in the module's
     ``__all__``, keyed by kind; None without that list. The blueprint reader
-    answers a path, not a set, and is kept apart."""
+    answers one path, not a list, and is kept apart."""
     names = getattr(module, "__all__", None)
     if names is None:
         return None

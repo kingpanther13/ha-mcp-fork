@@ -101,7 +101,8 @@ def _visibility_inventory(
 
 
 def _unknown_categories_warning(unknown_categories: set[str]) -> str:
-    """The resolver's unknown-``exclude_categories`` warning text (byte-identical)."""
+    """The resolver's unknown-``exclude_categories`` warning text, identical to
+    it while Core's EntityCategory holds only the two values the resolver lists."""
     return (
         "Entity visibility: ignoring unknown exclude_categories "
         f"{sorted(unknown_categories)} "

@@ -61,6 +61,6 @@ def steps_after(
 
 
 def _shown(step: dict[str, Any]) -> bool:
-    """Whether Core shows something at ``step``: the outline gives a step Core
-    passes straight through a ``data_schema`` of None."""
+    """False for a step the outline marks ``data_schema: None``: Core passes it
+    without showing a form."""
     return not ("data_schema" in step and step["data_schema"] is None)

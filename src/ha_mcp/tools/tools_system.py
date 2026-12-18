@@ -222,7 +222,9 @@ class SystemTools:
                     "'automation', 'script', 'scene', 'template', 'group', "
                     "'input_boolean' or 'mqtt'. Home Assistant refuses any "
                     "other target, an integration that is not loaded yet "
-                    "included; the refusal lists the domains it can reload."
+                    "included; the error's suggestion lists the domains that "
+                    "have a reload service when Home Assistant's services can "
+                    "be read."
                 )
             ),
         ] = "all",

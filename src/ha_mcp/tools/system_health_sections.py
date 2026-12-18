@@ -348,7 +348,12 @@ async def read_supervisor(client: Any) -> dict[str, Any]:
     the section is that refusal.
     """
     from .app_supervisor_calls import _supervisor_api_call
+    from .backup_snapshot import supervisor_refusal
 
+    if (
+        refusal := await supervisor_refusal(client, SUPERVISOR_ENDPOINTS["resolution"])
+    ) is not None:
+        return {"error": refusal, "error_code": UNKNOWN_COMMAND_CODE}
     replies = await asyncio.gather(
         *(_supervisor_api_call(client, path) for path in SUPERVISOR_ENDPOINTS.values()),
         return_exceptions=True,

@@ -1451,26 +1451,30 @@ class AddOnTools:
         return result
 
     async def _add_state_after_start(
-        self, result: dict[str, Any], slug: str, key: str
-    ) -> None:
-        """Supervisor accepts the start of an app that then exits, so the
-        result carries the state Supervisor reports right after."""
+        self, result: dict[str, Any], slug: str, key: str, *, started: bool = True
+    ) -> dict[str, Any] | None:
+        """The app's info read right after Supervisor accepted ``key``, with its
+        state in the result; None, and a warning, when the read fails, since
+        the accepted write is not repeated. ``started`` warns of a state other
+        than 'started': Supervisor accepts the start of an app that then exits."""
         try:
             info = await _supervisor_api_call(self._client, f"/addons/{slug}/info")
-        except ToolError as exc:
-            payload = _tool_error_payload(exc)
+        except (ToolError, HomeAssistantConnectionError) as exc:
+            payload = _tool_error_payload(exc) if isinstance(exc, ToolError) else None
             cause = payload["error"].get("message") if payload else str(exc)
             result["warnings"] = [
                 f"Supervisor accepted the {key}, but reading the app's state "
                 f"failed ({cause}); check ha_get_app(slug={slug!r})."
             ]
-            return
+            return None
         result["state"] = state = info["result"].get("state")
-        if state != "started":
+        if started and state != "started":
             result["warnings"] = [
                 f"Supervisor accepted the {key}, but the app is in state "
                 f"{state!r}, not 'started'; its log says why."
             ]
+        saved: dict[str, Any] = info["result"]
+        return saved
 
     async def _write_stdin(
         self, slug: str, options: dict[str, Any] | None
@@ -1910,7 +1914,8 @@ class AddOnTools:
         return info
 
     async def _write_config(self, slug: str, config_data: dict[str, Any]) -> None:
-        """Protection mode is saved by its own endpoint, as the Apps page does."""
+        """Save ``config_data`` through Supervisor's options endpoint; protection
+        mode is saved by its own endpoint, as the Apps page does."""
         protected = config_data.pop("protected", None)
         if config_data:
             await _supervisor_api_call(
@@ -1922,8 +1927,9 @@ class AddOnTools:
 
     @staticmethod
     def _start_state(info: dict[str, Any]) -> dict[str, Any]:
-        """Supervisor's state for the app; a started app waits for a restart,
-        which the Apps page offers after such a save only then."""
+        """Supervisor's state for the app. Only a started app gets
+        ``pending_restart``: the Apps page offers a restart after such a save
+        only when the app is running."""
         state = info.get("state")
         if state == "started":
             return {"state": state, "status": "pending_restart"}
@@ -1981,19 +1987,27 @@ class AddOnTools:
             "submitted_fields": submitted_fields,
         }
         if info is not None:
-            # Read after the save: the state Supervisor reports now, and the
-            # options it stored once its schema had dropped what it does not take.
-            saved = await self._info_for_restart(slug, config_data.keys()) or {}
-            response.update(self._start_state(saved))
-            if options is not None:
-                stored = saved.get("options") or {}
-                if ignored := [
-                    name
-                    for name, value in options.items()
-                    if value is not None and name not in stored
-                ]:
-                    response["ignored_fields"] = ignored
+            await self._add_saved_state(response, slug, options)
         return response
+
+    async def _add_saved_state(
+        self, response: dict[str, Any], slug: str, options: dict[str, Any] | None
+    ) -> None:
+        """The state Supervisor reports after the save, and the options it
+        did not store once its schema had dropped what it does not take."""
+        saved = await self._add_state_after_start(
+            response, slug, "options", started=False
+        )
+        if saved is None:
+            return
+        response.update(self._start_state(saved))
+        stored = saved.get("options") or {}
+        if ignored := [
+            name
+            for name, value in (options or {}).items()
+            if value is not None and name not in stored
+        ]:
+            response["ignored_fields"] = ignored
 
     @staticmethod
     def _validate_array_patch_input(

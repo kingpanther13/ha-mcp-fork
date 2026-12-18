@@ -16,6 +16,7 @@ from ha_mcp._vendor.fastmcp import Context
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.websockets.exceptions import ConnectionClosed
 
+from .._version import is_running_in_addon
 from ..client.rest_client import (
     HomeAssistantClient,
     HomeAssistantCommandNotSent,
@@ -27,11 +28,12 @@ from ..config import get_global_settings
 from ..errors import ErrorCode, create_error_response
 from .component_api import UNKNOWN_COMMAND_CODE
 from .helpers import (
+    core_error_message,
     exception_to_structured_error,
     get_connected_ws_client,
+    raise_core_refusal,
     raise_tool_error,
     safe_progress,
-    tool_error_ha_code,
 )
 
 logger = logging.getLogger(__name__)
@@ -96,22 +98,29 @@ async def _automatic_backup_settings(
     """
     info = await ws_client.send_command("backup/config/info")
     create = cast(dict[str, Any], info["result"]["config"]["create_backup"])
-    return create, await _has_supervisor(client)
+    return create, await supervisor_refusal(client) is None
 
 
-async def _has_supervisor(client: HomeAssistantClient) -> bool:
-    """Whether Core serves a Supervisor: only its ``unknown_command`` answer to
-    ``supervisor/api`` says it does not. Any other failure raises: a Supervisor
-    install read as Core would pick backup.local, which it does not have."""
-    from .app_supervisor_calls import _supervisor_api_call
-
-    try:
-        await _supervisor_api_call(client, "/mounts")
-    except ToolError as err:
-        if tool_error_ha_code(err) == UNKNOWN_COMMAND_CODE:
-            return False
-        raise
-    return True
+async def supervisor_refusal(
+    client: HomeAssistantClient, endpoint: str = "/mounts"
+) -> str | None:
+    """Core's ``unknown_command`` answer to ``supervisor/api`` (a read of
+    ``endpoint``) when it serves
+    no Supervisor, an expected answer on such an install; None when a
+    Supervisor answers (an app reaches it directly). Any other failure raises:
+    a Supervisor install read as Core would pick backup.local, which it does
+    not have."""
+    if is_running_in_addon():
+        return None
+    reply = await client.send_websocket_message(
+        {"type": "supervisor/api", "endpoint": endpoint, "method": "get"},
+        expected_error_codes=frozenset({UNKNOWN_COMMAND_CODE}),
+    )
+    if reply.get("success"):
+        return None
+    if reply.get("error_code") == UNKNOWN_COMMAND_CODE:
+        return core_error_message(reply.get("error", ""))
+    raise_core_refusal("supervisor/api", reply)
 
 
 def _require_password(create: dict[str, Any]) -> str:
@@ -433,8 +442,8 @@ async def create_backup(
 
     Args:
         client: Home Assistant REST client
-        name: Optional backup name (auto-generated if not provided); Home
-            Assistant is not sent it for an automatic backup
+        name: Optional backup name (auto-generated if not provided); not
+            sent for an automatic backup, which Home Assistant names
         ctx: Optional FastMCP context for progress heartbeats during the wait
         include_homeassistant, include_database, include_addons,
         include_all_addons, include_folders: the parts of a custom backup

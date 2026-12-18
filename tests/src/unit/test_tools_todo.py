@@ -20,6 +20,10 @@ from homeassistant.components.todo import (
     TodoItemStatus,
     TodoListEntityFeature,
 )
+from homeassistant.components.websocket_api.const import (
+    ERR_HOME_ASSISTANT_ERROR,
+    ERR_NOT_FOUND,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
@@ -195,19 +199,19 @@ class TestGetTodo:
     [
         pytest.param(
             lambda tools: tools.ha_get_todo("light.kitchen"),
-            "home_assistant_error",
+            ERR_HOME_ASSISTANT_ERROR,
             id="get",
         ),
         pytest.param(
             lambda tools: tools.ha_set_todo_item("light.kitchen", summary="Milk"),
-            "not_found",
+            ERR_NOT_FOUND,
             id="set",
         ),
         pytest.param(
             lambda tools: tools.ha_remove_todo_item(
                 "light.kitchen", remove_completed=True
             ),
-            "not_found",
+            ERR_NOT_FOUND,
             id="remove",
         ),
     ],

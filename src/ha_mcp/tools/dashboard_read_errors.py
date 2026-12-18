@@ -116,21 +116,30 @@ def raise_unresolved_delete(
     )
 
 
-def raise_delete_refusal(
-    url_path: str, response: dict[str, Any], listed: dict[str, Any] | None
+async def raise_delete_refusal(
+    client: Any,
+    url_path: str,
+    response: dict[str, Any],
+    listed: dict[str, Any] | None,
 ) -> NoReturn:
     """Raise Core's refusal of a dashboard delete. ``listed`` is the row Core
     lists for ``url_path`` without a collection id: its ``mode`` says how the
-    dashboard is defined, so the refusal points to its YAML entry."""
+    dashboard is defined, so the refusal points to its YAML entry, in the file
+    Core's loader read it from."""
+    from .tools_yaml_read import _find_yaml_key_files
+
     context: dict[str, Any] = {"action": "delete", "url_path": url_path}
     suggestions = [DASHBOARD_LIST_SUGGESTION]
     if listed is not None:
         context["mode"] = listed.get("mode")
+        yaml_path = f"lovelace.dashboards.{url_path}"
+        found = await _find_yaml_key_files(client, "*", yaml_path)
+        declared = found[0] if found else "configuration.yaml"
         suggestions.insert(
             0,
             f"Home Assistant lists '{url_path}' with mode '{listed.get('mode')}': "
-            "remove its entry with ha_config_set_yaml(file='configuration.yaml', "
-            f"yaml_path='lovelace.dashboards.{url_path}', action='remove')",
+            f"remove its entry with ha_config_set_yaml(file='{declared}', "
+            f"yaml_path='{yaml_path}', action='remove')",
         )
     raise_tool_error(
         create_error_response(

@@ -17,6 +17,10 @@ We verify the safety mechanisms work but do not actually restart HA during tests
 import logging
 
 import pytest
+from homeassistant.components.websocket_api.const import (
+    ERR_NOT_FOUND,
+    ERR_UNKNOWN_COMMAND,
+)
 
 from ha_mcp.tools import system_restart
 
@@ -275,7 +279,7 @@ class TestSystemTools:
 
         # Core refuses the service it does not have, with its own code
         assert data.get("success") is False, "Reload should fail for invalid target"
-        assert data.get("ha_error_code") == "not_found", data
+        assert data.get("ha_error_code") == ERR_NOT_FOUND, data
 
         # Should provide valid targets (returned at top level in error response)
         assert "valid_targets" in data, "Should provide list of valid targets"
@@ -656,7 +660,7 @@ class TestSystemTools:
         supervisor = data["supervisor"]
         if "error" in supervisor:
             # Core registers its Supervisor relay only with hassio loaded.
-            assert supervisor["error_code"] == "unknown_command"
+            assert supervisor["error_code"] == ERR_UNKNOWN_COMMAND
         else:
             assert isinstance(supervisor["resolution"]["unhealthy"], list)
             assert "cpu_percent" in supervisor["core_stats"]

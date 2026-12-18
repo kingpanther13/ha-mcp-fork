@@ -15,6 +15,7 @@ from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
+from homeassistant.components.websocket_api.const import ERR_INVALID_FORMAT
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
@@ -420,7 +421,7 @@ async def test_a_url_core_does_not_take_is_refused_in_cores_words(
         {"type": "blueprint/import", "url": "ftp://example.com/bp.yaml"}
     ]
     assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
-    assert body["ha_error_code"] == "invalid_format"
+    assert body["ha_error_code"] == ERR_INVALID_FORMAT
     assert "invalid url" in body["error"]["message"]
 
 

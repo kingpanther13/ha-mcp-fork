@@ -3575,7 +3575,9 @@ class DashboardConfigTools:
     async def _attach_panel_after_delete(
         self, result: dict[str, Any], url_path: str
     ) -> None:
-        """The panel Core serves at ``url_path`` after the delete, or None."""
+        """Set ``result["panel"]`` to the panel Core serves at ``url_path``
+        after the delete (None when none), or add a warning when the panel
+        read fails."""
         panels: Any = None
         try:
             reply = await self._client.send_websocket_message({"type": "get_panels"})
@@ -3660,8 +3662,8 @@ class DashboardConfigTools:
                         "url_path": url_path,
                         "message": "Dashboard already deleted or does not exist",
                     }
-                raise_delete_refusal(
-                    url_path, response, listed if listed_only else None
+                await raise_delete_refusal(
+                    self._client, url_path, response, listed if listed_only else None
                 )
 
             result: dict[str, Any] = {

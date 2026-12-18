@@ -2,7 +2,7 @@
 
 from typing import Any
 
-from ..client.exceptions import HomeAssistantConnectionError
+from ..client.exceptions import NO_ANSWER_ERRORS
 from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import COMPONENT_DOMAIN, is_component_domain
 from .helpers import (
@@ -145,8 +145,8 @@ async def _issue_gone(
             },
             expected_error_codes=frozenset({_UNKNOWN_ISSUE}),
         )
-    except HomeAssistantConnectionError as err:
-        reason = str(err)
+    except NO_ANSWER_ERRORS as err:
+        reason = str(err) or type(err).__name__
     else:
         if reply.get("success"):
             return False

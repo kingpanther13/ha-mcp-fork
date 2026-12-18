@@ -181,7 +181,8 @@ async def _fetch_flow_helper(client: Any, entity_id: str, helper_type: str) -> A
         return {
             "entry_id": entry_id,
             "options": _flow_options(record.get("options"), helper_type),
-            # Core's rows as it lists them; a restore reads what it writes back.
+            # Core's rows as it lists them; a restore reads their entity_id,
+            # unique_id and name.
             "entities": [
                 row for row in registry if row.get("config_entry_id") == entry_id
             ],

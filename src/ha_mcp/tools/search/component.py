@@ -635,10 +635,10 @@ class ComponentSearchMixin(LegacySearchMixin):
           category, HA-hidden, and Assist filters) and, in enforce mode,
           ``enforce: True`` (the component omits the config records that
           reference a hidden entity).
-        - config could not be loaded → ``(None, [warning])``: the filter is
-          off, as ``load_hidden_set`` leaves it on the route for installations
-          without the component, which this one never takes. Enforce mode's
-          middleware keeps its own last good config.
+        - config could not be loaded → ``(None, [warning])``: the component
+          searches with no filter and the warning ``load_hidden_set`` gives on
+          the route without the component; enforce mode's middleware still
+          applies its last good config.
 
         ``visibility_state_and_wire`` loads the config once for both the active
         gate and its wire form, instead of the active check and the wire fetch
@@ -814,9 +814,18 @@ class ComponentSearchMixin(LegacySearchMixin):
         return response, True
 
     async def _dashboards_only_search(self, req: _ResolvedSearch) -> dict[str, Any]:
-        """A ``search_types=["dashboard"]`` call, from the dashboards leg."""
+        """A ``search_types=["dashboard"]`` call, from the dashboards leg. In
+        enforce mode a dashboard that references a hidden entity is left out
+        before the page is cut, as the legacy route does."""
+        from ...visibility.enforcement import active_hidden_matcher, scrub_records
+
         leg = await self._search_dashboards_leg(req)
-        windowed, page = _merge_dashboard_window(req, {}, leg.records)
+        records = leg.records
+        if (
+            matcher := await active_hidden_matcher(self._client, [records])
+        ) is not None:
+            records = scrub_records(records, matcher)
+        windowed, page = _merge_dashboard_window(req, {}, records)
         return _shape_component_search_response(
             req,
             windowed,
