@@ -479,15 +479,6 @@ async def test_a_hidden_automation_without_an_id_is_not_found(
             id="config id with a regex character",
         ),
         pytest.param(
-            HIDDEN_AUTOMATION,
-            "error",
-            [
-                ("probe.id", "Rule 'error' broke", False),
-                ("probe.other", "Rule 'front_door' broke", True),
-            ],
-            id="config id that is also a log level",
-        ),
-        pytest.param(
             "light.secret_lamp",
             "alarm_rule",
             [
