@@ -2727,10 +2727,10 @@ exceptions:
   expr: create_validation_error(str(exc), parameter='fields')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/history_pages.py
-  rule: refusal
+  rule: result-prose
   symbol: resolve_entities
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''Home Assistant resolved the target to no entities'', context={**missing, ''including_non_primary'': sorted(whole[''referenced_entities''])}, suggestions=[''Name the entities to read in entity_ids''])'
-  reason: Refuses against Core's own resolution of the target (extract_from_target), passing it on; a read names at least one entity, as the tool's entity_ids rule requires.
+  expr: warnings.append(f"Home Assistant resolved the target to no primary entities; it also holds {', '.join(left_out)}, which entity_ids can name.")
+  reason: Passes on what Core's own resolution of the target (extract_from_target with primary_entities_only false) holds beyond the primary entities it read.
 - path: src/ha_mcp/tools/history_response.py
   rule: result-prose
   symbol: summary_warnings
