@@ -2931,11 +2931,6 @@ exceptions:
   symbol: <module>
   expr: _WS_COMMAND_SERVICE_INVOKERS = frozenset({'call_service', 'execute_script'})
   reason: 'HA-MCP safeguard: commands that run services go through the service policy.'
-- path: src/ha_mcp/tools/integration_ws_commands.py
-  rule: refusal
-  symbol: _message
-  expr: 'create_validation_error(f"''{command}'' is not a WebSocket command or a service: " + '', ''.join((f''{key} {reason}'' for key, reason in errors.items())), parameter=''command'')'
-  reason: 'HA-MCP safeguard: a mixed-case service name Core would lowercase and run cannot pass the exact-name confirm gate; the rest is the tool''s own command syntax.'
 - path: src/ha_mcp/tools/loaded_config.py
   rule: result-prose
   symbol: _refusal
