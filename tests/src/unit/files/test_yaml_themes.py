@@ -544,6 +544,31 @@ class TestThemeEditHandler:
         assert result["success"] is True, result
         assert "blue" in (tmp_path / "themes" / "night.yaml").read_text()
 
+    async def test_an_emptied_theme_file_restores_over_a_bound_file(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """A backup taken after the last theme was removed holds ``{}``."""
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": _THEMES_FOLDER,
+                "themes/night.yaml": "night:\n  primary-color: blue\n",
+            },
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/night.yaml",
+                "action": "replace_file",
+                "yaml_path": "",
+                "content": "{}\n",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert (tmp_path / "themes" / "night.yaml").read_text() == "{}\n"
+
     async def test_a_configuration_core_cannot_read_leaves_the_theme_written(
         self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
     ) -> None:

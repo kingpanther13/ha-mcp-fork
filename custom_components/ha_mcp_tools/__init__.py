@@ -1465,19 +1465,21 @@ async def _apply_replace_file(
         }
     target_file = config_dir / normalized
     try:
-        before = (
-            await hass.async_add_executor_job(_text_or_none, target_file)
-            if is_theme
-            else None
-        )
+        before, read_before = None, None
+        if is_theme:
+            before = await hass.async_add_executor_job(_text_or_none, target_file)
+            read_before = await themes_read_from(hass, normalized)
         # Write the backup content verbatim (faithful restore). Bundles
         # mkdir + atomic temp-write+rename + stat into one offload, like
         # _write_file_sync.
         write_meta = await hass.async_add_executor_job(
             _replace_file_sync, target_file, content
         )
-        if is_theme and (
-            unread := await theme_unread(hass, normalized, rel_path, None)
+        # An empty mapping is what removing a file's last theme leaves.
+        if (
+            is_theme
+            and (whole or not read_before)
+            and (unread := await theme_unread(hass, normalized, rel_path, None))
         ):
             await _undo_write(hass, target_file, before)
             return unread
