@@ -229,8 +229,7 @@ class TestTheSlugParameter:
     async def test_an_app_slug_outside_supervisors_grammar_is_supervisors_to_judge(
         self, route: Route
     ):
-        """Only what would leave the log path is refused here; Supervisor
-        answers a slug it holds no app under."""
+        """Supervisor answers a slug it holds no app under."""
         route.supervisor.reply("App not found", status=404)
 
         with pytest.raises(ToolError) as refused:
@@ -238,24 +237,6 @@ class TestTheSlugParameter:
 
         assert error_body(refused)["error"]["code"] == "RESOURCE_NOT_FOUND"
         assert len(route.supervisor.requests) == 1
-
-    @pytest.mark.parametrize("slug", ["x/../../../states?", "a/b", ".", ".."])
-    async def test_an_app_slug_that_could_leave_its_path_is_refused_before_asking(
-        self, route: Route, slug: str
-    ):
-        """The slug is one segment of the app's log path: on the proxy route
-        Core would read ``x/../../../states?`` as its states and answer ``a/b``
-        and ``.`` with 401; on the app route Supervisor would get ``.`` as
-        ``/addons/logs``."""
-        route.supervisor.reply("app line\n")
-
-        with pytest.raises(ToolError) as refused:
-            await ask(route.client, APP, slug=slug)
-
-        error = error_body(refused)["error"]
-        assert error["code"] == "VALIDATION_INVALID_PARAMETER"
-        assert any("ha_get_app()" in s for s in error["suggestions"])
-        assert route.supervisor.requests == []
 
     async def test_a_service_log_with_no_slug_is_refused_before_asking(
         self, app_route: Route

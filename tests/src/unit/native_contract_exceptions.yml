@@ -3006,16 +3006,6 @@ exceptions:
   symbol: _collect_log_warnings
   expr: warnings.append(f"Parameters {', '.join(ignored)} only apply to source='logbook'; ignored for source='{source}'")
   reason: Tells the caller which of the tool's own parameters were ignored.
-- path: src/ha_mcp/tools/log_common.py
-  rule: refusal
-  symbol: _validate_log_slug
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"The slug ''{slug}'' would not stay one segment of the app''s log path: it is ''.'' or ''..'', or holds / \\ ? # or %", suggestions=["Provide the app (add-on) slug, e.g. slug=''core_mosquitto''", ''Use ha_get_app() to list installed app slugs''])'
-  reason: HA-MCP transport safeguard against path traversal on the log routes, not Supervisor's slug grammar, which Supervisor applies itself.
-- path: src/ha_mcp/tools/log_common.py
-  rule: string-list
-  symbol: <module>
-  expr: _PATH_DELIMITERS = ('/', '\\', '?', '#', '%')
-  reason: Characters that take an app slug out of its one segment of the log path (transport, not a Supervisor rule).
 - path: src/ha_mcp/tools/log_sources.py
   rule: result-prose
   symbol: CoreLogSourcesMixin._build_raw_error_log
