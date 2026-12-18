@@ -180,6 +180,8 @@ async def ignore_flow(
     response: dict[str, Any] = {**context, "success": True, "title": title}
     after, unread = await _domain_entries(client, domain)
     if after is None:
+        raise RuntimeError(unread)
+    if after is None:
         response["warnings"] = [
             (
                 f"Flow {flow_id!r} was ignored, but the entries of {domain!r} "

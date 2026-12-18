@@ -3581,7 +3581,7 @@ class DashboardConfigTools:
             reply = await self._client.send_websocket_message({"type": "get_panels"})
             panels, failure = reply.get("result"), reply.get("error")
         except (HomeAssistantConnectionError, HomeAssistantCommandTimeout) as err:
-            failure = str(err)
+            raise
         if isinstance(panels, dict):
             result["panel"] = panels.get(url_path)
         else:  # The delete is done: a failed read is only a warning.
