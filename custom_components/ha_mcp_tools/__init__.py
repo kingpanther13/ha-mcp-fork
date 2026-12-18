@@ -1465,10 +1465,11 @@ async def _apply_replace_file(
         }
     target_file = config_dir / normalized
     try:
-        before, read_before = None, None
         if is_theme:
             before = await hass.async_add_executor_job(_text_or_none, target_file)
             read_before = await themes_read_from(hass, normalized)
+        else:
+            before, read_before = None, None
         # Write the backup content verbatim (faithful restore). Bundles
         # mkdir + atomic temp-write+rename + stat into one offload, like
         # _write_file_sync.
