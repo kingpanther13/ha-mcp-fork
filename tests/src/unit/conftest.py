@@ -8,6 +8,11 @@ variables every unit test starts with.
 """
 
 from __future__ import annotations
+import os as _o, sys as _s, traceback as _t
+def _diag(event, args):
+    if event in ("os.mkdir", "os.makedirs") and args and str(args[0]).endswith(".ha-mcp"):
+        _s.stderr.write("DIAG-HA-MCP pid=%s env=%r\n%s\n" % (_o.getpid(), _o.environ.get("HA_MCP_CONFIG_DIR"), "".join(_t.format_stack())))
+_s.addaudithook(_diag)
 
 import asyncio
 import concurrent.futures
