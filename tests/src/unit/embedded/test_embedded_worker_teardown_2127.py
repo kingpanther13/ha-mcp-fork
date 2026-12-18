@@ -26,7 +26,7 @@ import pytest
 import custom_components.ha_mcp_tools.embedded_worker_teardown as wt
 from custom_components.ha_mcp_tools.bundled_server import server_module
 
-from .._embedded_server_core import embedded_server_env as embedded_server_env
+from .._embedded_server_core import bundled_server_modules as bundled_server_modules
 
 pytestmark = pytest.mark.loop_debug
 
@@ -181,7 +181,7 @@ def test_teardown_bounds_a_task_that_ignores_cancellation(monkeypatch, caplog) -
 
 
 # The server modules it loads are dropped after it, or a later start is warm.
-@pytest.mark.usefixtures("embedded_server_env")
+@pytest.mark.usefixtures("bundled_server_modules")
 async def test_shutdown_server_resources_runs_every_step(monkeypatch) -> None:
     """Listener stop, pool disconnect, and server close are all awaited."""
     ws_client = server_module("client.websocket_client")
@@ -202,7 +202,7 @@ async def test_shutdown_server_resources_runs_every_step(monkeypatch) -> None:
 
 
 # The server modules it loads are dropped after it, or a later start is warm.
-@pytest.mark.usefixtures("embedded_server_env")
+@pytest.mark.usefixtures("bundled_server_modules")
 async def test_shutdown_server_resources_bounded_abandons_a_swallowing_hang(
     monkeypatch, caplog
 ) -> None:
@@ -255,7 +255,7 @@ async def test_shutdown_server_resources_bounded_abandons_a_swallowing_hang(
 
 
 # The server modules it loads are dropped after it, or a later start is warm.
-@pytest.mark.usefixtures("embedded_server_env")
+@pytest.mark.usefixtures("bundled_server_modules")
 async def test_shutdown_server_resources_isolates_step_failures(
     monkeypatch,
 ) -> None:
