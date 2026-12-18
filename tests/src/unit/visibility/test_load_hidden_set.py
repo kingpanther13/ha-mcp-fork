@@ -82,7 +82,7 @@ def _assist_reads(send: AsyncMock) -> list[str]:
 
 
 def _assist_degraded(warnings: list[str]) -> bool:
-    return any("Assist exposure data was unavailable" in w for w in warnings)
+    return any("skips respect_assist_exposure" in w for w in warnings)
 
 
 async def test_category_in_saved_config_hides_registry_entity(
@@ -178,7 +178,9 @@ async def test_assist_exposure_without_the_component_fails_closed_in_strict_mode
     _register(entity_registry, "light.a")
     registry = await _registry(core_client)
 
-    with pytest.raises(VisibilityDataUnavailable, match="Assist exposure data"):
+    with pytest.raises(
+        VisibilityDataUnavailable, match="skips respect_assist_exposure"
+    ):
         await load_hidden_set(registry, None, core_client, strict=True)
 
 

@@ -407,10 +407,9 @@ def config_has_active_hide_dimensions(config: VisibilityConfig) -> bool:
 
     An ``enabled=True`` config with every dimension cleared (including
     ``exclude_categories=[]``) hides nothing, so a search needs no ``visibility``.
-    Active is a known ``exclude_category``, ``exclude_hidden``, a deny/allow list,
-    an area/label exclude/allow, or ``respect_assist_exposure``: the dimensions the
-    ``hidden_entity_ids`` resolver actually consults, so a config that hides
-    something here is exactly one that would hide something there.
+    Active is any ``exclude_categories`` entry (which ones Core has is the
+    component's to say), ``exclude_hidden``, a deny/allow list, an area/label
+    exclude/allow, or ``respect_assist_exposure``.
     """
     if not config.enabled:
         return False
@@ -456,7 +455,7 @@ async def load_hidden_set(
     The component resolves the set from Home Assistant's own registries. Without
     one the server resolves it from the snapshots the caller holds
     (:func:`_hidden_set_without_component`): ``states_result`` widens the
-    allowlist/Assist dimensions to states-only entities and supplies device_class.
+    allowlist to states-only entities.
 
     A config that cannot be loaded fails open: an empty hidden set and a warning,
     so a config problem never blanks the instance from the agent. A component
@@ -466,7 +465,9 @@ async def load_hidden_set(
     ``strict`` (the enforcement middleware and the bulk selector) fails CLOSED
     instead: a config-load failure or any dimension that could not be applied
     raises :class:`VisibilityDataUnavailable` rather than returning a smaller
-    set, so the enforcement path never leaks on degraded data.
+    set, so the enforcement path never leaks on degraded data. Benign notes
+    (an ``exclude_categories`` entry the component says Core does not have)
+    still warn, never raise.
     """
     try:
         config = await asyncio.to_thread(load_visibility_config, get_data_dir())
