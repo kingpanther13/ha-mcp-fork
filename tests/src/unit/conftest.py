@@ -495,7 +495,12 @@ def _tool_errors_watched() -> Iterator[None]:
     way to being built. The module that defines the builder and every loaded
     module that imported it by name get the watch; a module imported later
     takes it from the defining module."""
-    from ha_mcp.tools import helpers
+    # Session fixtures run before _unit_test_env, and ha_mcp reads its settings
+    # when first imported: import it with the isolation set.
+    with pytest.MonkeyPatch.context() as env:
+        env.setenv("HA_MCP_CONFIG_DIR", _SESSION_DATA_DIR)
+        env.setenv("HA_MCP_DISABLE_SETTINGS_UI", "1")
+        from ha_mcp.tools import helpers
 
     real = helpers.tool_error_from_response
 
