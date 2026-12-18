@@ -898,8 +898,6 @@ class TestRegistries:
         [
             ({"action": "add_registry", "action_options": LOGIN}, "registry"),
             ({"action": "remove_registry", "registry": " "}, "registry"),
-            ({"action": "remove_registry", "registry": ".."}, "registry"),
-            ({"action": "remove_registry", "registry": "a/b"}, "registry"),
             (
                 {"action": "remove_registry", "registry": "x.io", "action_options": {}},
                 "action_options",
@@ -914,8 +912,6 @@ class TestRegistries:
         ids=[
             "add-unnamed",
             "remove-unnamed",
-            "remove-dot-segment",
-            "remove-two-segments",
             "remove-with-options",
             "lifecycle-action",
             "store-action",

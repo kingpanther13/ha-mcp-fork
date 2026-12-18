@@ -12,7 +12,6 @@ import asyncio
 import base64
 import json
 import logging
-import re
 import ssl
 from collections.abc import KeysView, Sequence
 from typing import Annotated, Any, ClassVar, Literal, NoReturn
@@ -1531,14 +1530,6 @@ class AddOnTools:
                 data={hostname: login or {}},
             )
             return {"success": True, "action": key, "registry": hostname}
-        # Here the hostname becomes one segment of Supervisor's endpoint.
-        if hostname in (".", "..") or not re.fullmatch(r"[^\s/?#%]+", hostname):
-            raise_tool_error(
-                create_validation_error(
-                    "'registry' is the registry's bare hostname, without a path.",
-                    parameter="registry",
-                )
-            )
         await _supervisor_api_call(
             self._client, f"/docker/registries/{hostname}", method="DELETE"
         )

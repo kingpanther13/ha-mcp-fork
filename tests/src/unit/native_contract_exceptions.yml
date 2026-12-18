@@ -4028,11 +4028,6 @@ exceptions:
   reason: The tool's own actions, operations and parameter names.
 - path: src/ha_mcp/tools/tools_addons.py
   rule: refusal
-  symbol: AddOnTools._execute_registry_action
-  expr: create_validation_error("'registry' is the registry's bare hostname, without a path.", parameter='registry')
-  reason: 'HA-MCP path safety: the value must stay one segment of the Supervisor endpoint the tool builds (URL syntax, not a Supervisor rule; Supervisor only looks the key up).'
-- path: src/ha_mcp/tools/tools_addons.py
-  rule: refusal
   symbol: _validate_addon_access
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, f"App (add-on) ''{addon_name}'' does not support Ingress", suggestions=ingress_suggestions, context={''slug'': slug})'
   reason: 'Refuses against Supervisor''s own ingress: false for this app, read live from /addons/<slug>/info; with no ingress entry there is no native endpoint to send the request to.'
