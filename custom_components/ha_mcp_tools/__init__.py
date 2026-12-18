@@ -42,9 +42,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from . import yaml_rt
-from .config_bindings import Bindings, bindings
+from .config_bindings import package_folders
 from .config_check import run_config_check
-from .config_file_items import package_file_loaded
+from .config_file_items import package_file_loaded, themes_read_from
 from .const import (
     ALLOWED_READ_DIRS,
     ALLOWED_READ_FILES,
@@ -861,20 +861,21 @@ async def _detect_package_dirs(
     (``default`` still adds ``"packages"``).
     """
     dirs = {"packages"} if default else set()
-    found, config_dir = await _bindings(hass)
-    for raw in found.packages:
+    found, config_dir = await _package_folders(hass)
+    for raw in found:
         folder = _package_folder_relative_to_config(raw, config_dir)
         if folder and (not named_only or getattr(raw, "named", False)):
             dirs.add(folder)
     return dirs
 
 
-async def _bindings(hass: HomeAssistant) -> tuple[Bindings, str]:
-    """What configuration.yaml binds, and the config dir it is relative to."""
+async def _package_folders(hass: HomeAssistant) -> tuple[frozenset[str], str]:
+    """The folders configuration.yaml binds packages from, and the config dir
+    they are relative to."""
     config_path = hass.config.path(ALLOWED_YAML_CONFIG_FILES[0])
     # normpath is a pure string transform (no I/O), so ASYNC240 doesn't apply.
     config_dir = os.path.normpath(hass.config.config_dir)  # noqa: ASYNC240
-    return await hass.async_add_executor_job(bindings, config_path), config_dir
+    return await hass.async_add_executor_job(package_folders, config_path), config_dir
 
 
 def _path_in_package_dir(normalized: str, package_dirs: set[str] | None) -> bool:
@@ -1317,10 +1318,6 @@ async def _classify_edit_yaml_target(
 
     if normalized in ALLOWED_YAML_CONFIG_FILES:
         return False, False, None
-    if fnmatch.fnmatch(normalized, "themes/*.yaml"):
-        loaded, refusal = await _classify_theme_target(hass, normalized)
-        if loaded or refusal:
-            return False, loaded, refusal
     # Package files are the ones Home Assistant loads: any file under a folder
     # configuration.yaml binds with ``!include_dir_*named`` (issue #1854), and
     # a file under packages/ that is itself a package, or any file there while
@@ -1335,6 +1332,10 @@ async def _classify_edit_yaml_target(
     in_default_folder = _path_in_package_dir(normalized, {"packages"})
     if in_default_folder and await package_file_loaded(hass, normalized):
         return True, False, None
+    # Whether Home Assistant reads the theme is checked with its loader when
+    # the edit is written (theme_unread).
+    if fnmatch.fnmatch(normalized, "themes/*.yaml"):
+        return False, True, None
     bound = ", ".join(f"{folder}/*.yaml" for folder in sorted(package_dirs))
     custom_path = _normalize_extra_dir(rel_path, Path(hass.config.config_dir))
     return (
@@ -1345,8 +1346,7 @@ async def _classify_edit_yaml_target(
             f"File '{rel_path}' is not allowed. Only "
             f"{', '.join(ALLOWED_YAML_CONFIG_FILES)} and the theme and package "
             "files Home Assistant loads are supported: a themes/*.yaml file "
-            "`frontend: themes:` reads (in a folder it binds with "
-            "`!include_dir_*named`, or `!include`d there), a package file in a "
+            "`frontend: themes:` reads, a package file in a "
             "folder `homeassistant: packages: !include_dir_*named` binds "
             f"({bound or 'none found in configuration.yaml'}), and a file under "
             "packages/ that is itself a package (`<name>: !include packages/<file>`).",
@@ -1355,32 +1355,23 @@ async def _classify_edit_yaml_target(
     )
 
 
-async def _classify_theme_target(
-    hass: HomeAssistant, normalized: str
-) -> tuple[bool, dict[str, Any] | None]:
-    """Whether Core loads ``normalized`` as a file of themes, or why it would
-    skip it: a file ``frontend: themes:`` includes, or one in a folder it binds
-    with ``!include_dir_merge_named`` (judged as a package folder is), in the
-    configuration or a package. A configuration that cannot be read answers
-    True, as for ``package_file_loaded``."""
-    found, config_dir = await _bindings(hass)
-    if not found.read:
-        return True, None
-    files = {
-        _package_folder_relative_to_config(f, config_dir) for f in found.theme_files
-    }
-    if normalized in files:
-        return True, None
-    folders = {
-        rel
-        for raw in found.theme_folders
-        if (rel := _package_folder_relative_to_config(raw, config_dir))
-    }
-    if folders and _path_in_package_dir(normalized, folders):
-        if unread := unread_package_file(normalized, folders, set()):
-            return False, {"success": False, "error": unread}
-        return True, None
-    return False, None
+async def theme_unread(
+    hass: HomeAssistant, normalized: str, rel_path: str, name: str | None
+) -> dict[str, Any] | None:
+    """Why Home Assistant does not read theme ``name`` (any theme, for None)
+    from the file, by its own loader, or None. A configuration that does not
+    load answers None, as for ``package_file_loaded``."""
+    names = await themes_read_from(hass, normalized)
+    if names is None or (name in names if name else names):
+        return None
+    theme = f"theme '{name}'" if name else "any theme"
+    return file_read_error(
+        "file_unsupported",
+        f"Home Assistant does not read {theme} from {rel_path}: "
+        "`frontend: themes:`, in configuration.yaml or a package, reads a "
+        "file of themes it `!include`s or one in a folder it binds with "
+        "`!include_dir_merge_named`.",
+    )
 
 
 def _check_edit_yaml_containment(
@@ -1450,13 +1441,18 @@ async def _apply_replace_file(
     action: str,
     yaml_path: str,
     content: str | None,
+    *,
+    is_theme: bool = False,
 ) -> dict[str, Any]:
-    """Handle action='replace_file': validate and atomically write the whole file."""
+    """Handle action='replace_file': validate and atomically write the whole
+    file; a theme file must be one Home Assistant reads themes from."""
     if not content:
         return {
             "success": False,
             "error": "'content' is required for action 'replace_file'.",
         }
+    if is_theme and (unread := await theme_unread(hass, normalized, rel_path, None)):
+        return unread
     try:
         whole = await hass.async_add_executor_job(
             lambda: make_yaml().load(StringIO(content))
@@ -1930,13 +1926,15 @@ async def _apply_yaml_key_edit(
         if preview is not None:
             return {**preview, **helper}
 
-        # Create parent directories if needed (for new package files).
-        # mkdir(exist_ok=True) is idempotent so no pre-check is required.
-        await hass.async_add_executor_job(
-            lambda: target_file.parent.mkdir(parents=True, exist_ok=True)
-        )
-
-        await hass.async_add_executor_job(write_text_atomic, target_file, new_content)
+        theme = (normalized, rel_path, path_parts[0], action)
+        if refused := await _write_edit(
+            hass,
+            target_file,
+            new_content,
+            raw_content,
+            theme if kind == "theme" else None,
+        ):
+            return refused
 
         stat = await hass.async_add_executor_job(target_file.stat)
         modified_dt = datetime.fromtimestamp(stat.st_mtime)
@@ -1981,6 +1979,44 @@ async def _apply_yaml_key_edit(
         return file_read_error(EDIT_WRITE_FAILED, str(err))
 
 
+async def _write_edit(
+    hass: HomeAssistant,
+    target_file: Path,
+    new_content: str,
+    raw_content: str,
+    theme: tuple[str, str, str, str] | None,
+) -> dict[str, Any] | None:
+    """Write the edit. For a theme ``(normalized, rel_path, name, action)``,
+    Home Assistant's loader must read it from the file: checked before a
+    removal, and after any other write, which is undone when it does not."""
+    if theme is not None and theme[3] == "remove":
+        if unread := await theme_unread(hass, *theme[:3]):
+            return unread
+        theme = None
+    existed = await hass.async_add_executor_job(target_file.exists)
+    # Create parent directories if needed (for new package files).
+    # mkdir(exist_ok=True) is idempotent so no pre-check is required.
+    await hass.async_add_executor_job(
+        lambda: target_file.parent.mkdir(parents=True, exist_ok=True)
+    )
+    await hass.async_add_executor_job(write_text_atomic, target_file, new_content)
+    if theme is not None and (unread := await theme_unread(hass, *theme[:3])):
+        await _undo_write(hass, target_file, raw_content if existed else None)
+        return unread
+    return None
+
+
+async def _undo_write(
+    hass: HomeAssistant, target_file: Path, raw_content: str | None
+) -> None:
+    """Put back what the file held before the write (``raw_content``); a file
+    the write created (None) is removed."""
+    if raw_content is not None:
+        await hass.async_add_executor_job(write_text_atomic, target_file, raw_content)
+    else:
+        await hass.async_add_executor_job(target_file.unlink)
+
+
 def _build_edit_yaml_config_handler(
     hass: HomeAssistant,
 ) -> Callable[[ServiceCall], Coroutine[Any, Any, dict[str, Any]]]:
@@ -2019,7 +2055,14 @@ def _build_edit_yaml_config_handler(
             return await run_locked(
                 hass,
                 lambda: _apply_replace_file(
-                    hass, config_dir, rel_path, normalized, action, yaml_path, content
+                    hass,
+                    config_dir,
+                    rel_path,
+                    normalized,
+                    action,
+                    yaml_path,
+                    content,
+                    is_theme=is_theme,
                 ),
             )
 

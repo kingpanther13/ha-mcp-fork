@@ -384,20 +384,55 @@ class TestThemeEditHandler:
         assert result["success"] is False
         assert "not allowed" in result["error"]
 
-    async def test_theme_dotfile_basename_rejected(
-        self, hass: HomeAssistant, edit_yaml: EditYaml
+    @pytest.mark.parametrize(
+        ("files", "target"),
+        [
+            ({"configuration.yaml": _THEMES_FOLDER}, "themes/.hidden.yaml"),
+            ({"configuration.yaml": _THEMES_FOLDER}, "themes/.foo/bar.yaml"),
+            (
+                {
+                    "configuration.yaml": (
+                        "homeassistant:\n  packages: !include_dir_named pkgs\n"
+                    ),
+                    "pkgs/secrets.yaml": (
+                        "frontend:\n  themes: !include_dir_merge_named ../themes\n"
+                    ),
+                },
+                "themes/new.yaml",
+            ),
+            (
+                {
+                    "configuration.yaml": (
+                        "homeassistant:\n  packages: !include_dir_named pkgs\n"
+                    ),
+                    "pkgs/look.yaml": (
+                        "frontend:\n  themes: !include_dir_merge_named ../themes/a\n"
+                    ),
+                    "pkgs/sub/look.yaml": (
+                        "frontend:\n  themes: !include_dir_merge_named ../../themes/b\n"
+                    ),
+                },
+                "themes/a/new.yaml",
+            ),
+        ],
+        ids=["dotfile", "dot-folder", "secrets-package", "package-name-taken"],
+    )
+    async def test_a_theme_core_skips_is_undone(
+        self,
+        hass: HomeAssistant,
+        edit_yaml: EditYaml,
+        tmp_path: Path,
+        files: dict[str, str],
+        target: str,
     ) -> None:
-        """A dotfile theme basename is rejected before write.
+        """Core's folder walk skips a dot-prefixed file or folder and
+        secrets.yaml, and keeps one package of a name; a theme written where
+        Core does not read it is taken back out."""
+        await write_config_files(hass, files)
 
-        ``themes/.hidden.yaml`` is in the folder ``frontend: themes:`` binds,
-        but HA's ``!include_dir_merge_named`` skips dot-prefixed files, so
-        writing it would report a phantom ``reload_performed`` for a theme that
-        never loads.
-        """
-        await write_config_files(hass, {"configuration.yaml": _THEMES_FOLDER})
         result = await edit_yaml(
             {
-                "file": "themes/.hidden.yaml",
+                "file": target,
                 "action": "add",
                 "yaml_path": "Hidden",
                 "content": "primary-color: '#000000'",
@@ -406,32 +441,9 @@ class TestThemeEditHandler:
         )
 
         assert result["success"] is False
-        assert "skips '.hidden.yaml'" in result["error"]
-
-    async def test_theme_dot_prefixed_directory_rejected(
-        self, hass: HomeAssistant, edit_yaml: EditYaml
-    ) -> None:
-        """A theme file under a dot-prefixed subdirectory is rejected.
-
-        ``themes/.foo/bar.yaml`` is under the bound folder and its basename
-        ``bar.yaml`` is not a dotfile, but HA's ``_find_files`` prunes
-        dot-prefixed directories from the walk, so the theme never loads — the
-        same phantom ``reload_performed`` the basename guard catches, one
-        directory level up.
-        """
-        await write_config_files(hass, {"configuration.yaml": _THEMES_FOLDER})
-        result = await edit_yaml(
-            {
-                "file": "themes/.foo/bar.yaml",
-                "action": "add",
-                "yaml_path": "Bar",
-                "content": "primary-color: '#000000'",
-                "backup": False,
-            }
-        )
-
-        assert result["success"] is False
-        assert "skips '.foo'" in result["error"]
+        assert result["error_code"] == "file_unsupported"
+        assert "does not read theme 'Hidden'" in result["error"]
+        assert not (tmp_path / target).exists()
 
     async def test_a_theme_file_frontend_themes_does_not_read_is_refused(
         self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
@@ -457,6 +469,87 @@ class TestThemeEditHandler:
         assert result["error_code"] == "file_unsupported"
         assert "frontend: themes:" in result["error"]
         assert not (tmp_path / "themes" / "dark.yaml").exists()
+
+    async def test_removing_a_theme_core_does_not_read_is_refused(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": _THEMES_FOLDER.replace(" themes\n", " mine\n"),
+                "themes/dark.yaml": "dark:\n  primary-color: red\n",
+            },
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "remove",
+                "yaml_path": "dark",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is False
+        assert "does not read theme 'dark'" in result["error"]
+        assert (tmp_path / "themes" / "dark.yaml").read_text() == (
+            "dark:\n  primary-color: red\n"
+        )
+
+    async def test_a_whole_theme_file_core_does_not_read_is_refused(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": _THEMES_FOLDER.replace(" themes\n", " mine\n"),
+                "themes/dark.yaml": "dark:\n  primary-color: red\n",
+            },
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "replace_file",
+                "yaml_path": "",
+                "content": "dark:\n  primary-color: blue\n",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is False
+        assert "does not read any theme" in result["error"]
+        assert "red" in (tmp_path / "themes" / "dark.yaml").read_text()
+
+    async def test_a_configuration_core_cannot_read_leaves_the_theme_written(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """Nothing tells whether the theme is read, and the post-write check
+        reports the configuration."""
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": (
+                    "homeassistant:\n  packages: !include_dir_named pkgs\n"
+                    + _THEMES_FOLDER
+                ),
+            },
+        )
+        (tmp_path / "pkgs").mkdir()
+        (tmp_path / "pkgs" / "latin1.yaml").write_bytes(b"name: caf\xe9\n")
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "add",
+                "yaml_path": "dark",
+                "content": "primary-color: red",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert "dark:" in (tmp_path / "themes" / "dark.yaml").read_text()
 
     async def test_a_theme_file_frontend_themes_includes_is_written(
         self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
@@ -512,8 +605,34 @@ class TestThemeEditHandler:
                 },
                 "themes/all.yaml",
             ),
+            (
+                {
+                    "configuration.yaml": (
+                        "homeassistant:\n  packages: !include_dir_merge_named pkgs\n"
+                    ),
+                    "pkgs/all.yaml": (
+                        "look:\n  frontend:\n"
+                        "    themes: !include_dir_merge_named ../themes/pkg\n"
+                    ),
+                },
+                "themes/pkg/new.yaml",
+            ),
+            (
+                {
+                    "configuration.yaml": "frontend:\n  themes: !include themes/link.yaml\n",
+                    "themes/link.yaml": "!include all.yaml\n",
+                    "themes/all.yaml": "dark:\n  primary-color: red\n",
+                },
+                "themes/all.yaml",
+            ),
         ],
-        ids=["folder-of-an-included-file", "folder-of-a-package", "emptied-include"],
+        ids=[
+            "folder-of-an-included-file",
+            "folder-of-a-package",
+            "emptied-include",
+            "folder-of-merged-packages",
+            "chained-include",
+        ],
     )
     async def test_a_theme_file_core_reads_is_written(
         self,
@@ -524,8 +643,8 @@ class TestThemeEditHandler:
         target: str,
     ) -> None:
         """Core resolves a folder against the file that binds it, reads the
-        themes a package binds, and keeps reading an included file that holds
-        no theme yet."""
+        themes a package binds, keeps reading an included file that holds no
+        theme yet, and follows an include of an include."""
         await write_config_files(hass, files)
 
         result = await edit_yaml(
