@@ -199,17 +199,6 @@ async def _default_agent(client: HomeAssistantClient, is_supervised: bool) -> st
     return f"hassio.{mounts.get('default_backup_mount') or 'local'}"
 
 
-async def _installed_apps(client: HomeAssistantClient) -> set[str]:
-    """Slugs of the installed apps.
-
-    Supervisor leaves any other slug out of a backup without reporting it.
-    """
-    from .app_supervisor_calls import _supervisor_api_call
-
-    result = (await _supervisor_api_call(client, "/addons")).get("result") or {}
-    return {app.get("slug") for app in result.get("addons") or []}
-
-
 def _require_idle(
     queue: asyncio.Queue[dict[str, Any]], context: dict[str, Any] | None = None
 ) -> None:
@@ -426,29 +415,6 @@ def _backup_warnings(entry: dict[str, Any]) -> list[str]:
     return warnings
 
 
-async def _check_custom_parts(
-    client: HomeAssistantClient, parts: dict[str, Any], is_supervised: bool
-) -> None:
-    """Refuse a custom backup that holds nothing, or that names an app
-    Supervisor would leave out without an error. What else Home Assistant
-    refuses in a selection, its backup manager says when asked."""
-    reason = None
-    if not any(parts.values()):
-        reason = "nothing is selected"
-    elif is_supervised and parts["include_addons"]:
-        installed = await _installed_apps(client)
-        if missing := [a for a in parts["include_addons"] if a not in installed]:
-            reason = f"apps not installed: {', '.join(missing)}"
-    if reason:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"Backup not started: {reason}",
-                context={"parts": parts},
-            )
-        )
-
-
 async def create_backup(
     client: HomeAssistantClient,
     name: str | None = None,
@@ -491,7 +457,6 @@ async def create_backup(
                 f"MCP_Backup_{datetime.now().strftime('%Y-%m-%d_%H:%M:%S')}"
             )
             if custom:
-                await _check_custom_parts(client, parts, is_supervised)
                 entry, seconds, warnings = await _generate_backup(
                     ws_client,
                     ctx,

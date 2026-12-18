@@ -1322,11 +1322,6 @@ exceptions:
   expr: 'listing[''warnings''] = [f"Partial list: these backup agents failed to list their backups: {'', ''.join(failed)}"]'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/backup_snapshot.py
-  rule: refusal
-  symbol: _check_custom_parts
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f''Backup not started: {reason}'', context={''parts'': parts})'
-  reason: 'HA-MCP safeguard: no custom backup of nothing, and none naming an app missing from Supervisor''s own /addons list, which Supervisor would leave out without an error.'
-- path: src/ha_mcp/tools/backup_snapshot.py
   rule: result-prose
   symbol: create_backup
   expr: 'warnings.append(f"The name {given_name!r} was not sent: the backup was made with backup/generate_with_automatic_settings, and Home Assistant stored it as {entry.get(''name'')!r}")'
