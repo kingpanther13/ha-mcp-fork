@@ -6403,7 +6403,7 @@ frozen_routes:
   reason: Called only by DeepSearchMixin.deep_search, from LegacySearchMixin._ha_deep_search in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback); the component route uses DeepSearchMixin only for search_dashboards_surface.
 - path: src/ha_mcp/tools/smart_search/_entities.py
   symbol: EntitySearchMixin
-  reason: smart_entity_search and get_entities_by_area run only from LegacySearchMixin (search/modes.py, search/legacy.py) in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback); the dashboard-only split never reaches the entity surface.
+  reason: smart_entity_search and get_entities_by_area run only from LegacySearchMixin (search/modes.py, search/legacy.py) in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback).
 - path: src/ha_mcp/tools/smart_search/_scenes.py
   symbol: SceneSearchMixin._index_scene_registry_entry
   reason: Called only by _walk_scene_registry from _deep_search_scenes, which only DeepSearchMixin.deep_search calls, from LegacySearchMixin._ha_deep_search in _legacy_ha_search, which ha_search runs only when no component serves its search (or with legacy_component_fallback).

@@ -10,9 +10,9 @@ These tests pin the split: the component's ``search`` command serves the
 surfaces it has (``dashboard`` never reaches it: its schema has no such value,
 issue #2008), the dashboards leg serves that bucket (the component's
 ``ha_mcp_tools/dashboards`` doc search, else the legacy per-dashboard walk),
-and the server merges the two into one score-sorted page. The corner cases
-that send the call to the legacy path whole, and the leg's partial semantics,
-are pinned too.
+and the server merges the two into one score-sorted page; a dashboard-only
+call is the leg alone, never the legacy path. The leg's partial semantics are
+pinned too.
 
 Everything runs on a real ``hass``: automations, scripts and scenes are
 Core's, dashboards are Lovelace's storage and YAML dashboards.
