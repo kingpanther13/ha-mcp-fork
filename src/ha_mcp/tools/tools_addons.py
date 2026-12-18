@@ -70,6 +70,7 @@ from .app_reads import (
     get_addon_info,
     list_addons,
     list_available_addons,
+    note_unstored_options,
 )
 from .app_supervisor_calls import (
     _raise_supervisor_write_outcome_unknown,
@@ -2001,18 +2002,7 @@ class AddOnTools:
         if saved is None:
             return
         response.update(self._start_state(saved))
-        stored = saved.get("options") or {}
-        if ignored := [
-            name
-            for name, value in (options or {}).items()
-            if value is not None and name not in stored
-        ]:
-            response["ignored_fields"] = ignored
-            response.setdefault("warnings", []).append(
-                f"Supervisor did not store {', '.join(ignored)}: the options it "
-                "reports after the save leave "
-                f"{'it' if len(ignored) == 1 else 'them'} out."
-            )
+        note_unstored_options(response, options, saved.get("options") or {})
 
     @staticmethod
     def _validate_array_patch_input(
