@@ -1,9 +1,8 @@
-"""``load_hidden_set`` on real Core: the config file, the registry and Assist.
+"""``load_hidden_set`` on real Core without the component: the config file,
+the registry, and Assist exposure, which only the component reads.
 
 The registry and states each test hands the resolver are Core's own replies to
-the server's client, and the Assist exposure reads go to Core's
-``homeassistant`` integration over the same client, so every explicit
-``should_expose`` and the ``expose_new`` flag are what Core reports.
+the server's client.
 """
 
 from __future__ import annotations
@@ -13,13 +12,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from homeassistant.components.homeassistant.exposed_entities import (
-    ExposedEntities,
-    async_expose_entity,
-)
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
@@ -124,75 +118,6 @@ async def test_corrupt_config_file_fails_open_with_warning(
     assert any("could not be loaded" in w for w in warnings)
 
 
-async def test_explicitly_exposed_entity_stays_visible_when_new_entities_are_not(
-    hass: HomeAssistant,
-    entity_registry: er.EntityRegistry,
-    core_client: HomeAssistantClient,
-    save_config: Any,
-) -> None:
-    """With "expose new entities" off, only an explicit expose keeps an entity."""
-    save_config(respect_assist_exposure=True)
-    _register(entity_registry, "light.a")
-    _register(entity_registry, "light.b")
-    async_expose_entity(hass, "conversation", "light.a", True)
-    reply = await core_client.send_websocket_message(
-        {
-            "type": "homeassistant/expose_new_entities/set",
-            "assistant": "conversation",
-            "expose_new": False,
-        }
-    )
-    assert reply["success"] is True
-
-    hidden, warnings = await load_hidden_set(
-        await _registry(core_client), None, core_client
-    )
-
-    assert hidden == {"light.b"}
-    assert warnings == []
-
-
-async def test_explicit_unexpose_hides_default_exposed_registry_entity(
-    hass: HomeAssistant,
-    entity_registry: er.EntityRegistry,
-    core_client: HomeAssistantClient,
-    save_config: Any,
-) -> None:
-    """An entity un-exposed from Assist is hidden although its domain is
-    exposed by default.
-
-    Core's ``expose_entity/list`` omits an un-exposed entity, so only the
-    ``should_expose: false`` in the registry row's options says so.
-    """
-    save_config(respect_assist_exposure=True)
-    _register(entity_registry, "light.a")
-    _register(entity_registry, "light.b")
-    async_expose_entity(hass, "conversation", "light.b", False)
-
-    hidden, _ = await load_hidden_set(await _registry(core_client), None, core_client)
-
-    assert hidden == {"light.b"}
-
-
-async def test_states_only_entity_explicitly_exposed_stays_visible(
-    hass: HomeAssistant,
-    core_client: HomeAssistantClient,
-    save_config: Any,
-) -> None:
-    """An entity with no registry row stays visible when exposed explicitly;
-    a sibling with no setting and no default exposure is hidden."""
-    save_config(respect_assist_exposure=True)
-    hass.states.async_set("sensor.exposed", "1")
-    hass.states.async_set("sensor.plain", "1")
-    async_expose_entity(hass, "conversation", "sensor.exposed", True)
-
-    hidden, _ = await load_hidden_set(
-        await _registry(core_client), await core_client.get_states(), core_client
-    )
-
-    assert hidden == {"sensor.plain"}
-
-
 async def test_entity_allowlist_skips_the_assist_reads(
     entity_registry: er.EntityRegistry,
     core_client: HomeAssistantClient,
@@ -220,41 +145,13 @@ async def test_entity_allowlist_skips_the_assist_reads(
     send.assert_not_awaited()
 
 
-async def test_area_allowlist_with_empty_registry_still_applies_assist(
-    hass: HomeAssistant,
-    core_client: HomeAssistantClient,
-    save_config: Any,
-) -> None:
-    """An area allowlist that cannot match an empty registry is dropped with a
-    warning, and Assist exposure is fetched and applied instead."""
-    save_config(allow_areas=["kitchen"], respect_assist_exposure=True)
-    hass.states.async_set("sensor.exposed", "1")
-    hass.states.async_set("sensor.hidden", "1")
-    async_expose_entity(hass, "conversation", "sensor.exposed", True)
-    registry = await _registry(core_client)
-    assert registry["result"] == []
-
-    with patch.object(
-        core_client,
-        "send_websocket_message",
-        AsyncMock(wraps=core_client.send_websocket_message),
-    ) as send:
-        hidden, warnings = await load_hidden_set(
-            registry, await core_client.get_states(), core_client
-        )
-
-    assert hidden == {"sensor.hidden"}
-    assert sorted(_assist_reads(send)) == sorted(_ASSIST_READS)
-    assert any("area/label allowlist" in w for w in warnings)
-
-
-async def test_unanswered_assist_reads_skip_only_that_dimension(
+async def test_assist_exposure_without_the_component_is_skipped(
     entity_registry: er.EntityRegistry,
     core_client: HomeAssistantClient,
     save_config: Any,
 ) -> None:
-    """With no Assist answer, the deny list still hides and a warning says the
-    Assist dimension was skipped."""
+    """Without the component no Assist read is made: the dimension is skipped
+    with a warning and the deny list still hides."""
     save_config(respect_assist_exposure=True, deny_entity_ids=["light.denied"])
     _register(entity_registry, "light.a")
     registry = await _registry(core_client)
@@ -262,15 +159,16 @@ async def test_unanswered_assist_reads_skip_only_that_dimension(
     with patch.object(
         core_client,
         "send_websocket_message",
-        side_effect=HomeAssistantConnectionError("ws down"),
-    ):
+        AsyncMock(wraps=core_client.send_websocket_message),
+    ) as send:
         hidden, warnings = await load_hidden_set(registry, None, core_client)
 
     assert hidden == {"light.denied"}
     assert _assist_degraded(warnings)
+    assert _assist_reads(send) == []
 
 
-async def test_unanswered_assist_reads_fail_closed_in_strict_mode(
+async def test_assist_exposure_without_the_component_fails_closed_in_strict_mode(
     entity_registry: er.EntityRegistry,
     core_client: HomeAssistantClient,
     save_config: Any,
@@ -280,14 +178,7 @@ async def test_unanswered_assist_reads_fail_closed_in_strict_mode(
     _register(entity_registry, "light.a")
     registry = await _registry(core_client)
 
-    with (
-        patch.object(
-            core_client,
-            "send_websocket_message",
-            side_effect=HomeAssistantConnectionError("ws down"),
-        ),
-        pytest.raises(VisibilityDataUnavailable, match="Assist exposure data"),
-    ):
+    with pytest.raises(VisibilityDataUnavailable, match="Assist exposure data"):
         await load_hidden_set(registry, None, core_client, strict=True)
 
 
@@ -315,26 +206,3 @@ async def test_strict_entity_allowlist_does_not_need_assist(
     assert hidden == {"light.b"}
     assert warnings == []
     send.assert_not_awaited()
-
-
-async def test_rejected_expose_new_read_skips_assist_instead_of_hiding(
-    entity_registry: er.EntityRegistry,
-    core_client: HomeAssistantClient,
-    save_config: Any,
-) -> None:
-    """When Core rejects the "expose new entities" read, the dimension is
-    skipped rather than assuming new entities are not exposed, which would hide
-    a default-exposed light with no explicit setting."""
-    save_config(respect_assist_exposure=True)
-    _register(entity_registry, "light.a")
-    registry = await _registry(core_client)
-
-    with patch.object(
-        ExposedEntities,
-        "async_get_expose_new_entities",
-        side_effect=HomeAssistantError("boom"),
-    ):
-        hidden, warnings = await load_hidden_set(registry, None, core_client)
-
-    assert hidden == set()
-    assert _assist_degraded(warnings)
