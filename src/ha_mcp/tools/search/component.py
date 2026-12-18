@@ -469,6 +469,9 @@ def _component_config_payload(
         "total_matches": int(component_result.get("config_total_matches", 0) or 0),
         "has_more": config_has_more,
         "next_offset": (req.offset + req.limit) if config_has_more else None,
+        # The page asked for, as the legacy route's payload carries it.
+        "offset": req.offset,
+        "limit": req.limit,
     }
     for bucket in _CONFIG_BUCKETS:
         if bucket in component_result:

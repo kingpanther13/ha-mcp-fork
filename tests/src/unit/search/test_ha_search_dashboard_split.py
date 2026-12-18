@@ -193,6 +193,7 @@ class TestDashboardSplitRoute:
             resp = await _search(client, search_types=["dashboard"])
 
         assert [d["url_path"] for d in resp["dashboards"]] == ["kitchen-view"]
+        assert (resp["offset"], resp["limit"]) == (0, 10)
         assert not resp.get("partial")
         assert not fell_back(resp)
         assert len(resp["warnings"]) == 1
