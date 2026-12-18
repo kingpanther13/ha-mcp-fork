@@ -1361,8 +1361,11 @@ async def _classify_theme_target(
     """Whether Core loads ``normalized`` as a file of themes, or why it would
     skip it: a file ``frontend: themes:`` includes, or one in a folder it binds
     with ``!include_dir_merge_named`` (judged as a package folder is), in the
-    configuration or a package."""
+    configuration or a package. A configuration that cannot be read answers
+    True, as for ``package_file_loaded``."""
     found, config_dir = await _bindings(hass)
+    if not found.read:
+        return True, None
     files = {
         _package_folder_relative_to_config(f, config_dir) for f in found.theme_files
     }

@@ -111,11 +111,13 @@ _BindingsLoader.add_multi_constructor("!", _ignore_unknown_tag)
 
 class Bindings(NamedTuple):
     """Absolute paths: the folders packages load from, and the folders and
-    files ``frontend: themes:`` reads whole themes from."""
+    files ``frontend: themes:`` reads whole themes from; ``read`` is False
+    when configuration.yaml could not be read."""
 
     packages: frozenset[_PackagesDir]
     theme_folders: frozenset[str]
     theme_files: frozenset[str]
+    read: bool = True
 
 
 def _section(data: Any, domain: str, key: str) -> Any:
@@ -192,7 +194,7 @@ def _read(config_path: str) -> tuple[Bindings, list[str]]:
     try:
         data = _load(config_path, 0, opened)
     except OSError, yaml.YAMLError:
-        return Bindings(frozenset(), frozenset(), frozenset()), opened
+        return Bindings(frozenset(), frozenset(), frozenset(), read=False), opened
     folders, files = _themes(data, opened)
     return (
         Bindings(

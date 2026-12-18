@@ -545,6 +545,7 @@ class TestConfigMode:
             ("GET", INFO),
             ("POST", OPTIONS + "/validate"),
             ("POST", OPTIONS),
+            ("GET", INFO),
         ]
         fields = {"options", "boot", "auto_update", "watchdog", "network"}
         assert set(core_route.supervisor.sent("POST", OPTIONS)[0]) == fields
@@ -607,22 +608,29 @@ class TestConfigMode:
         assert "token" in body["error"]["message"]
         assert core_route.supervisor.sent("POST", OPTIONS) == []
 
-    async def test_a_replacement_with_an_unknown_option_is_refused(
+    async def test_a_replacement_names_the_option_supervisor_did_not_store(
         self, core_route: Route
     ) -> None:
-        """Supervisor would drop the key with only a log line."""
+        """A replacement goes to Supervisor as given too; the info read after
+        the save names the option it left out."""
         core_route.supervisor.running(options={"kept": "x"}, schema=[_field("kept")])
-
-        body = await rejected_call_body(
-            manage(
-                core_route.client,
-                slug=SLUG,
-                configuration={"options": {"kept": "y", "bogus": 1}},
-            )
+        core_route.supervisor.answer("POST", OPTIONS, {})
+        core_route.supervisor.answer(
+            "GET",
+            INFO,
+            app_info(SLUG, options={"kept": "y"}, schema=[_field("kept")]),
         )
 
-        assert "bogus" in body["error"]["message"]
-        assert core_route.supervisor.sent("POST", OPTIONS) == []
+        result = await manage(
+            core_route.client,
+            slug=SLUG,
+            configuration={"options": {"kept": "y", "bogus": 1}},
+        )
+
+        assert core_route.supervisor.sent("POST", OPTIONS) == [
+            {"options": {"kept": "y", "bogus": 1}}
+        ]
+        assert result["ignored_fields"] == ["bogus"]
 
     async def test_a_configuration_validation_failure_names_configuration(
         self, core_route: Route

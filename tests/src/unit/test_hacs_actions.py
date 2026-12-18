@@ -550,8 +550,11 @@ class TestRepositorySettings:
         [
             ({"action": "set_version", "version": "main"}, ("selected_tag", "main")),
             ({"action": "set_beta", "show_beta": True}, ("beta", True)),
+            ({"action": "download"}, ("installed", True)),
+            ({"action": "remove"}, ("installed", False)),
+            ({"action": "update_information"}, ("id", CARD_ID)),
         ],
-        ids=["set_version", "set_beta"],
+        ids=["set_version", "set_beta", "download", "remove", "update_information"],
     )
     async def test_a_readback_without_an_answer_keeps_the_accepted_write(
         self,
@@ -562,7 +565,7 @@ class TestRepositorySettings:
         arguments: dict[str, Any],
         written: tuple[str, Any],
     ) -> None:
-        """Core answers the write with no body, and its repository read can
+        """The repository is read back after each write, and that read can
         reach GitHub; a read that gets no answer after the write was accepted
         must not report the write as failed."""
         before = timers(hass)
@@ -578,42 +581,6 @@ class TestRepositorySettings:
         field, value = written
         assert result["success"] is True
         assert info["result"][field] == value
-        assert any(f"repository_id='{CARD_ID}'" in w for w in result["warnings"])
-
-    @pytest.mark.parametrize(
-        ("action", "done"),
-        [
-            ("download", ("installed", True)),
-            ("remove", ("installed", False)),
-            ("update_information", ("id", CARD_ID)),
-        ],
-    )
-    async def test_an_unanswered_read_after_a_write_keeps_the_write(
-        self,
-        hass: HomeAssistant,
-        accepted: None,
-        tools: HacsTools,
-        socket: HomeAssistantWebSocketClient,
-        action: str,
-        done: tuple[str, Any],
-    ) -> None:
-        """The repository is read back after an install, uninstall or
-        refresh; a read that gets no answer leaves the write reported done,
-        with a warning that names the read."""
-        before = timers(hass)
-        async with held_command(hass, REPO_INFO) as reading:
-            call = asyncio.create_task(
-                tools.ha_manage_hacs(action=action, repository_id=CARD_ID)
-            )
-            await reading.reached_by(call)
-            await outwait(hass, 59, 60, before)
-            result = await call
-        row = await _row(socket, CARD_ID)
-
-        field, value = done
-        assert result["success"] is True
-        assert row[field] == value
-        assert result["data"]["repository_info"] is None
         assert any(f"repository_id='{CARD_ID}'" in w for w in result["warnings"])
 
     async def test_set_beta_needs_show_beta(
