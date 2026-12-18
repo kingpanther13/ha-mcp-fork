@@ -484,6 +484,103 @@ class TestThemeEditHandler:
         assert result["success"] is True, result
         assert "light:" in (tmp_path / "themes" / ".all.yaml").read_text()
 
+    @pytest.mark.parametrize(
+        ("files", "target"),
+        [
+            (
+                {
+                    "configuration.yaml": "frontend: !include themes/frontend.yaml\n",
+                    "themes/frontend.yaml": "themes: !include_dir_merge_named sub\n",
+                },
+                "themes/sub/new.yaml",
+            ),
+            (
+                {
+                    "configuration.yaml": (
+                        "homeassistant:\n  packages: !include_dir_named pkgs\n"
+                    ),
+                    "pkgs/look.yaml": (
+                        "frontend:\n  themes: !include_dir_merge_named ../themes/pkg\n"
+                    ),
+                },
+                "themes/pkg/new.yaml",
+            ),
+            (
+                {
+                    "configuration.yaml": "frontend:\n  themes: !include themes/all.yaml\n",
+                    "themes/all.yaml": "{}\n",
+                },
+                "themes/all.yaml",
+            ),
+        ],
+        ids=["folder-of-an-included-file", "folder-of-a-package", "emptied-include"],
+    )
+    async def test_a_theme_file_core_reads_is_written(
+        self,
+        hass: HomeAssistant,
+        edit_yaml: EditYaml,
+        tmp_path: Path,
+        files: dict[str, str],
+        target: str,
+    ) -> None:
+        """Core resolves a folder against the file that binds it, reads the
+        themes a package binds, and keeps reading an included file that holds
+        no theme yet."""
+        await write_config_files(hass, files)
+
+        result = await edit_yaml(
+            {
+                "file": target,
+                "action": "add",
+                "yaml_path": "light",
+                "content": "primary-color: white",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert "light:" in (tmp_path / target).read_text()
+
+    @pytest.mark.parametrize(
+        "configuration",
+        [
+            "frontend:\n  themes:\n    dark: !include themes/dark.yaml\n",
+            "frontend:\n  themes: !include_dir_named themes\n",
+        ],
+        ids=["included-under-a-theme", "named-folder"],
+    )
+    async def test_a_file_of_one_themes_variables_is_not_edited_as_themes(
+        self,
+        hass: HomeAssistant,
+        edit_yaml: EditYaml,
+        tmp_path: Path,
+        configuration: str,
+    ) -> None:
+        """A file included under a theme's name, or one of a folder bound with
+        ``!include_dir_named``, holds that theme's variables; a theme added to
+        it would be a variable Core refuses."""
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": configuration,
+                "themes/dark.yaml": "primary-color: red\n",
+            },
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "add",
+                "yaml_path": "dark",
+                "content": "primary-color: blue",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is False
+        assert result["error_code"] == "file_unsupported"
+        assert (tmp_path / "themes" / "dark.yaml").read_text() == "primary-color: red\n"
+
     async def test_theme_mid_name_dot_allowed(
         self, edit_yaml: EditYaml, tmp_path: Path
     ) -> None:
