@@ -155,6 +155,23 @@ async def test_exact_window_pages_keep_timestamp_ties_and_tracebacks(
     assert not last["has_more"]
 
 
+async def test_a_removed_log_file_is_reported_with_the_systems_own_error(
+    log_file: Path, component_core_client: HomeAssistantClient
+) -> None:
+    """A log file removed while Core runs is reported with the error the read
+    got, not a description of our own."""
+    first = "2026-11-12 10:00:01.123+00:00"
+    log_file.unlink()
+    page = await call_logs(
+        component_core_client,
+        sources=["core"],
+        start_time=first,
+        end_time="2026-11-12 10:00:02.123+00:00",
+    )
+    assert str(log_file.name) in str(page), page
+    assert "No such file or directory" in str(page), page
+
+
 async def test_appending_new_records_does_not_shift_the_second_page(
     log_file: Path, hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
