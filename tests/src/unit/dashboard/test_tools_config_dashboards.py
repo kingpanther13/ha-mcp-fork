@@ -34,6 +34,7 @@ from ha_mcp.tools import tools_config_dashboards
 from ha_mcp.tools.dashboard_read_errors import is_unknown_dashboard
 from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 
+from .._command_faults import dropped_on, pooled_socket
 from .._tool_errors import error_body
 
 _LOGGER_NAME = "ha_mcp.tools.tools_config_dashboards"
@@ -425,6 +426,34 @@ class TestDeleteDashboard:
         assert "lovelace.dashboards.yaml-dash" in body["error"]["suggestion"]
         assert "lovelace/dashboards/delete" in _sent_types(spy)
         assert "yaml-dash" in await _listed_url_paths(core_client)
+
+    async def test_a_lost_panel_read_after_the_delete_is_a_warning(
+        self,
+        hass: HomeAssistant,
+        hass_storage: dict[str, Any],
+        core_client: HomeAssistantClient,
+    ) -> None:
+        """The delete is done when the panel read-back loses its connection: the
+        reply says the dashboard is gone and that the read failed, not an error
+        that invites a retry."""
+        hass_storage["lovelace"] = {
+            "version": 1,
+            "minor_version": 1,
+            "key": "lovelace",
+            "data": {"config": _STORED_CONFIG},
+        }
+        assert await async_setup_component(hass, "frontend", {})
+        assert await async_setup_component(hass, "lovelace", {})
+        socket = await pooled_socket(core_client)
+
+        with dropped_on(hass, "get_panels", socket):
+            result = await DashboardConfigTools(core_client).ha_config_delete_dashboard(
+                url_path="default"
+            )
+
+        assert result["success"] is True
+        assert "lovelace" not in await _listed_url_paths(core_client)
+        assert any("get_panels failed" in w for w in result["warnings"])
 
     async def test_default_alias_deletes_the_lovelace_item(
         self,
