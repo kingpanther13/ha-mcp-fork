@@ -114,10 +114,12 @@ async def connect_github(
         )
     if flow_id is None:
         return await _open_step(client, target, await advance_flow(client, target))
-    # Each call answers the step the flow is at, as the action takes no
-    # answers: the confirmation form has no fields, and the progress step
-    # ignores what it is sent.
-    outcome = await advance_flow(client, target, flow_id=flow_id, config={})
+    outcome = await advance_flow(client, target, flow_id=flow_id)
+    if outcome.is_open and outcome.step.get("data_schema") is not None:
+        # The confirmation form has no fields; answering it asks GitHub for
+        # the code. GitHub's progress step is not answered: it waits for the
+        # user.
+        outcome = await advance_flow(client, target, flow_id=flow_id, config={})
     if outcome.is_open:
         return await _open_step(client, target, outcome)
     return await _outcome(ws_client, flow_id, outcome)

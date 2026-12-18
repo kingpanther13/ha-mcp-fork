@@ -230,6 +230,7 @@ class TestDashboardSplitRoute:
         """A dashboard whose config names a hidden entity is left out of a
         dashboard-only search before the page is cut, so the page and the
         total hold the visible match only."""
+        assert await async_setup_component(hass, "config", {})
         hass.states.async_set("light.kitchen", "on")
         save_visibility_config(
             tmp_path,

@@ -36,6 +36,7 @@ from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 
 from .._command_faults import dropped_on, pooled_socket
 from .._config_dir_yaml import write_config_files
+from .._file_services import make_file_service
 from .._tool_errors import error_body
 
 _LOGGER_NAME = "ha_mcp.tools.tools_config_dashboards"
@@ -433,6 +434,7 @@ class TestDeleteDashboard:
     ) -> None:
         """The refusal names the file Core's loader read the dashboard's entry
         from, not configuration.yaml, so following it removes the entry."""
+        await make_file_service(hass)
         await write_config_files(
             hass,
             {

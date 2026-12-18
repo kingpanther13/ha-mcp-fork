@@ -3,10 +3,14 @@ Leave beta does: through Core's ``supervisor/api`` relay."""
 
 from typing import Any
 
+from .._vendor.fastmcp.exceptions import ToolError
 from ..errors import ErrorCode, create_error_response
 from .component_api import UNKNOWN_COMMAND_CODE
 from .helpers import (
+    core_error_message,
+    extract_tool_error_message,
     raise_tool_error,
+    tool_error_ha_code,
 )
 
 _INFO = "/supervisor/info"
@@ -16,13 +20,16 @@ async def _supervisor(
     client: Any, endpoint: str, method: str = "GET", data: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     from .app_supervisor_calls import _supervisor_api_call
-    from .backup_snapshot import supervisor_refusal
 
-    if (refusal := await supervisor_refusal(client, _INFO)) is not None:
+    try:
+        reply = await _supervisor_api_call(client, endpoint, method, data)
+    except ToolError as e:
+        if tool_error_ha_code(e) != UNKNOWN_COMMAND_CODE:
+            raise
         raise_tool_error(
             create_error_response(
                 ErrorCode.RESOURCE_NOT_FOUND,
-                refusal,
+                core_error_message(extract_tool_error_message(e)),
                 context={"ha_error_code": UNKNOWN_COMMAND_CODE},
                 suggestions=[
                     (
@@ -33,7 +40,6 @@ async def _supervisor(
                 ],
             )
         )
-    reply = await _supervisor_api_call(client, endpoint, method, data)
     result: dict[str, Any] = reply["result"]
     return result
 
