@@ -1927,14 +1927,14 @@ async def _apply_yaml_key_edit(
             return {**preview, **helper}
 
         theme = (normalized, rel_path, path_parts[0], action)
-        if refused := await _write_edit(
+        if not_written := await _write_edit(
             hass,
             target_file,
             new_content,
             raw_content,
             theme if kind == "theme" else None,
         ):
-            return refused
+            return not_written
 
         stat = await hass.async_add_executor_job(target_file.stat)
         modified_dt = datetime.fromtimestamp(stat.st_mtime)
