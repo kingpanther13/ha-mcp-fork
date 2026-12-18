@@ -117,20 +117,6 @@ def _normalize_component_config_record(
     return out
 
 
-# Body surfaces the ``ha_mcp_tools`` component's ``search`` command accepts
-# (its voluptuous allowlist also has ``entity``, appended separately by
-# ``_build_component_search_request``). ``dashboard`` is deliberately absent:
-# the command has no dashboard scanner and its ``vol.In(ALL_SEARCH_TYPES)``
-# rejects the value, which bounced every such call off the component schema
-# into a warning-laden fallback (issue #2008). The value is still ROUTE-
-# eligible: a request naming it keeps the fast path for the surfaces above
-# while the dashboards leg fills that bucket and the server merges the two
-# (issue #2289) — only the wire request drops it.
-_COMPONENT_BODY_SEARCH_TYPES: frozenset[str] = frozenset(
-    {"automation", "script", "scene", "helper", "config_entry"}
-)
-
-
 # What ``load_hidden_set`` says on the legacy route for the same failure.
 _VISIBILITY_UNLOADED_WARNING = (
     "Entity visibility config could not be loaded; the filter is disabled."
