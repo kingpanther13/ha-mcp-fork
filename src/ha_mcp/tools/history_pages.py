@@ -40,26 +40,21 @@ async def resolve_entities(
         for key, value in resolved.items()
         if key.startswith("missing_") and value
     }
-    if not entities:
-        # What Core leaves out comes from Core: the same target resolved with
-        # its non-primary entities.
-        whole = await _resolve_target(client, target, primary_entities_only=False)
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "Home Assistant resolved the target to no entities",
-                context={
-                    **missing,
-                    "including_non_primary": sorted(whole["referenced_entities"]),
-                },
-                suggestions=["Name the entities to read in entity_ids"],
-            )
-        )
-    return entities, [
+    warnings = [
         f"Home Assistant found no {key.removeprefix('missing_')[:-1]} "
         f"{', '.join(value)}; the target's other matches were read."
         for key, value in missing.items()
     ]
+    if not entities:
+        # What Core leaves out comes from Core: the same target resolved with
+        # its non-primary entities.
+        whole = await _resolve_target(client, target, primary_entities_only=False)
+        if left_out := sorted(whole["referenced_entities"]):
+            warnings.append(
+                "Home Assistant resolved the target to no primary entities; "
+                f"it also holds {', '.join(left_out)}, which entity_ids can name."
+            )
+    return entities, warnings
 
 
 def _parse_entity_ids(entity_ids: str | list[str]) -> list[str]:
