@@ -28,11 +28,8 @@ import yaml  # type: ignore[import-untyped]
 from annotatedyaml import SECRET_YAML
 from homeassistant.bootstrap import ERROR_LOG_FILENAME
 from homeassistant.components import persistent_notification
-from homeassistant.components.frontend import CONF_THEMES
-from homeassistant.components.frontend import DOMAIN as FRONTEND_DOMAIN
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import CONF_PACKAGES, SERVICE_RELOAD
-from homeassistant.core import DOMAIN as HOMEASSISTANT_DOMAIN
+from homeassistant.const import SERVICE_RELOAD
 from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
@@ -45,8 +42,9 @@ from homeassistant.helpers.storage import Store
 from homeassistant.loader import async_get_integration
 
 from . import yaml_rt
+from .config_bindings import Bindings, bindings
 from .config_check import run_config_check
-from .config_file_items import package_file_loaded, theme_file_loaded
+from .config_file_items import package_file_loaded
 from .const import (
     ALLOWED_READ_DIRS,
     ALLOWED_READ_FILES,
@@ -820,165 +818,6 @@ def _matches_extra_dir(normalized: str, extra_dirs: list[str] | None) -> bool:
     return any(normalized == d or normalized.startswith(d + os.sep) for d in extra_dirs)
 
 
-class _PackagesDir(str):
-    """Marker for the folder argument of a packages ``!include_dir_*named``."""
-
-    named: bool  # !include_dir_named: Core names each package after its file
-
-
-def _capture_packages_dir(loader: yaml.Loader, node: yaml.nodes.Node) -> _PackagesDir:
-    """Construct a packages include-dir tag as its folder-name argument."""
-    folder = _PackagesDir(str(node.value))
-    folder.named = node.tag == "!include_dir_named"
-    return folder
-
-
-def _follow_include(loader: yaml.Loader, node: yaml.nodes.Node) -> Any:
-    """Follow ``!include`` so a split ``homeassistant:`` / ``packages:`` block in
-    another file is still seen during folder discovery (#1854 review).
-
-    Depth-guarded and best-effort: an unreadable/unparseable target (or a
-    string-stream loader with no base path) yields ``None``, like any other tag.
-    Only the referenced file's structure is read; every other HA tag inside it
-    is still dropped by the ignore constructor.
-    """
-    depth = getattr(loader, "_pkg_include_depth", 0)
-    name = getattr(loader, "name", "")
-    if depth >= 8 or not isinstance(name, str) or not name or name.startswith("<"):
-        return None
-    path = os.path.join(os.path.dirname(name), str(node.value))
-    # Recorded BEFORE the open, and even when it fails: the caching layer keys
-    # on these files' mtimes, so an include target that does not exist yet must
-    # still be tracked (with a -1 stamp) or creating it later would not
-    # invalidate.
-    opened = getattr(loader, "_pkg_opened", None)
-    if opened is not None:
-        opened.append(path)
-    try:
-        with open(path, encoding="utf-8") as handle:
-            sub = _PackagesDirLoader(handle)
-            sub._pkg_include_depth = depth + 1
-            # Same list object, so a nested include lands in one signature.
-            sub._pkg_opened = opened
-            try:
-                return sub.get_single_data()
-            finally:
-                sub.dispose()
-    except OSError, yaml.YAMLError:
-        return None
-
-
-def _ignore_unknown_tag(
-    loader: yaml.Loader, tag_suffix: str, node: yaml.nodes.Node
-) -> None:
-    """Drop any other HA custom tag (``!secret`` / ``!env_var`` / ...).
-
-    Folder discovery only needs the bound sections' structure, so
-    unresolved tags are irrelevant — turning them into ``None`` lets
-    configuration.yaml parse structurally without resolving secrets, which is
-    what keeps this from being fragile hand-parsing.
-    """
-    return None
-
-
-class _PackagesDirLoader(yaml.SafeLoader):
-    """SafeLoader that captures packages include-dir folder names, follows
-    ``!include``, and ignores every other HA custom tag."""
-
-
-_PackagesDirLoader.add_constructor("!include_dir_named", _capture_packages_dir)
-_PackagesDirLoader.add_constructor("!include_dir_merge_named", _capture_packages_dir)
-_PackagesDirLoader.add_constructor("!include", _follow_include)
-_PackagesDirLoader.add_multi_constructor("!", _ignore_unknown_tag)
-
-
-# The sections whose ``!include_dir_*named`` folders Core loads files from.
-_PACKAGES = (HOMEASSISTANT_DOMAIN, CONF_PACKAGES)
-_THEMES = (FRONTEND_DOMAIN, CONF_THEMES)
-
-
-def _extract_dir_markers(data: object, section: tuple[str, str]) -> set[str]:
-    """The raw folder argument(s) of the include directive(s) binding
-    ``section`` in a parsed configuration. Inline mappings declare no folder."""
-    domain, key = section
-    conf = data.get(domain) if isinstance(data, dict) else None
-    bound = conf.get(key) if isinstance(conf, dict) else None
-    markers = list(bound.values()) if isinstance(bound, dict) else [bound]
-    return {marker for marker in markers if isinstance(marker, _PackagesDir)}
-
-
-def _load_dir_markers_tracked(
-    config_path: str, section: tuple[str, str]
-) -> tuple[set[str], list[str]]:
-    """The raw folder argument(s) binding ``section`` in configuration.yaml
-    (following ``!include``), and every file read: ``_dir_markers_cached``
-    keys its mtime signature on those, wherever the directive lives.
-
-    Blocking (opens files) — call via an executor. Returns raw strings, possibly
-    absolute; the caller relativizes and filters them against the config dir.
-    """
-    opened: list[str] = [config_path]
-    try:
-        with open(config_path, encoding="utf-8") as handle:
-            loader = _PackagesDirLoader(handle)
-            loader._pkg_opened = opened
-            try:
-                data = loader.get_single_data()
-            finally:
-                loader.dispose()
-    except (OSError, yaml.YAMLError) as err:
-        _LOGGER.debug("Cannot read the bound folders from %s: %s", config_path, err)
-        return set(), opened
-    return _extract_dir_markers(data, section), opened
-
-
-def _mtime_sig(paths: list[str]) -> tuple[tuple[str, int], ...]:
-    """Stamp each path with its mtime, or -1 when it does not exist.
-
-    The -1 is load-bearing: an ``!include`` target that is missing today and
-    created tomorrow changes the signature, so the cache invalidates instead of
-    serving folder-detection that predates the file.
-    """
-    sig: list[tuple[str, int]] = []
-    for path in paths:
-        try:
-            sig.append((path, os.stat(path).st_mtime_ns))
-        except OSError:
-            sig.append((path, -1))
-    return tuple(sig)
-
-
-# (config_path, section) -> (signature of the files last read, markers found
-# in them). Module-level: the folder binding is per config dir, and HA runs one
-# per process. Concurrent first-callers may each miss and parse once before the
-# entry lands — bounded, self-healing, and cheaper than holding a lock across
-# executor threads.
-_DIR_MARKER_CACHE: dict[
-    tuple[str, tuple[str, str]], tuple[tuple[tuple[str, int], ...], set[str]]
-] = {}
-
-
-def _dir_markers_cached(config_path: str, section: tuple[str, str]) -> set[str]:
-    """``_load_dir_markers_tracked``'s markers, skipping the parse when nothing
-    changed.
-
-    Blocking (stats files) — call via an executor. Every file operation resolves
-    the packages folder, and a ``ha_config_get_yaml`` glob fires one detection
-    per matched file, so this would otherwise re-parse configuration.yaml (and
-    whatever it includes) N times per search. Stat-per-file is cheap; the YAML
-    parse is not.
-    """
-    cached = _DIR_MARKER_CACHE.get((config_path, section))
-    if cached is not None:
-        signature, markers = cached
-        if _mtime_sig([path for path, _ in signature]) == signature:
-            return set(markers)
-    markers, opened = _load_dir_markers_tracked(config_path, section)
-    # Copy in and out: the cached set must not be mutable through a caller.
-    _DIR_MARKER_CACHE[config_path, section] = (_mtime_sig(opened), set(markers))
-    return markers
-
-
 def _package_folder_relative_to_config(raw: str, config_dir: str) -> str | None:
     """Normalize a captured packages-folder argument to a config-relative folder
     name, or ``None`` if it escapes the config dir.
@@ -1003,7 +842,6 @@ async def _detect_package_dirs(
     hass: HomeAssistant,
     default: bool = True,
     named_only: bool = False,
-    section: tuple[str, str] = _PACKAGES,
 ) -> set[str]:
     """Return the config-relative folder name(s) HA loads packages from.
 
@@ -1020,21 +858,23 @@ async def _detect_package_dirs(
     YAML editor passes ``default=False`` and checks that folder with Core's loader
     instead (``package_file_loaded``). ``named_only`` keeps the folders bound
     with ``!include_dir_named``, where Core names each package after its file
-    (``default`` still adds ``"packages"``). ``section=_THEMES`` reads the
-    folders ``frontend: themes:`` binds instead.
+    (``default`` still adds ``"packages"``).
     """
     dirs = {"packages"} if default else set()
-    config_path = hass.config.path(ALLOWED_YAML_CONFIG_FILES[0])
-    # normpath is a pure string transform (no I/O), so ASYNC240 doesn't apply.
-    config_dir = os.path.normpath(hass.config.config_dir)  # noqa: ASYNC240
-    markers = await hass.async_add_executor_job(
-        _dir_markers_cached, config_path, section
-    )
-    for raw in markers:
+    found, config_dir = await _bindings(hass)
+    for raw in found.packages:
         folder = _package_folder_relative_to_config(raw, config_dir)
         if folder and (not named_only or getattr(raw, "named", False)):
             dirs.add(folder)
     return dirs
+
+
+async def _bindings(hass: HomeAssistant) -> tuple[Bindings, str]:
+    """What configuration.yaml binds, and the config dir it is relative to."""
+    config_path = hass.config.path(ALLOWED_YAML_CONFIG_FILES[0])
+    # normpath is a pure string transform (no I/O), so ASYNC240 doesn't apply.
+    config_dir = os.path.normpath(hass.config.config_dir)  # noqa: ASYNC240
+    return await hass.async_add_executor_job(bindings, config_path), config_dir
 
 
 def _path_in_package_dir(normalized: str, package_dirs: set[str] | None) -> bool:
@@ -1518,18 +1358,26 @@ async def _classify_edit_yaml_target(
 async def _classify_theme_target(
     hass: HomeAssistant, normalized: str
 ) -> tuple[bool, dict[str, Any] | None]:
-    """Whether Core loads the theme file ``normalized``, or why it would skip it.
-
-    Core loads themes only from what ``frontend: themes:`` reads: a folder it
-    binds with ``!include_dir_*named``, judged as a package folder is, or a
-    file Core's loader reads a theme from.
-    """
-    theme_dirs = await _detect_package_dirs(hass, False, section=_THEMES)
-    if theme_dirs and _path_in_package_dir(normalized, theme_dirs):
-        if unread := unread_package_file(normalized, theme_dirs, set()):
+    """Whether Core loads ``normalized`` as a file of themes, or why it would
+    skip it: a file ``frontend: themes:`` includes, or one in a folder it binds
+    with ``!include_dir_merge_named`` (judged as a package folder is), in the
+    configuration or a package."""
+    found, config_dir = await _bindings(hass)
+    files = {
+        _package_folder_relative_to_config(f, config_dir) for f in found.theme_files
+    }
+    if normalized in files:
+        return True, None
+    folders = {
+        rel
+        for raw in found.theme_folders
+        if (rel := _package_folder_relative_to_config(raw, config_dir))
+    }
+    if folders and _path_in_package_dir(normalized, folders):
+        if unread := unread_package_file(normalized, folders, set()):
             return False, {"success": False, "error": unread}
         return True, None
-    return await theme_file_loaded(hass, normalized), None
+    return False, None
 
 
 def _check_edit_yaml_containment(

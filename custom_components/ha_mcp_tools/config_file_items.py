@@ -25,8 +25,6 @@ from typing import Any
 
 import yaml  # type: ignore[import-untyped]
 from annotatedyaml import SECRET_YAML, Secrets, YAMLException
-from homeassistant.components.frontend import CONF_THEMES
-from homeassistant.components.frontend import DOMAIN as FRONTEND_DOMAIN
 from homeassistant.config import (
     YAML_CONFIG_FILE,
     extract_domain_configs,
@@ -135,30 +133,6 @@ def _package_reads(config_dir: str, path: str) -> bool:
         if isinstance(package, dict)
         for key in package
     )
-
-
-async def theme_file_loaded(hass: HomeAssistant, path: str) -> bool:
-    """Whether Core's loader reads a theme of ``frontend: themes:``, in the
-    configuration or a package, from ``path``. A configuration that does not
-    load answers True, as for ``package_file_loaded``."""
-    return await hass.async_add_executor_job(_theme_reads, hass.config.config_dir, path)
-
-
-def _theme_reads(config_dir: str, path: str) -> bool:
-    try:
-        conf = load_yaml_config_file(
-            os.path.join(config_dir, YAML_CONFIG_FILE), Secrets(Path(config_dir))
-        )
-    except _LOAD_ERRORS as err:
-        _LOGGER.debug("Cannot tell whether a theme reads %s: %s", path, err)
-        return True
-    target = os.path.realpath(os.path.join(config_dir, path))
-    for source in [conf, *_packages(conf).values()]:
-        frontend = source.get(FRONTEND_DOMAIN) if isinstance(source, dict) else None
-        themes = frontend.get(CONF_THEMES) if isinstance(frontend, dict) else None
-        if any(os.path.realpath(name) == target for name in _files(themes)):
-            return True
-    return False
 
 
 def _empty(path: str) -> bool:
