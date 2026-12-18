@@ -187,13 +187,15 @@ async def test_an_empty_entity_id_gets_cores_own_refusal(
     assert error["ha_error_code"] == "invalid_entity_ids"
 
 
-async def test_a_target_that_matches_nothing_names_what_core_missed(
+async def test_a_target_that_matches_nothing_reads_as_core_answers_and_names_what_it_missed(
     recorded: None, component_core_client: HomeAssistantClient
 ) -> None:
-    error = await _refusal(component_core_client, target={"area_id": "no_such_area"})
+    """Core answers a read of no entities with an empty history; the tool
+    passes that on and names the area Core did not find."""
+    result = await _history(component_core_client, target={"area_id": "no_such_area"})
 
-    assert error["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
-    assert error["missing_areas"] == ["no_such_area"]
+    assert result["success"] is True
+    assert any("no_such_area" in warning for warning in result["warnings"])
 
 
 async def test_a_target_of_only_non_primary_entities_names_them_from_core(
@@ -212,9 +214,10 @@ async def test_a_target_of_only_non_primary_entities_names_them_from_core(
     entity_registry.async_update_entity(entry.entity_id, area_id=attic.id)
     hass.states.async_set(entry.entity_id, "-60")
 
-    error = await _refusal(component_core_client, target={"area_id": attic.id})
+    result = await _history(component_core_client, target={"area_id": attic.id})
 
-    assert error["including_non_primary"] == [entry.entity_id]
+    assert result["success"] is True
+    assert any(entry.entity_id in warning for warning in result["warnings"])
 
 
 def _window(days: int) -> dict[str, str]:
