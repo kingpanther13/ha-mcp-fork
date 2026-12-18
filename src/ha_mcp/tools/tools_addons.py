@@ -2010,7 +2010,8 @@ class AddOnTools:
             response["ignored_fields"] = ignored
             response.setdefault("warnings", []).append(
                 f"Supervisor did not store {', '.join(ignored)}: the options it "
-                "reports after the save do not hold them."
+                "reports after the save leave "
+                f"{'it' if len(ignored) == 1 else 'them'} out."
             )
 
     @staticmethod

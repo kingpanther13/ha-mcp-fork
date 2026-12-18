@@ -487,7 +487,14 @@ async def create_backup(
                 )
         if custom:
             note = "Backup uses your Home Assistant's default backup password"
-            held = {app.get("slug") for app in entry.get("addons") or []}
+            # An app Core names as failed is already in _backup_warnings.
+            held = {
+                app.get("slug")
+                for app in [
+                    *(entry.get("addons") or []),
+                    *(entry.get("failed_addons") or []),
+                ]
+            }
             if missing := [slug for slug in include_addons or [] if slug not in held]:
                 warnings.append(
                     "The backup Home Assistant lists does not hold "
