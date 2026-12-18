@@ -297,7 +297,8 @@ class TestCustomBackup:
         self, core_client: HomeAssistantClient, backup_install: BackupInstall
     ) -> None:
         """Supervisor makes the backup without an app it does not have; the
-        result is the backup Home Assistant lists, which names its apps."""
+        result is the backup Home Assistant lists, which names its apps, and
+        says which asked-for app it does not hold."""
         await backup_install.supervisor()
         await backup_install.configure(password=PASSWORD)
 
@@ -306,6 +307,10 @@ class TestCustomBackup:
         )
 
         assert _parts(result) == (False, False, ["core_mosquitto"])
+        assert (
+            "The backup Home Assistant lists does not hold core_nope."
+            in result["warnings"]
+        )
 
     async def test_a_backup_of_nothing_is_home_assistants_refusal(
         self, core_client: HomeAssistantClient, backup_install: BackupInstall

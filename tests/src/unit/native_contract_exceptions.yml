@@ -1329,6 +1329,11 @@ exceptions:
   symbol: create_backup
   expr: 'warnings.append(f"The name {given_name!r} was not sent: the backup was made with backup/generate_with_automatic_settings, and Home Assistant stored it as {entry.get(''name'')!r}")'
   reason: HA-MCP's own report of what the tool did, passing on the name Home Assistant stored the backup under.
+- path: src/ha_mcp/tools/backup_snapshot.py
+  rule: result-prose
+  symbol: create_backup
+  expr: 'warnings.append(f"The backup Home Assistant lists does not hold {'', ''.join(missing)}.")'
+  reason: Passes on what Core returned for the backup it made (the apps its entry lists), beside the apps the caller asked for.
 - path: src/ha_mcp/tools/backup_snapshot_restore.py
   rule: refusal
   symbol: _check_restore_request
