@@ -27,6 +27,7 @@ from .helpers import (
 from .response_helpers import project_fields
 from .search.component import (
     ComponentSearchMixin,
+    _component_serves_search_types,
 )
 from .search.entities import (
     _COMPOSED_NAME_FIELD,
@@ -465,6 +466,9 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             entry_references=served,
             include_disabled=include_disabled and served,
         )
+
+        if not _component_serves_search_types(req):
+            return _omit_empty_warnings(await self._legacy_ha_search(req, ctx))
 
         component_response: dict[str, Any] | None = None
         component_answered = False

@@ -150,6 +150,29 @@ _COMPONENT_CONFIG_BUCKETS: tuple[str, ...] = tuple(
 )
 
 
+def _component_serves_search_types(req: _ResolvedSearch) -> bool:
+    """True when the component route can serve every requested surface.
+
+    Only an explicit ``search_types`` list can name a surface the component's
+    ``search`` command lacks, and only the body-eligible branch forwards it — a
+    body-ineligible request sends the entity surface alone, which the component
+    always accepts.
+
+    ``dashboard`` is served ALONGSIDE the command rather than by it: the wire
+    request drops the value (``_build_component_search_request``) and the
+    dashboards leg fills the bucket, merged server-side (issue #2289). Any
+    other unsupported surface still sends the whole request to the legacy path,
+    silently — the same treatment as the other route-ineligible modes, not the
+    warning-emitting failure fallback.
+    """
+    if not req.body_eligible or req.parsed_search_types is None:
+        return True
+    return all(
+        t in _COMPONENT_BODY_SEARCH_TYPES or t == _DASHBOARD_SEARCH_TYPE
+        for t in req.parsed_search_types
+    )
+
+
 def _component_body_search_types(req: _ResolvedSearch) -> list[str]:
     """The body surfaces forwarded to the component, ``dashboard`` stripped.
 
@@ -226,9 +249,14 @@ def _dashboard_split_requested(req: _ResolvedSearch) -> bool:
 
 
 def _dashboard_split_serviceable(req: _ResolvedSearch) -> bool:
-    """False when nothing is left for the component command once ``dashboard``
-    is stripped (``search_types=["dashboard"]``): the dashboards leg alone
-    serves the call."""
+    """True when the split can serve the request; False ⇒ legacy serves it whole.
+
+    Nothing is left for the component command once ``dashboard`` is stripped:
+    an explicit ``search_types`` pin also drops the entity surface, so
+    ``search_types=["dashboard"]`` would send an empty request and leave the
+    split as a dashboards leg wearing a component envelope — the legacy path
+    already produces exactly that, with its own bucket.
+    """
     serves_body = req.body_eligible and bool(_component_body_search_types(req))
     return req.registry_eligible or serves_body
 
@@ -682,12 +710,12 @@ class ComponentSearchMixin(LegacySearchMixin):
 
         A ``search_types`` naming ``dashboard`` splits the work — the command
         serves the surfaces it has, the dashboards leg serves that bucket, and
-        the two are merged (issue #2289); with nothing else requested the
-        dashboards leg alone serves it.
+        the two are merged (issue #2289). ``_dashboard_split_serviceable``
+        names the corner case that sends the whole call to legacy instead.
         """
         if _dashboard_split_requested(req):
             if not _dashboard_split_serviceable(req):
-                return await self._dashboards_only_search(req), True
+                return None, False
             return await self._component_search_with_dashboards(
                 req, ctx, visibility=visibility
             )
@@ -823,18 +851,6 @@ class ComponentSearchMixin(LegacySearchMixin):
         )
         await _scrub_component_config_buckets(response, self._client)
         return response, True
-
-    async def _dashboards_only_search(self, req: _ResolvedSearch) -> dict[str, Any]:
-        """A ``search_types=["dashboard"]`` call, from the dashboards leg."""
-        leg = await self._search_dashboards_leg(req)
-        windowed, page = _merge_dashboard_window(req, {}, leg.records)
-        return _shape_component_search_response(
-            req,
-            windowed,
-            dashboard_leg=_DashboardLeg(
-                records=page, failed=leg.failed, error=leg.error
-            ),
-        )
 
     async def _search_dashboards_leg(self, req: _ResolvedSearch) -> _DashboardLeg:
         """The dashboards bucket for a merged component search.
