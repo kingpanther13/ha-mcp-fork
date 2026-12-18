@@ -1,0 +1,16 @@
+name: "OpenThread Border Router REST API (dev env)"
+version: "1.0.0"
+slug: "otbr_fake"
+description: "Emulates the border router's REST API for the otbr integration"
+arch:
+  - amd64
+  - aarch64
+init: false
+boot: manual
+startup: services
+ports:
+  8081/tcp: 8081
+options:
+  dataset: false
+schema:
+  dataset: bool
