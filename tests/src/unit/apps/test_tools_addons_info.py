@@ -470,6 +470,45 @@ class TestConfigMode:
         ]
         assert result["ignored_fields"] == ["zombie_field"]
 
+    async def test_a_failed_read_after_the_save_keeps_the_save_reported(
+        self, core_route: Route
+    ) -> None:
+        """Supervisor stored the options; a refused info read after it is a
+        warning, since repeating the save would write them again."""
+        core_route.supervisor.running(
+            options={"log_level": "info"}, schema=[_field("log_level")]
+        )
+        core_route.supervisor.answer("POST", OPTIONS, {})
+        core_route.supervisor.refuse("GET", INFO, "Supervisor is busy", 500)
+
+        result = await manage(
+            core_route.client, slug=SLUG, options={"log_level": "debug"}
+        )
+
+        assert result["success"] is True
+        assert len(core_route.supervisor.sent("POST", OPTIONS)) == 1
+        assert any("Supervisor is busy" in w for w in result["warnings"])
+        assert "ignored_fields" not in result
+
+    async def test_an_option_new_to_the_app_that_supervisor_stored_is_not_named(
+        self, core_route: Route
+    ) -> None:
+        """``ignored_fields`` is read from the options Supervisor stored after
+        the save: an option the app did not have before, which Supervisor
+        stores, is not in it."""
+        schema = [_field("log_level"), _field("extra")]
+        core_route.supervisor.running(options={"log_level": "info"}, schema=schema)
+        core_route.supervisor.answer("POST", OPTIONS, {})
+        core_route.supervisor.answer(
+            "GET",
+            f"/addons/{SLUG}/info",
+            app_info(SLUG, options={"log_level": "info", "extra": "x"}, schema=schema),
+        )
+
+        result = await manage(core_route.client, slug=SLUG, options={"extra": "x"})
+
+        assert "ignored_fields" not in result
+
     async def test_the_restart_notice_follows_the_state_after_the_save(
         self, core_route: Route
     ) -> None:

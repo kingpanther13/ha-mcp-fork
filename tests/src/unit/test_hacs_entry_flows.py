@@ -222,11 +222,15 @@ class TestConnectGitHub:
         tools: HacsTools,
     ) -> None:
         """Core's progress step, which gives GitHub's URL and the code, is
-        returned while GitHub waits for the user; the flow stays open."""
+        returned while GitHub waits for the user, again on the next call; the
+        flow stays open."""
         entry = await self._signing_in(hass, aioclient_mock, hass_storage, PENDING)
         try:
             flow_id = await self._flow_id(tools)
             device = (
+                await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
+            )["data"]["step"]
+            again = (
                 await tools.ha_manage_hacs(action="connect_github", flow_id=flow_id)
             )["data"]["step"]
             still_open = flow_id in self._open(hass)
@@ -239,6 +243,7 @@ class TestConnectGitHub:
 
         assert (device["type"], device["step_id"]) == ("progress", "device")
         assert USER_CODE in str(device)
+        assert again == device
         assert still_open
 
     @WITH_COMPONENT

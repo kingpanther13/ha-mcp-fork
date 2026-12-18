@@ -307,6 +307,20 @@ class TestCustomBackup:
 
         assert _parts(result) == (False, False, ["core_mosquitto"])
 
+    async def test_a_backup_of_nothing_is_home_assistants_refusal(
+        self, core_client: HomeAssistantClient, backup_install: BackupInstall
+    ) -> None:
+        """A custom backup that selects nothing goes to Home Assistant, whose
+        Supervisor client refuses it before any request reaches Supervisor."""
+        supervisor = await backup_install.supervisor()
+        await backup_install.configure(password=PASSWORD)
+
+        with pytest.raises(ToolError):
+            await create_backup(core_client, include_homeassistant=False)
+
+        assert supervisor.backup_requests == []
+        assert await backup_install.listed() == {}
+
     @pytest.mark.parametrize(
         ("supervised", "given", "core_says"),
         [

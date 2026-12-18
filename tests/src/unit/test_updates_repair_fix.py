@@ -8,6 +8,7 @@ fix-flow REST endpoints do.
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import pytest
@@ -18,6 +19,7 @@ from homeassistant.helpers import issue_registry as ir
 from ha_mcp.tools.tools_updates import UpdateTools
 
 from ._command_faults import registry_lookup_failing
+from ._held_command import held_command
 from ._repair_flows_core import (
     ABORT,
     CODE,
@@ -35,6 +37,7 @@ from ._repair_flows_core import (
 )
 from ._repair_flows_core import fix_tools as fix_tools
 from ._tool_errors import rejected_call_body
+from ._tools_addons_core import outwait, timers
 
 WITH_COMPONENT = pytest.mark.parametrize(
     "flow_client", ["with_component"], indirect=True
@@ -101,6 +104,26 @@ async def test_a_fix_whose_issue_cannot_be_read_back_says_so(
 
     assert result["fixed"] is None
     assert any("registry unavailable" in w for w in result["warnings"])
+
+
+async def test_a_fix_whose_issue_read_back_gets_no_answer_says_so(
+    hass: HomeAssistant, fix_tools: UpdateTools
+) -> None:
+    """The flow ran; a read-back Core never answers leaves ``fixed`` unknown
+    with a warning, instead of failing a fix that is done."""
+    opened = await _fix(fix_tools, CONFIRM)
+    before = timers(hass)
+
+    async with held_command(hass, "repairs/get_issue_data") as reading:
+        call = asyncio.create_task(
+            _fix(fix_tools, CONFIRM, flow_id=opened["flow_id"], config={})
+        )
+        await reading.reached_by(call)
+        await outwait(hass, 29, 30, before)
+        result = await call
+
+    assert result["fixed"] is None
+    assert any("could not be read" in w for w in result["warnings"])
 
 
 @WITH_COMPONENT

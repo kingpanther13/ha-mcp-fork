@@ -35,6 +35,7 @@ from ha_mcp.tools.dashboard_read_errors import is_unknown_dashboard
 from ha_mcp.tools.tools_config_dashboards import DashboardConfigTools
 
 from .._command_faults import dropped_on, pooled_socket
+from .._config_dir_yaml import write_config_files
 from .._tool_errors import error_body
 
 _LOGGER_NAME = "ha_mcp.tools.tools_config_dashboards"
@@ -426,6 +427,37 @@ class TestDeleteDashboard:
         assert "lovelace.dashboards.yaml-dash" in body["error"]["suggestion"]
         assert "lovelace/dashboards/delete" in _sent_types(spy)
         assert "yaml-dash" in await _listed_url_paths(core_client)
+
+    async def test_a_yaml_dashboard_in_a_package_is_pointed_to_its_file(
+        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
+    ) -> None:
+        """The refusal names the file Core's loader read the dashboard's entry
+        from, not configuration.yaml, so following it removes the entry."""
+        await write_config_files(
+            hass,
+            {
+                "configuration.yaml": (
+                    "homeassistant:\n  packages: !include_dir_named pkgs\n"
+                ),
+                "pkgs/dash.yaml": (
+                    "lovelace:\n  dashboards:\n    pkg-dash:\n      mode: yaml\n"
+                    "      filename: pkg-dash.yaml\n      title: P\n"
+                ),
+            },
+        )
+        dashboard = {"mode": "yaml", "filename": "pkg-dash.yaml", "title": "P"}
+        assert await async_setup_component(
+            hass, "lovelace", {"lovelace": {"dashboards": {"pkg-dash": dashboard}}}
+        )
+
+        with pytest.raises(ToolError) as exc_info:
+            await DashboardConfigTools(
+                component_core_client
+            ).ha_config_delete_dashboard(url_path="pkg-dash")
+
+        suggestion = error_body(exc_info)["error"]["suggestion"]
+        assert "file='pkgs/dash.yaml'" in suggestion
+        assert "lovelace.dashboards.pkg-dash" in suggestion
 
     async def test_a_lost_panel_read_after_the_delete_is_a_warning(
         self,
