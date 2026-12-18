@@ -36,6 +36,7 @@ from ha_mcp.tools.tools_integrations import IntegrationTools
 from ha_mcp.tools.tools_system import SystemTools
 
 from .._card_definitions_core import fresh_card_state as fresh_card_state
+from .._command_faults import dropped_on, pooled_socket
 from .._tool_errors import rejected_call_body
 from ._integration_flow_steps_core import (
     DISCOVERED,
@@ -185,6 +186,27 @@ async def test_ignoring_a_discovered_flow_returns_the_entry_core_stored(
         {"type": "config_entries/get", "domain": STEPS}
     )
     assert result["entries"] == listed["result"]
+
+
+async def test_an_ignore_whose_entry_read_back_is_lost_says_the_ignore_ran(
+    hass: HomeAssistant, flow_client: HomeAssistantClient, flow_tools: IntegrationTools
+) -> None:
+    """The ignore is done when the read-back loses its connection: the reply
+    says it was ignored and that the entries were not read, never an error
+    that invites ignoring it again."""
+    flow_id = await start_discovery(hass)
+    socket = await pooled_socket(flow_client)
+
+    with dropped_on(hass, "config_entries/get", socket, after=1):
+        result = await flow_tools.ha_set_integration(
+            domain=STEPS, flow_id=flow_id, ignore=DISCOVERED
+        )
+
+    assert result["success"] is True
+    assert "entries" not in result
+    assert any("not read back" in warning for warning in result["warnings"])
+    (ignored,) = hass.config_entries.async_entries(STEPS, include_ignore=True)
+    assert ignored.source == SOURCE_IGNORE
 
 
 @pytest.mark.parametrize("named", ["gone", "other_domain"])
