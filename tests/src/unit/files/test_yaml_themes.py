@@ -521,6 +521,29 @@ class TestThemeEditHandler:
         assert "does not read any theme" in result["error"]
         assert "red" in (tmp_path / "themes" / "dark.yaml").read_text()
 
+    async def test_a_whole_theme_file_restores_into_an_emptied_bound_file(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """Removing a file's last theme leaves ``{}``, which Core reads no
+        theme from until the restore writes one back."""
+        await write_config_files(
+            hass,
+            {"configuration.yaml": _THEMES_FOLDER, "themes/night.yaml": "{}\n"},
+        )
+
+        result = await edit_yaml(
+            {
+                "file": "themes/night.yaml",
+                "action": "replace_file",
+                "yaml_path": "",
+                "content": "night:\n  primary-color: blue\n",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert "blue" in (tmp_path / "themes" / "night.yaml").read_text()
+
     async def test_a_configuration_core_cannot_read_leaves_the_theme_written(
         self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
     ) -> None:

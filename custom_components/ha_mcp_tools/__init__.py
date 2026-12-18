@@ -1445,14 +1445,13 @@ async def _apply_replace_file(
     is_theme: bool = False,
 ) -> dict[str, Any]:
     """Handle action='replace_file': validate and atomically write the whole
-    file; a theme file must be one Home Assistant reads themes from."""
+    file. A theme file must be one Home Assistant reads themes from once it
+    is written; otherwise the write is undone."""
     if not content:
         return {
             "success": False,
             "error": "'content' is required for action 'replace_file'.",
         }
-    if is_theme and (unread := await theme_unread(hass, normalized, rel_path, None)):
-        return unread
     try:
         whole = await hass.async_add_executor_job(
             lambda: make_yaml().load(StringIO(content))
@@ -1466,12 +1465,22 @@ async def _apply_replace_file(
         }
     target_file = config_dir / normalized
     try:
+        before = (
+            await hass.async_add_executor_job(_text_or_none, target_file)
+            if is_theme
+            else None
+        )
         # Write the backup content verbatim (faithful restore). Bundles
         # mkdir + atomic temp-write+rename + stat into one offload, like
         # _write_file_sync.
         write_meta = await hass.async_add_executor_job(
             _replace_file_sync, target_file, content
         )
+        if is_theme and (
+            unread := await theme_unread(hass, normalized, rel_path, None)
+        ):
+            await _undo_write(hass, target_file, before)
+            return unread
     except PermissionError:
         _LOGGER.error("Permission denied editing: %s", rel_path)
         return file_read_error(EDIT_WRITE_FAILED, f"Permission denied: {rel_path}")
@@ -2004,6 +2013,11 @@ async def _write_edit(
         await _undo_write(hass, target_file, raw_content if existed else None)
         return unread
     return None
+
+
+def _text_or_none(path: Path) -> str | None:
+    """The file's text, or None when it does not exist."""
+    return path.read_text(encoding="utf-8") if path.exists() else None
 
 
 async def _undo_write(
