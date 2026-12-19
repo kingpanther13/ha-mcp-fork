@@ -95,11 +95,12 @@ def refusal_names_a_repository(
 ) -> bool:
     """Whether Supervisor's refusal names one of the store's repositories by
     one of ``fields``: it resolves an alias of one it holds (the official apps
-    repository's URLs to ``core``) and refuses the add by that name."""
+    repository's URLs to ``core``) and refuses the add by that name. A URL
+    with a branch (``#branch``) names another repository."""
     names = [row.get(field) for row in repos for field in fields]
     return any(
         isinstance(name, str)
         and name
-        and re.search(rf"(?<![\w./:-]){re.escape(name)}(?![\w./:-])", detail)
+        and re.search(rf"(?<![\w./:#-]){re.escape(name)}(?![\w./:#-])", detail)
         for name in names
     )
