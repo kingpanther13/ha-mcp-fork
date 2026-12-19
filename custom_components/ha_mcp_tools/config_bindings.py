@@ -53,8 +53,7 @@ def _load(path: str, depth: int, opened: list[str] | None) -> Any:
 def _follow_include(loader: yaml.Loader, node: yaml.nodes.Node) -> Any:
     """Follow ``!include`` so a section split into another file is still seen.
 
-    Depth-guarded and best-effort: a target that cannot be read (missing,
-    not YAML, not UTF-8) is None.
+    Depth-guarded and best-effort: a target that cannot be read is None.
     """
     depth = getattr(loader, "_include_depth", 0)
     source = _source(loader)
@@ -68,7 +67,7 @@ def _follow_include(loader: yaml.Loader, node: yaml.nodes.Node) -> Any:
         opened.append(path)
     try:
         return _load(path, depth + 1, opened)
-    except OSError, yaml.YAMLError, UnicodeDecodeError:
+    except OSError, yaml.YAMLError:
         return None
 
 
@@ -106,7 +105,7 @@ def _read(config_path: str) -> tuple[frozenset[_PackagesDir], list[str]]:
     opened: list[str] = [config_path]
     try:
         data = _load(config_path, 0, opened)
-    except OSError, yaml.YAMLError, UnicodeDecodeError:
+    except OSError, yaml.YAMLError:
         return frozenset(), opened
     return frozenset(_package_folders(data)), opened
 
