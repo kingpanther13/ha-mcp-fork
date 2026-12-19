@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ha_mcp._vendor.fastmcp import Context
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 
 from ...client.rest_client import (
     HomeAssistantCommandError,
@@ -25,6 +26,7 @@ from ..component_api import (
     invalidate_caps,
     is_unknown_command,
 )
+from ..helpers import exception_to_structured_error
 from ..smart_search import DEFAULT_CONCURRENCY_LIMIT, DeepSearchMixin
 from ..util_helpers import merge_visibility_warnings
 from .entities import (
@@ -814,12 +816,14 @@ class ComponentSearchMixin(LegacySearchMixin):
         return response, True
 
     async def _dashboards_only_search(self, req: _ResolvedSearch) -> dict[str, Any]:
-        """A ``search_types=["dashboard"]`` call, from the dashboards leg. In
-        enforce mode a dashboard that references a hidden entity is left out
-        before the page is cut, as the legacy route does."""
+        """A ``search_types=["dashboard"]`` call, from the dashboards surface.
+        Its failure is the call's: no other surface answers, so it raises as
+        the legacy route does for a sole failed surface. In enforce mode a
+        dashboard that references a hidden entity is left out before the page
+        is cut, as the legacy route does."""
         from ...visibility.enforcement import active_hidden_matcher, scrub_records
 
-        leg = await self._search_dashboards_leg(req)
+        leg = await self._search_dashboards_leg(req, propagate=True)
         records = leg.records
         if (
             matcher := await active_hidden_matcher(self._client, [records])
@@ -834,7 +838,9 @@ class ComponentSearchMixin(LegacySearchMixin):
             ),
         )
 
-    async def _search_dashboards_leg(self, req: _ResolvedSearch) -> _DashboardLeg:
+    async def _search_dashboards_leg(
+        self, req: _ResolvedSearch, *, propagate: bool = False
+    ) -> _DashboardLeg:
         """The dashboards bucket for a merged component search.
 
         Reuses the deep path's own dashboards surface, which is already
@@ -844,7 +850,8 @@ class ComponentSearchMixin(LegacySearchMixin):
 
         An ordinary failure is reported through ``_DashboardLeg.error`` instead
         of raising: the other surfaces succeeded, so the call returns them and
-        says the dashboard bucket is incomplete. Cancellation still propagates.
+        says the dashboard bucket is incomplete. Cancellation still propagates,
+        and with ``propagate`` (a dashboard-only search) so does the failure.
         """
         semaphore = asyncio.Semaphore(DEFAULT_CONCURRENCY_LIMIT)
         try:
@@ -854,7 +861,11 @@ class ComponentSearchMixin(LegacySearchMixin):
                 semaphore,
                 include_config=req.include_config,
             )
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
+            if propagate:
+                if isinstance(exc, ToolError):
+                    raise
+                exception_to_structured_error(exc)
             logger.warning("ha_search dashboards leg failed: %r", exc)
             # ``str(asyncio.TimeoutError())`` is "" — fall back to the type name
             # so the errors[] entry never reads "dashboards: ".

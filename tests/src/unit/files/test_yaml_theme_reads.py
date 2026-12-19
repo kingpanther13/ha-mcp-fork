@@ -349,6 +349,31 @@ class TestThemesCoreReads:
         assert ("green" in (tmp_path / target).read_text()) is written
         assert bool(reload_calls) is written
 
+    async def test_an_included_file_that_is_not_utf8_leaves_the_theme_written(
+        self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """A file configuration.yaml includes that is not UTF-8 makes the
+        configuration unreadable, as a broken one: the edit is still judged
+        and written, not failed by the reading."""
+        await write_config_files(
+            hass,
+            {"configuration.yaml": "notes: !include notes.yaml\n" + _THEMES_FOLDER},
+        )
+        (tmp_path / "notes.yaml").write_bytes(b"name: caf\xe9\n")
+
+        result = await edit_yaml(
+            {
+                "file": "themes/dark.yaml",
+                "action": "add",
+                "yaml_path": "dark",
+                "content": "primary-color: red",
+                "backup": False,
+            }
+        )
+
+        assert result["success"] is True, result
+        assert "dark:" in (tmp_path / "themes" / "dark.yaml").read_text()
+
     async def test_a_configuration_core_cannot_read_leaves_the_theme_written(
         self, hass: HomeAssistant, edit_yaml: EditYaml, tmp_path: Path
     ) -> None:

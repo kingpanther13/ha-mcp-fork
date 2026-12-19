@@ -28,6 +28,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
 from ha_mcp.tools.smart_search import SmartSearchTools
@@ -428,6 +429,23 @@ class TestDashboardSplitPartialSemantics:
         assert {e["surface"] for e in resp["errors"]} == {"dashboards"}
         assert "dashboards backend exploded" in resp["partial_reason"]
         assert any("incomplete results" in w for w in resp["warnings"])
+
+    async def test_a_dashboard_only_search_raises_its_failure(
+        self, hass: HomeAssistant, client: HomeAssistantClient
+    ) -> None:
+        """With no other surface asked for, the dashboards' failure is the
+        call's, as the legacy route raises a sole failed surface."""
+        await _lovelace(hass)
+
+        with (
+            patch.object(
+                SmartSearchTools,
+                "search_dashboards_surface",
+                AsyncMock(side_effect=RuntimeError("dashboards backend exploded")),
+            ),
+            pytest.raises(ToolError),
+        ):
+            await _build_ha_search(client)(query="kitchen", search_types=["dashboard"])
 
     async def test_unloadable_storage_dashboards_mark_partial(
         self,
