@@ -11,7 +11,9 @@ homeassistant:
 
 # Load frontend themes from the themes folder
 frontend:
-  themes: !include_dir_merge_named themes
+  themes:
+    rgfpk:
+      primary-color: red
 
 automation: !include automations.yaml
 script: !include scripts.yaml
