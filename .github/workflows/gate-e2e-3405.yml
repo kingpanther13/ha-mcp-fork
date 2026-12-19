@@ -1,0 +1,74 @@
+name: Gate 3405 targeted E2E (fork only)
+
+on:
+  push:
+    branches: [ "tgate/3405-e2e" ]
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.14"
+  UV_CACHE_DIR: /tmp/.uv-cache
+  HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.2"
+  TESTCONTAINERS_RYUK_DISABLED: "true"
+
+jobs:
+  e2e:
+    name: E2E ${{ matrix.lane }}
+    if: github.repository == 'kingpanther13/ha-mcp-fork'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - lane: container
+            backend: ""
+            no_tools: ""
+          - lane: embedded
+            backend: "embedded"
+            no_tools: ""
+          - lane: container-no-tools
+            backend: ""
+            no_tools: "1"
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      with:
+        cache-binary: true
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: "0.13.11"
+
+    - name: Set up Python
+      run: uv python install ${{ env.PYTHON_VERSION }}
+
+    - name: Install dependencies
+      run: |
+        uv sync --all-extras --dev
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
+
+    - name: Pull HA image
+      run: docker pull "$HA_IMAGE_GHCR"
+
+    - name: Run the LLM API E2E tests with the two tests KNX broke
+      run: |
+        cd tests
+        uv run pytest \
+          src/e2e/workflows/core/test_llm_api_knx.py \
+          "src/e2e/workflows/core/test_assist_pipeline.py::test_a_tool_of_cores_llm_api_is_called_through_the_component" \
+          "src/e2e/workflows/filesystem/test_yaml_config.py::TestYamlConfigOperations::test_add_knx_to_package_file" \
+          "src/e2e/workflows/system/test_system_tools.py::TestSystemTools::test_reload_all" \
+          -n0 --tb=short -v -rs
+      env:
+        HAMCP_ENV_FILE: "tests/.env.test"
+        E2E_BACKEND: ${{ matrix.backend }}
+        E2E_NO_TOOLS_ENTRY: ${{ matrix.no_tools }}
