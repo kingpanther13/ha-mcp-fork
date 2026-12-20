@@ -150,7 +150,6 @@ async def _recorder_status(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return recorder_status(hass, msg, **result)
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="recorder_status",

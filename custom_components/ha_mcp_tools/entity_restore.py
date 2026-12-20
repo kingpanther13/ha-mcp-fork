@@ -190,7 +190,6 @@ _SETTINGS = {
     vol.Optional("disabled_by"): _TEXT,
 }
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="entity_entry",

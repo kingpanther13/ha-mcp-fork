@@ -250,7 +250,6 @@ async def _registry_fields(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return _do_registry_fields(hass, msg)
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="registries",

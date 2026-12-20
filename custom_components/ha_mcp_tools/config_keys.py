@@ -55,7 +55,6 @@ async def _config_keys(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
     return config_keys(hass, msg)
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="config_keys",

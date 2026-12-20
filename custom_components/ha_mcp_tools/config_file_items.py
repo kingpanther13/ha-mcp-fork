@@ -249,7 +249,6 @@ def _files(body: Any) -> Iterator[str]:
             stack.extend(node)
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="config_file_items",

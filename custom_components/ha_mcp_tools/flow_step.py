@@ -479,7 +479,6 @@ async def _send(
     return reply
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="flow_step",

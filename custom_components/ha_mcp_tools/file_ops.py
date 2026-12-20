@@ -30,14 +30,12 @@ from homeassistant.core import (
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service as ha_service
 
-from .component_command import ComponentCommand
 from .const import DOMAIN
 from .file_post_action import after_file_write
 from .volume_mounts import on_mounted_volume, os_error_text
 
 _LOGGER = logging.getLogger(__name__)
 
-COMMANDS: tuple[ComponentCommand, ...] = ()
 FLAGS: tuple[str, ...] = (
     # read_file accepts keep_line_endings to preserve CRLF in file backups.
     "read_file_line_endings",

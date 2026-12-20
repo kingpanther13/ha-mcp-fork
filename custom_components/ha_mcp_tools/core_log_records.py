@@ -50,7 +50,6 @@ async def _core_log_records(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
     return {"headers": await record_headers(hass, msg["text"])}
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="core_log_records",

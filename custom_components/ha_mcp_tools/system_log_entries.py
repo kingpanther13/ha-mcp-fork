@@ -73,7 +73,6 @@ async def _entries(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     return {"entries": rows}
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="system_log_entries",

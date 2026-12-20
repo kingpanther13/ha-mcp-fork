@@ -149,7 +149,6 @@ async def _config_entry_health(
     return result
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="config_entry_health",

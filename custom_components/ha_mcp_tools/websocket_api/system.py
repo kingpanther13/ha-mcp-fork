@@ -158,7 +158,6 @@ async def _server_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, A
     return _do_server_entry(hass, msg)
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="system_snapshot",

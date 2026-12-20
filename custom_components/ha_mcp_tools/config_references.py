@@ -473,7 +473,6 @@ async def async_config_references(
         )
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="config_references",

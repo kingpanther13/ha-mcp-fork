@@ -379,7 +379,6 @@ _REGISTRY_FIELDS = {
     vol.Optional("category"): vol.Any(str, None),
 }
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="helper_schemas",

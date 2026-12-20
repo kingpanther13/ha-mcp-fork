@@ -31,7 +31,6 @@ async def _fault_log(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]
     return await hass.async_add_executor_job(_read, path, msg["lines"])
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="fault_log",

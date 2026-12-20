@@ -92,7 +92,6 @@ async def blueprint_yaml(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, 
     return {"yaml": value.yaml() if isinstance(value, Blueprint) else None}
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="blueprint_validate",

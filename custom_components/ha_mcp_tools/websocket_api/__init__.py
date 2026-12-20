@@ -352,9 +352,9 @@ Design notes that are load-bearing:
   loop; the first two also ask Core's loader for the helper flows when flow
   helpers are in scope.
 
-Feature modules live here or in the parent package. Each exports COMMANDS
-and FLAGS, using an empty tuple for either it does not provide. This registry
-owns the info handshake and combines the declarations in FEATURE_MODULES.
+Feature modules live here or in the parent package. Each exports COMMANDS,
+FLAGS, or both. This registry owns the info handshake and combines the
+declarations in FEATURE_MODULES.
 The shared wrapper adds the command type, admin gate and caller context.
 Return seam.PreSerializedResult for a payload already encoded off the loop.
 
@@ -502,10 +502,14 @@ def _config_time_zone(hass: HomeAssistant | None) -> str | None:
 
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(name="info", schema={}, handler=_info, capability=None),
-    *(command for module in FEATURE_MODULES for command in module.COMMANDS),
+    *(
+        command
+        for module in FEATURE_MODULES
+        for command in getattr(module, "COMMANDS", ())
+    ),
 )
 FLAGS: tuple[str, ...] = tuple(
-    flag for module in FEATURE_MODULES for flag in module.FLAGS
+    flag for module in FEATURE_MODULES for flag in getattr(module, "FLAGS", ())
 )
 CAPABILITIES = sorted(
     {command.capability for command in COMMANDS if command.capability is not None}

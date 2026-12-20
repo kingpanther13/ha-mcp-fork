@@ -201,7 +201,6 @@ def _empty_result(*, scanned: int, available: bool = True) -> dict[str, Any]:
     }
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="trace_context",

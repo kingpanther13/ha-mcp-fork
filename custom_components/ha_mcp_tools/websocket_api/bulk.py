@@ -394,7 +394,6 @@ _OPERATION = {
 }
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="bulk_call_service",

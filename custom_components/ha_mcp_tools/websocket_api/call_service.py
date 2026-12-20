@@ -590,7 +590,6 @@ def _call_service_transition(
     }
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="call_service",

@@ -139,7 +139,6 @@ async def _energy_suggestions(
     return result
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="energy_suggestions",

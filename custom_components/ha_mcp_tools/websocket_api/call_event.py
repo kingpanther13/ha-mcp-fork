@@ -37,7 +37,6 @@ async def _call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any
     }
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="call_event",

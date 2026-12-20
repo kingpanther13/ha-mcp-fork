@@ -110,7 +110,6 @@ async def _integration_search(
     return {"ok": ok, "answer" if ok else "error": answer}
 
 
-FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="integration_search",
