@@ -154,7 +154,8 @@ class HelperConfigTools:
                     "Instead of listing helpers, list the helper types that "
                     "can be created (Home Assistant's Create helper dialog), "
                     "each with its name, categories and whether it is set up "
-                    "by a config flow; helper_type 'all' or one type."
+                    "by a config flow; helper_type 'all' or one type. A "
+                    "storage type outside that dialog returns storage_helper: true."
                 )
             ),
         ] = False,

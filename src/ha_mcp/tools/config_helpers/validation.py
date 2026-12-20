@@ -11,7 +11,7 @@ from ..helpers import (
     raise_tool_error,
     validate_identifier_not_empty,
 )
-from .schemas import _simple_helper_error_context as _helper_error_context
+from .schemas import _simple_helper_error_context
 
 
 def _reject_flow_params_on_storage_helper(
@@ -27,7 +27,9 @@ def _reject_flow_params_on_storage_helper(
             f"{', '.join(given)} {'applies' if len(given) == 1 else 'apply'} "
             "only to flow helpers and config subentries; "
             f"helper_type='{helper_type}' is written in one call.",
-            context=_helper_error_context(helper_type, inapplicable_params=given),
+            context=_simple_helper_error_context(
+                helper_type, inapplicable_params=given
+            ),
             suggestions=[f"Drop {', '.join(given)}"],
         )
     )
@@ -47,7 +49,7 @@ def _validate_set_helper_action(
                     f"action='create' was passed together with helper_id={helper_id!r}. "
                     "These are contradictory: create makes a new helper, while helper_id "
                     "targets an existing one.",
-                    context=_helper_error_context(
+                    context=_simple_helper_error_context(
                         helper_type, action=action, helper_id=helper_id
                     ),
                     suggestions=[
@@ -61,7 +63,7 @@ def _validate_set_helper_action(
                 create_error_response(
                     ErrorCode.VALIDATION_INVALID_PARAMETER,
                     "action='update' requires helper_id to identify which helper to modify.",
-                    context=_helper_error_context(helper_type, action=action),
+                    context=_simple_helper_error_context(helper_type, action=action),
                     suggestions=[
                         'Pass "helper_id": "my_helper" to identify the helper',
                         "Or pass action='create' (or omit action) to create a new helper",

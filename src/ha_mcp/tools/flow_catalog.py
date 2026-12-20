@@ -109,16 +109,13 @@ async def helper_catalog(
         key=lambda row: str(row["name"]).casefold(),
     )
     warnings += _category_hint(rows, category)
-    if helper_type in storage_types and helper_type not in helpers:
-        warnings.append(
-            f"{helper_type} is a storage helper outside Home Assistant's Create helper dialog. "
-            "ha_config_set_helper creates it using its storage collection."
-        )
     response: dict[str, Any] = {
         "success": True,
         "count": len(catalog),
         "catalog": catalog,
     }
+    if helper_type in storage_types and helper_type not in helpers:
+        response["storage_helper"] = True
     if warnings:
         response["warnings"] = warnings
     return response
