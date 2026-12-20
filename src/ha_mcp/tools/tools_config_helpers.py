@@ -1,10 +1,4 @@
-"""
-Configuration management tools for Home Assistant helpers.
-
-This module provides tools for listing, creating, updating, and removing
-Home Assistant helper entities (input_button, input_boolean, input_select,
-input_number, input_text, input_datetime, counter, timer, schedule).
-"""
+"""List, describe, create and update storage and flow helpers."""
 
 import logging
 from typing import Annotated, Any, Literal
@@ -31,6 +25,7 @@ from .component_api import (
     invalidate_caps,
     is_unknown_command,
 )
+from .component_helper_collections import storage_helper_types
 from .config_entry_backup import helper_backup_id
 from .config_helpers.core_payload import storage_fields
 from .config_helpers.create import _execute_create_simple_helper
@@ -51,11 +46,7 @@ from .config_helpers.registry import (
     _flatten_helper_list_result,
     validate_registry_ids,
 )
-from .config_helpers.schemas import (
-    SIMPLE_CONFIG_KEYS_DESCRIPTION,
-    SIMPLE_HELPER_TYPES,
-    StorageHelperType,
-)
+from .config_helpers.schemas import SIMPLE_CONFIG_KEYS_DESCRIPTION
 from .config_helpers.typed_config import _core_schema_context
 from .config_helpers.update import _execute_update_simple_helper
 from .config_helpers.validation import (
@@ -99,14 +90,9 @@ class HelperConfigTools:
     async def ha_config_list_helpers(
         self,
         helper_type: Annotated[
-            StorageHelperType | Literal["all"] | str,
+            str,
             Field(
-                description=(
-                    "Helper type to list: a storage type (input_boolean, "
-                    "counter, timer, ...), a helper flow Home Assistant lists "
-                    "(template, group, utility_meter, ...), or 'all' for every "
-                    "type in one call."
-                )
+                description="A helper type, or 'all' for every helper. ha_config_list_helpers('all', catalog=True) lists the types."
             ),
         ],
         limit: Annotated[
@@ -253,7 +239,7 @@ class HelperConfigTools:
         # component's ``helpers_list`` can enumerate them: they are served
         # exclusively through the component path (never the legacy body, never a
         # silent empty). Storage/collection types keep the legacy fallback.
-        is_flow = helper_type not in SIMPLE_HELPER_TYPES
+        is_flow = helper_type not in await storage_helper_types(self._client)
 
         try:
             # Prefer the custom component's in-process listing when it advertises
@@ -335,7 +321,7 @@ class HelperConfigTools:
                     "ha_mcp_tools/helpers_list", f"no coverage for {helper_type}"
                 )
             return None
-        return _shape_component_helpers_response(helper_type, result)
+        return _shape_component_helpers_response(helper_type, result, is_flow=is_flow)
 
     async def _send_component_helpers_list(
         self, helper_type: str, *, is_flow: bool
@@ -440,6 +426,7 @@ class HelperConfigTools:
             result,
             self._legacy_helper_list,
             flow_types=await helper_flow_types(self._client, refresh=True),
+            storage_types=await storage_helper_types(self._client),
         )
 
     async def _send_component_all_helpers(self) -> dict[str, Any]:
@@ -480,8 +467,10 @@ class HelperConfigTools:
     async def ha_config_set_helper(
         self,
         helper_type: Annotated[
-            StorageHelperType | Literal["config_subentry"] | str,
-            Field(description="Type of helper to create or update."),
+            str,
+            Field(
+                description="A type from ha_config_list_helpers('all', catalog=True), or 'config_subentry'."
+            ),
         ],
         name: Annotated[
             str | None,
@@ -649,9 +638,7 @@ class HelperConfigTools:
         MUST call ha_get_skill_guide OR refer to your locally installed skills first.
         ``helper-selection.md`` ships under ``skill_content`` by default.
 
-        SIMPLE types, written in one call: input_boolean, input_button,
-        input_select, input_number, input_text, input_datetime, counter, timer, schedule,
-        zone, person, tag.
+        SIMPLE types use a storage collection and are written in one call.
 
         FLOW types: every helper flow Home Assistant lists, read from it at
         call time — template, group, utility_meter, derivative, min_max,
@@ -740,7 +727,7 @@ class HelperConfigTools:
                 "abort": abort or None,
             }
             async with _core_schema_context(self._client, helper_type, action):
-                if helper_type not in SIMPLE_HELPER_TYPES:
+                if helper_type not in await storage_helper_types(self._client):
                     return await _handle_flow_helper(
                         self._client,
                         helper_type,

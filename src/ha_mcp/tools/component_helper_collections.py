@@ -33,7 +33,8 @@ from .component_api import (
     is_unknown_command,
 )
 from .config_helpers.listing import listed_items
-from .helpers import raise_tool_error
+from .helpers import exception_to_structured_error, raise_tool_error
+from .no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -42,9 +43,9 @@ WS_HELPER_ITEM = "ha_mcp_tools/helper_item"
 WS_HELPER_WRITE = "ha_mcp_tools/helper_write"
 HELPER_CAPABILITIES = ("helper_schemas", "helper_item", "helper_write")
 
-# Core's schemas change only with a Core upgrade, which restarts the WS session.
+# The inventory can change on a new connection or when Core loads a collection.
 _SCHEMA_TTL_S = 300.0
-_SCHEMA_CACHE: weakref.WeakKeyDictionary[Any, tuple[float, dict[str, Any]]] = (
+_SCHEMA_CACHE: weakref.WeakKeyDictionary[Any, tuple[float, object, dict[str, Any]]] = (
     weakref.WeakKeyDictionary()
 )
 
@@ -86,9 +87,21 @@ async def _read(client: Any, command: str, **kwargs: Any) -> dict[str, Any] | No
 
 async def fetch_helper_schemas(client: Any) -> dict[str, Any] | None:
     """Core's ``{helper_type: {"create": [...], "update": [...]}}`` field lists."""
+    try:
+        caps = await get_component_caps(client)
+    except HomeAssistantCommandNotSent as exc:
+        exception_to_structured_error(
+            exc, context={"component_path": WS_HELPER_SCHEMAS}
+        )
+    if not component_supports(caps, "helper_schemas"):
+        return None
     cached = _SCHEMA_CACHE.get(client)
-    if cached is not None and time.monotonic() - cached[0] < _SCHEMA_TTL_S:
-        return cached[1]
+    if (
+        cached is not None
+        and cached[1] is caps
+        and time.monotonic() - cached[0] < _SCHEMA_TTL_S
+    ):
+        return cached[2]
     result = await _read(client, WS_HELPER_SCHEMAS)
     if result is None:
         return None
@@ -96,8 +109,21 @@ async def fetch_helper_schemas(client: Any) -> dict[str, Any] | None:
     if not isinstance(types, dict):
         component_failed(WS_HELPER_SCHEMAS, "no types")
         return None
-    _SCHEMA_CACHE[client] = (time.monotonic(), types)
+    _SCHEMA_CACHE[client] = (time.monotonic(), caps, types)
     return types
+
+
+@no_component_only
+def _legacy_storage_types() -> frozenset[str]:
+    from ..storage_helper_types import SIMPLE_HELPER_TYPES
+
+    return SIMPLE_HELPER_TYPES
+
+
+async def storage_helper_types(client: Any) -> frozenset[str]:
+    """The collections Core serves, including an authoritative empty set."""
+    schemas = await fetch_helper_schemas(client)
+    return _legacy_storage_types() if schemas is None else frozenset(schemas)
 
 
 async def read_helper_item(

@@ -6,7 +6,6 @@ from typing import Any, NoReturn
 from ...errors import ErrorCode, create_error_response
 from ..helpers import raise_tool_error
 from ..response_helpers import build_pagination_metadata
-from .schemas import SIMPLE_HELPER_TYPES
 
 # The component reports ``secret_scrub_degraded`` when secrets.yaml exists but
 # cannot be read (its flow-helper options then went out unscrubbed).
@@ -157,7 +156,7 @@ def _paginate_helpers_response(
 
 
 def _shape_component_helpers_response(
-    helper_type: str, result: dict[str, Any]
+    helper_type: str, result: dict[str, Any], *, is_flow: bool
 ) -> dict[str, Any]:
     """Map an ``ha_mcp_tools/helpers_list`` result into the legacy envelope.
 
@@ -170,14 +169,13 @@ def _shape_component_helpers_response(
     ``count`` is the length of the emitted list, mirroring the legacy
     ``count == len(helpers)`` guarantee.
     """
-    want_flow = helper_type not in SIMPLE_HELPER_TYPES
     helpers: list[dict[str, Any]] = []
     for rec in result["helpers"]:
-        if (rec.get("kind") == "flow") != want_flow or _outside_storage(rec):
+        if (rec.get("kind") == "flow") != is_flow or _outside_storage(rec):
             continue
         helpers.append(
             _shape_flow_helper_record(rec)
-            if want_flow
+            if is_flow
             else _shape_collection_helper_record(rec)
         )
     response: dict[str, Any] = {
@@ -187,7 +185,7 @@ def _shape_component_helpers_response(
         "helpers": helpers,
         "message": f"Found {len(helpers)} {helper_type} helper(s)",
     }
-    if want_flow and (warnings := _component_warnings(result)):
+    if is_flow and (warnings := _component_warnings(result)):
         response["warnings"] = warnings
     return response
 
@@ -251,6 +249,7 @@ async def shape_all_helpers_response(
     legacy_list: Callable[[str], Awaitable[dict[str, Any]]],
     *,
     flow_types: frozenset[str],
+    storage_types: frozenset[str],
 ) -> dict[str, Any]:
     """Map an all-types ``helpers_list`` result into the merged listing envelope.
 
@@ -301,7 +300,7 @@ async def shape_all_helpers_response(
             )
         )
     merge_warnings = _component_warnings(result)
-    for helper_type in sorted(SIMPLE_HELPER_TYPES - covered_set):
+    for helper_type in sorted(storage_types - covered_set):
         legacy = await legacy_list(helper_type)
         # legacy_list joins the registry (issue #1945) and, degrade-
         # open, flags a failed registry read in warnings[]; surface those here

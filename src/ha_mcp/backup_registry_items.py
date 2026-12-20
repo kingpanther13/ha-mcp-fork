@@ -142,6 +142,12 @@ async def _registry_fields(
     return answer
 
 
+@no_component_only
+def _legacy_stamps() -> frozenset[str]:
+    """Registry timestamps omitted when registry_fields is unavailable."""
+    return frozenset({"created_at", "modified_at"})
+
+
 def _only(row: dict[str, Any], keys: Any) -> dict[str, Any]:
     return {k: v for k, v in row.items() if k in (keys or ())}
 
@@ -274,7 +280,7 @@ async def _restore_item(
     registry = f"{noun}_registry"
     taken = await _registry_fields(client, noun)
     if taken is None:
-        update = payload = bm._strip_readonly(stored)
+        update = payload = _without(stored, *_legacy_stamps())
     else:
         update = _only(stored, taken["update_fields"])
         payload = _only(stored, taken["create_fields"])
@@ -501,8 +507,8 @@ async def compared_row(
         else:
             in_order = {key: config[key] for key in lists if key in sets}
             current = {**current, **in_order}
-    if stamped is None:
-        readonly = _manager()._REGISTRY_READONLY_KEYS
+    if entry is None:
+        readonly = _legacy_stamps()
         if domain in REGISTRY_ITEM_DOMAINS:
             stamped = readonly
         else:
@@ -512,4 +518,6 @@ async def compared_row(
             )
             if untold:
                 warnings.append(_stamps_untold(client, untold))
+    elif stamped is None:
+        return current, warnings
     return {**_without(current, *stamped), **_only(config, stamped)}, warnings

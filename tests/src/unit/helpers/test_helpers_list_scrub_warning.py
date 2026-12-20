@@ -25,10 +25,10 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
-from ha_mcp.tools.config_helpers.schemas import SIMPLE_HELPER_TYPES
 from ha_mcp.tools.tools_config_helpers import HelperConfigTools
 
 from .._core_setup import install_custom_helper, write_secrets
+from .._routing_core import setup_every_simple_type
 
 _CUSTOM = "my_helper"
 _LOADER = (
@@ -50,8 +50,8 @@ async def tools(
 ) -> AsyncIterator[HelperConfigTools]:
     """Every storage helper set up, and one template helper to list."""
     # ``config`` serves the registry commands and Core's helper flow list.
-    for domain in ("config", *sorted(SIMPLE_HELPER_TYPES)):
-        assert await async_setup_component(hass, domain, {})
+    assert await async_setup_component(hass, "config", {})
+    await setup_every_simple_type(hass)
     MockConfigEntry(
         domain="template",
         title="Probe",

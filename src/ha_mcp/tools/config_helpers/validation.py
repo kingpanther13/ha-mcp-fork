@@ -11,14 +11,7 @@ from ..helpers import (
     raise_tool_error,
     validate_identifier_not_empty,
 )
-from .schemas import SIMPLE_HELPER_TYPES, _simple_helper_error_context
-
-
-def _helper_error_context(helper_type: str, **extra: Any) -> dict[str, Any]:
-    """A call-shape error's context: a storage helper's carries its fields."""
-    if helper_type in SIMPLE_HELPER_TYPES:
-        return _simple_helper_error_context(helper_type, **extra)
-    return {"helper_type": helper_type, **extra}
+from .schemas import _simple_helper_error_context as _helper_error_context
 
 
 def _reject_flow_params_on_storage_helper(
@@ -34,9 +27,7 @@ def _reject_flow_params_on_storage_helper(
             f"{', '.join(given)} {'applies' if len(given) == 1 else 'apply'} "
             "only to flow helpers and config subentries; "
             f"helper_type='{helper_type}' is written in one call.",
-            context=_simple_helper_error_context(
-                helper_type, inapplicable_params=given
-            ),
+            context=_helper_error_context(helper_type, inapplicable_params=given),
             suggestions=[f"Drop {', '.join(given)}"],
         )
     )

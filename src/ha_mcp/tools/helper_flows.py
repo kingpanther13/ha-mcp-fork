@@ -23,7 +23,7 @@ from ..client.rest_client import (
     HomeAssistantConnectionError,
 )
 from ..errors import ErrorCode, create_error_response
-from .config_helpers.schemas import SIMPLE_HELPER_TYPES
+from .component_helper_collections import storage_helper_types
 from .helpers import exception_to_structured_error, raise_tool_error
 
 _TTL_SECONDS = 300.0
@@ -130,9 +130,12 @@ async def require_helper_type(client: Any, helper_type: str, *also: str) -> None
     """Refuse a helper_type that is neither a storage helper, one of ``also``,
     nor a helper flow this Home Assistant lists. A failed read of that list is
     raised as a structured tool error, never as the raw exception."""
-    if helper_type in SIMPLE_HELPER_TYPES or helper_type in also:
+    if helper_type in also:
         return
     try:
+        storage_types = await storage_helper_types(client)
+        if helper_type in storage_types:
+            return
         flow_types = await listed_helper_flows(client, helper_type)
     except ToolError:
         raise
@@ -145,11 +148,11 @@ async def require_helper_type(client: Any, helper_type: str, *also: str) -> None
             },
         )
     if helper_type not in flow_types:
-        _raise_unknown_helper_type(helper_type, flow_types)
+        _raise_unknown_helper_type(helper_type, flow_types, storage_types)
 
 
 def _raise_unknown_helper_type(
-    helper_type: str, flow_types: frozenset[str]
+    helper_type: str, flow_types: frozenset[str], storage_types: frozenset[str]
 ) -> NoReturn:
     raise_tool_error(
         create_error_response(
@@ -158,7 +161,7 @@ def _raise_unknown_helper_type(
             "nor one of the helper flows this Home Assistant lists.",
             context={"helper_type": helper_type},
             suggestions=[
-                "Storage helpers: " + ", ".join(sorted(SIMPLE_HELPER_TYPES)),
+                "Storage helpers: " + ", ".join(sorted(storage_types)),
                 "Helper flows on this instance: " + ", ".join(sorted(flow_types)),
             ],
         )
