@@ -28,7 +28,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.ha_mcp_tools.config_file_items import WS_CONFIG_FILE_ITEMS
 from custom_components.ha_mcp_tools.config_flow import HaMcpToolsConfigFlow
 from custom_components.ha_mcp_tools.const import DOMAIN, TOOLS_ENTRY_TITLE
 from custom_components.ha_mcp_tools.websocket_api import system
@@ -461,7 +460,7 @@ async def test_a_read_the_component_cannot_answer_is_refused(
 
     with (
         pytest.raises(ToolError) as exc,
-        before_handling(hass, WS_CONFIG_FILE_ITEMS, fail),
+        before_handling(hass, "ha_mcp_tools/config_file_items", fail),
     ):
         await _call_through_enforcement(
             client, _read_file_tool, {"path": "www/presence.yaml"}

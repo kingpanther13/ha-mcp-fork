@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
 
 from .. import template_diagnose
@@ -32,26 +33,30 @@ from .registry import (
 )
 
 
+# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
+def _do_template_diagnose(
+    hass: HomeAssistant, msg: dict[str, Any], *, diagnosis: dict[str, Any]
+) -> dict[str, Any]:
+    return diagnosis
+
+
 async def _template_diagnose_prep(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
-    """Async pre-step for ``template_diagnose``: the guarded in-process render."""
-    return {
-        "diagnosis": await template_diagnose.async_diagnose(
-            hass,
-            msg["template"],
-            msg.get("variables"),
-            msg["strict"],
-            msg["timeout"],
-        )
-    }
+    return {"diagnosis": await _template_diagnose(hass, msg)}
 
 
-def _do_template_diagnose(
-    hass: HomeAssistant, params: dict[str, Any], *, diagnosis: dict[str, Any]
+async def _template_diagnose(
+    hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
-    """Return the diagnosis :func:`_template_diagnose_prep` produced."""
-    return diagnosis
+    """Run the guarded in-process render."""
+    return await template_diagnose.async_diagnose(
+        hass,
+        msg["template"],
+        msg.get("variables"),
+        msg["strict"],
+        msg["timeout"],
+    )
 
 
 # =============================================================================
@@ -181,6 +186,48 @@ def _entry_marker_type(entry: Any) -> Any:
     return None
 
 
+# Match the render time limit on ha_eval_template.
+TEMPLATE_DIAGNOSE_MAX_TIMEOUT = 60.0
+
+
+async def _system_snapshot(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_system_snapshot(hass, msg)
+
+
+async def _server_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_server_entry(hass, msg)
+
+
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(name="info", schema={}, handler=_info, capability=None),
+    ComponentCommand(
+        name="system_snapshot",
+        schema={
+            vol.Optional("include_states", default=True): bool,
+            vol.Optional("include_entities", default=True): bool,
+            vol.Optional("include_issues", default=True): bool,
+            vol.Optional("include_config_entries", default=True): bool,
+        },
+        handler=_system_snapshot,
+        capability="system_snapshot",
+    ),
+    ComponentCommand(
+        name="server_entry",
+        schema={},
+        handler=_server_entry,
+        capability="server_entry",
+    ),
+    ComponentCommand(
+        name="template_diagnose",
+        schema={
+            vol.Required("template"): str,
+            vol.Optional("variables"): dict,
+            vol.Optional("strict", default=False): bool,
+            vol.Optional("timeout", default=3.0): vol.All(
+                vol.Coerce(float), vol.Range(min=0.1, max=TEMPLATE_DIAGNOSE_MAX_TIMEOUT)
+            ),
+        },
+        handler=_template_diagnose,
+        capability="template_diagnose",
+    ),
 )

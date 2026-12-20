@@ -28,10 +28,6 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant.typing import MockHAClientWebSocket
 
-from custom_components.ha_mcp_tools.entity_restore import (
-    WS_ENTITY_ENTRY,
-    WS_ENTITY_RESTORE,
-)
 from ha_mcp.backup_entities import restore_entity
 from ha_mcp.client.rest_client import HomeAssistantClient
 
@@ -96,7 +92,7 @@ async def _restore(
 ) -> dict[str, Any]:
     result: dict[str, Any] = await ws_result(
         ws,
-        WS_ENTITY_RESTORE,
+        "ha_mcp_tools/entity_restore",
         **{
             "entry_id": desk.id,
             "entity_id": desk.entity_id,
@@ -162,7 +158,9 @@ async def test_an_entity_id_in_entry_id_finds_no_entry(
 ) -> None:
     """Core's registry also finds an entry by entity_id; the backup's entry id
     must not pick whatever entity holds that entity_id now."""
-    read = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=desk.entity_id)
+    read = await ws_result(
+        component_ws, "ha_mcp_tools/entity_entry", entry_id=desk.entity_id
+    )
     write = await _restore(component_ws, desk, entry_id=desk.entity_id)
 
     assert read == {"entry": None, "deleted": None}
@@ -336,7 +334,7 @@ async def test_a_removed_entry_is_kept_while_its_config_entry_exists(
     entity_registry.async_remove(other.entity_id)
     entity_registry.async_remove(desk.entity_id)
 
-    read = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=desk.id)
+    read = await ws_result(component_ws, "ha_mcp_tools/entity_entry", entry_id=desk.id)
     write = await _restore(component_ws, desk)
 
     assert read["entry"] is None
@@ -364,7 +362,7 @@ async def test_an_orphaned_entry_is_kept_until_the_time_it_reports(
     entity_registry.async_remove(lamp.entity_id)
     entity_registry.async_remove(desk.entity_id)
 
-    found = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=lamp.id)
+    found = await ws_result(component_ws, "ha_mcp_tools/entity_entry", entry_id=lamp.id)
     deleted = found["deleted"]
     assert found["entry"] is None
     assert (deleted["entity_id"], deleted["config_entry_id"]) == ("light.lamp", None)
@@ -372,10 +370,10 @@ async def test_an_orphaned_entry_is_kept_until_the_time_it_reports(
 
     freezer.move_to(kept_until)
     entity_registry.async_purge_expired_orphaned_entities()
-    still = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=lamp.id)
+    still = await ws_result(component_ws, "ha_mcp_tools/entity_entry", entry_id=lamp.id)
     freezer.move_to(kept_until + timedelta(seconds=1))
     entity_registry.async_purge_expired_orphaned_entities()
-    gone = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=lamp.id)
+    gone = await ws_result(component_ws, "ha_mcp_tools/entity_entry", entry_id=lamp.id)
     write = await _restore(
         component_ws, lamp, entry_id=lamp.id, entity_id=lamp.entity_id
     )
@@ -393,13 +391,14 @@ async def test_a_live_entry_reads_its_current_entity_id(
 ) -> None:
     entity_registry.async_update_entity(desk.entity_id, new_entity_id="light.lamp")
 
-    found = await ws_result(component_ws, WS_ENTITY_ENTRY, entry_id=desk.id)
+    found = await ws_result(component_ws, "ha_mcp_tools/entity_entry", entry_id=desk.id)
 
     assert found == {"entry": {"id": desk.id, "entity_id": "light.lamp"}}
 
 
 @pytest.mark.parametrize(
-    ("command", "restore"), [(WS_ENTITY_ENTRY, False), (WS_ENTITY_RESTORE, True)]
+    ("command", "restore"),
+    [("ha_mcp_tools/entity_entry", False), ("ha_mcp_tools/entity_restore", True)],
 )
 async def test_commands_are_admin_gated(
     component_ws_read_only: MockHAClientWebSocket,

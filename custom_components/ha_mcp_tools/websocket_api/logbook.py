@@ -24,6 +24,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.components.logbook.helpers import (
     async_determine_event_types,
     async_filter_entities,
@@ -34,16 +35,13 @@ from homeassistant.components.websocket_api import messages
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.json import json_bytes
 from homeassistant.util import dt as dt_util
 
+from ..component_command import ComponentCommand
 from .logbook_page import read_logbook_page
 from .seam import PreSerializedResult
-
-CAPABILITIES = (
-    "logbook_events",
-    "logbook_scoped_pages",
-)
 
 
 def _parse_time(value: str, label: str) -> datetime:
@@ -169,3 +167,43 @@ def _do_logbook_events(
 ) -> PreSerializedResult:
     """Return Core's pre-encoded result message (built in the prep)."""
     return PreSerializedResult(payload=payload)
+
+
+async def _logbook_events(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> PreSerializedResult:
+    return _do_logbook_events(hass, msg, **await _logbook_events_prep(hass, msg))
+
+
+FLAGS: tuple[str, ...] = (
+    # The page option bounds recorder reads within the requested logbook filters.
+    "logbook_scoped_pages",
+)
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="logbook_events",
+        schema={
+            vol.Optional("action_calls"): bool,
+            vol.Required("start_time"): str,
+            vol.Optional("end_time"): str,
+            vol.Optional("entity_ids"): [cv.entity_id],
+            vol.Optional("device_ids"): [str],
+            vol.Optional("context_id"): str,
+            vol.Optional("page"): {
+                vol.Required("order"): vol.In(("oldest", "newest")),
+                vol.Required("limit"): vol.All(int, vol.Range(min=1, max=500)),
+                vol.Required("skip"): vol.All(int, vol.Range(min=0)),
+                vol.Optional("search"): str,
+                vol.Optional("count_only"): bool,
+                vol.Optional("after"): vol.ExactSequence(
+                    [vol.Coerce(float), vol.In((0, 1)), int]
+                ),
+                vol.Optional("used_bytes"): vol.All(int, vol.Range(min=0)),
+            },
+        },
+        handler=_logbook_events,
+        capability="logbook_events",
+    ),
+)

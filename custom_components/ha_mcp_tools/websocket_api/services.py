@@ -6,8 +6,10 @@ import logging
 from collections.abc import Iterable, Mapping
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
 
+from ..component_command import ComponentCommand
 from .overview import _overview_services
 from .registry import (
     _all_area_entries,
@@ -231,3 +233,40 @@ def _target_ids(hass: HomeAssistant) -> dict[str, list[str]]:
     }
     ids["match_sentinels"] = [ENTITY_MATCH_NONE, ENTITY_MATCH_ALL]
     return ids
+
+
+async def _services_list(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_services_list(hass, msg, **await _services_list_prep(hass, msg))
+
+
+async def _reference_data(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_reference_data(hass, msg)
+
+
+FLAGS: tuple[str, ...] = (
+    # include_targets adds device, area, floor and label IDs to reference_data.
+    "reference_data_targets",
+)
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="services_list",
+        schema={
+            vol.Optional("domain"): vol.Any(str, None),
+            # Omission selects the instance language.
+            vol.Optional("language"): str,
+        },
+        handler=_services_list,
+        capability="services_list",
+    ),
+    ComponentCommand(
+        name="reference_data",
+        schema={
+            vol.Optional("include_states", default=True): bool,
+            vol.Optional("include_targets", default=False): bool,
+        },
+        handler=_reference_data,
+        capability="reference_data",
+    ),
+)

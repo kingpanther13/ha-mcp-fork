@@ -8,9 +8,11 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.components.lovelace.const import MODE_STORAGE, MODE_YAML
 from homeassistant.core import HomeAssistant
 
+from ..component_command import ComponentCommand
 from .registry import _plainify
 
 _LOGGER = logging.getLogger(__package__)
@@ -742,16 +744,59 @@ def _path_key(key: Any) -> str:
     return f"[{json.dumps(text)}]"
 
 
-async def _dashboard_edit_prep(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
-    from ..dashboard_edit import async_edit_dashboard
-
-    return {"result": await async_edit_dashboard(hass, msg)}
-
-
+# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
 def _do_dashboard_edit(
     hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Preserve the write outcome assembled by the async edit lifecycle."""
     return result
+
+
+async def _dashboard_edit_prep(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> dict[str, Any]:
+    return {"result": await _dashboard_edit(hass, msg)}
+
+
+async def _dashboard_edit(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    from ..dashboard_edit import async_edit_dashboard
+
+    return await async_edit_dashboard(hass, msg)
+
+
+async def _dashboards(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_dashboards(hass, msg, **await _dashboards_prep(hass, msg))
+
+
+FLAGS: tuple[str, ...] = (
+    # Search reports whole-document matches, skipped YAML dashboards and load failures.
+    "dashboards_doc_search",
+    # The docs mode returns every storage dashboard's config in one frame.
+    "dashboards_docs",
+)
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="dashboards",
+        schema={
+            vol.Optional("mode", default="list"): vol.In(
+                ("list", "get", "search", "docs")
+            ),
+            vol.Optional("url_path"): vol.Any(str, None),
+            vol.Optional("query"): vol.Any(str, None),
+        },
+        handler=_dashboards,
+        capability="dashboards",
+    ),
+    ComponentCommand(
+        name="dashboard_edit",
+        schema={
+            vol.Optional("url_path"): vol.Any(str, None),
+            vol.Optional("expected_hash"): vol.Any(str, None),
+            vol.Optional("config"): dict,
+            vol.Optional("patch"): list,
+        },
+        handler=_dashboard_edit,
+        capability="dashboard_edit",
+    ),
+)

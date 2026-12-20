@@ -36,11 +36,11 @@ from .._component_frames import pooled
 
 
 async def _write(ws: MockHAClientWebSocket, **msg: Any) -> Any:
-    return await ws_result(ws, hc.WS_HELPER_WRITE, **msg)
+    return await ws_result(ws, "ha_mcp_tools/helper_write", **msg)
 
 
 async def _item(ws: MockHAClientWebSocket, **msg: Any) -> Any:
-    return await ws_result(ws, hc.WS_HELPER_ITEM, **msg)
+    return await ws_result(ws, "ha_mcp_tools/helper_item", **msg)
 
 
 @pytest.fixture
@@ -98,7 +98,7 @@ async def test_a_type_that_is_not_set_up_is_unavailable(
 async def test_schemas_describe_each_set_up_type_and_name_the_rest(
     component_ws: MockHAClientWebSocket, numbers: None
 ) -> None:
-    result = await ws_result(component_ws, hc.WS_HELPER_SCHEMAS)
+    result = await ws_result(component_ws, "ha_mcp_tools/helper_schemas")
 
     assert set(result["types"]) == {"input_number"}
     for action in ("create", "update"):
@@ -114,7 +114,7 @@ async def test_a_field_cores_serializer_cannot_express_keeps_its_name(
     the type is still described, field by field, none dropped."""
     assert await async_setup_component(hass, "input_select", {})
 
-    result = await ws_result(component_ws, hc.WS_HELPER_SCHEMAS)
+    result = await ws_result(component_ws, "ha_mcp_tools/helper_schemas")
 
     described = {field["name"] for field in result["types"]["input_select"]["create"]}
     assert described == {str(key) for key in SELECT_FIELDS}
@@ -265,7 +265,7 @@ async def test_a_listener_failure_after_the_store_is_not_reported_as_invalid(
 
     reply = await ws_call(
         component_ws,
-        hc.WS_HELPER_WRITE,
+        "ha_mcp_tools/helper_write",
         helper_type="input_number",
         action=action,
         item_id="target",
@@ -285,9 +285,11 @@ async def test_the_commands_are_registered_and_advertised(
 ) -> None:
     info = await ws_result(component_ws, "ha_mcp_tools/info")
 
-    assert {hc.WS_HELPER_SCHEMAS, hc.WS_HELPER_ITEM, hc.WS_HELPER_WRITE} <= set(
-        hass.data[core_websocket_api.DOMAIN]
-    )
+    assert {
+        "ha_mcp_tools/helper_schemas",
+        "ha_mcp_tools/helper_item",
+        "ha_mcp_tools/helper_write",
+    } <= set(hass.data[core_websocket_api.DOMAIN])
     assert {"helper_schemas", "helper_item", "helper_write"} <= set(
         info["capabilities"]
     )
@@ -296,9 +298,12 @@ async def test_the_commands_are_registered_and_advertised(
 @pytest.mark.parametrize(
     ("command", "extra"),
     [
-        (hc.WS_HELPER_SCHEMAS, {}),
-        (hc.WS_HELPER_ITEM, {"helper_type": "zone", "item_id": "home"}),
-        (hc.WS_HELPER_WRITE, {"helper_type": "zone", "action": "create", "data": {}}),
+        ("ha_mcp_tools/helper_schemas", {}),
+        ("ha_mcp_tools/helper_item", {"helper_type": "zone", "item_id": "home"}),
+        (
+            "ha_mcp_tools/helper_write",
+            {"helper_type": "zone", "action": "create", "data": {}},
+        ),
     ],
 )
 @pytest.mark.parametrize("admin", [False, True])
@@ -366,7 +371,7 @@ async def test_a_component_without_the_write_falls_back_and_is_probed_again(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
     await client_mod.fetch_helper_schemas(component_core_client)
-    del hass.data[core_websocket_api.DOMAIN][hc.WS_HELPER_WRITE]
+    del hass.data[core_websocket_api.DOMAIN]["ha_mcp_tools/helper_write"]
 
     with patch.object(client_mod, "invalidate_caps", wraps=invalidate_caps) as drop:
         result = await client_mod.write_helper_item(
@@ -397,7 +402,7 @@ async def test_a_cancelled_write_stays_cancelled(
 ) -> None:
     """The command is held unanswered while the caller is cancelled."""
     assert await async_setup_component(hass, "input_boolean", {})
-    handler, schema = hass.data[core_websocket_api.DOMAIN][hc.WS_HELPER_WRITE]
+    handler, schema = hass.data[core_websocket_api.DOMAIN]["ha_mcp_tools/helper_write"]
     started, release = asyncio.Event(), asyncio.Event()
 
     def held(hass_: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
@@ -409,7 +414,9 @@ async def test_a_cancelled_write_stays_cancelled(
 
         hass_.async_create_task(run_when_released())
 
-    core_websocket_api.async_register_command(hass, hc.WS_HELPER_WRITE, held, schema)
+    core_websocket_api.async_register_command(
+        hass, "ha_mcp_tools/helper_write", held, schema
+    )
     write = asyncio.create_task(
         client_mod.write_helper_item(
             component_core_client, "input_boolean", "create", {"name": "Guest"}

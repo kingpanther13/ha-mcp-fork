@@ -38,8 +38,6 @@ from custom_components.ha_mcp_tools.websocket_api.constants import (
     LIMITS,
     SCHEMA_VERSION,
     WS_INFO,
-    WS_OVERVIEW,
-    WS_REGISTRY_FIELDS,
 )
 from ha_mcp.__main__ import OAuthProxyClient
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
@@ -516,13 +514,13 @@ async def test_a_command_the_component_does_not_advertise_is_not_sent(
     as outdated and sent nothing."""
     older_component(monkeypatch, "registry_fields")
 
-    with received(hass, WS_REGISTRY_FIELDS) as seen:
+    with received(hass, "ha_mcp_tools/registry_fields") as seen:
         body = await rejected_call_body(
             ask_component(component_core_client, "registry_fields", registry="label")
         )
 
     assert body["error"]["code"] == "COMPONENT_OUTDATED"
-    assert not seen[WS_REGISTRY_FIELDS]
+    assert not seen["ha_mcp_tools/registry_fields"]
 
 
 async def test_unknown_command_invalidates_caps_without_diagnosing_an_update(
@@ -531,7 +529,7 @@ async def test_unknown_command_invalidates_caps_without_diagnosing_an_update(
     """Only the next handshake can identify an entry that is starting."""
     await _installed(hass)
     await get_component_caps(component_core_client)
-    remove_commands(hass, WS_INFO, WS_OVERVIEW)
+    remove_commands(hass, WS_INFO, "ha_mcp_tools/overview")
 
     refusal = await rejected_call_body(ask_component(component_core_client, "overview"))
     assert refusal["ha_error_code"] == "unknown_command"

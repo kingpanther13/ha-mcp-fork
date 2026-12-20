@@ -15,14 +15,13 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
+from homeassistant.helpers import entity_registry as er
+
+from .component_command import ComponentCommand
+
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
-
-WS_ENTITY_ENTRY = "ha_mcp_tools/entity_entry"
-WS_ENTITY_RESTORE = "ha_mcp_tools/entity_restore"
-# Advertised by websocket_api's info; the server's entity backup restore uses
-# these and falls back to Core's config/entity_registry commands.
-CAPABILITIES = ("entity_entry", "entity_restore")
 
 
 def _failure(code: str, message: str, **extra: Any) -> dict[str, Any]:
@@ -35,7 +34,7 @@ def _live_entry(registry: Any, entry_id: str) -> Any:
     return entry if entry is not None and entry.id == entry_id else None
 
 
-def _deleted(registry: Any, er: Any, entry_id: str) -> dict[str, Any] | None:
+def _deleted(registry: Any, entry_id: str) -> dict[str, Any] | None:
     """What Core keeps of a removed entry: while its config entry exists, or
     for 30 days after it was orphaned (``kept_until``, the earliest Core purges
     it). None when Core keeps nothing."""
@@ -55,12 +54,12 @@ def _deleted(registry: Any, er: Any, entry_id: str) -> dict[str, Any] | None:
     return None
 
 
-def read_entry(registry: Any, er: Any, entry_id: str) -> dict[str, Any]:
+def read_entry(registry: Any, entry_id: str) -> dict[str, Any]:
     """The entry's current entity_id, or what Core keeps of it once removed."""
     entry = _live_entry(registry, entry_id)
     if entry is not None:
         return {"entry": {"id": entry.id, "entity_id": entry.entity_id}}
-    return {"entry": None, "deleted": _deleted(registry, er, entry_id)}
+    return {"entry": None, "deleted": _deleted(registry, entry_id)}
 
 
 def _parent_disabled(hass: HomeAssistant, entry: Any, disabler: str) -> bool:
@@ -73,7 +72,7 @@ def _parent_disabled(hass: HomeAssistant, entry: Any, disabler: str) -> bool:
     return bool(config_entry and config_entry.disabled_by)
 
 
-def _fields(er: Any, settings: dict[str, Any]) -> dict[str, Any]:
+def _fields(settings: dict[str, Any]) -> dict[str, Any]:
     """The saved fields in the types ``async_update_entity`` takes."""
     update: dict[str, Any] = {
         key: settings[key]
@@ -112,7 +111,7 @@ def _write_options(
 
 
 def write_entry(
-    hass: HomeAssistant, registry: Any, er: Any, msg: dict[str, Any]
+    hass: HomeAssistant, registry: Any, msg: dict[str, Any]
 ) -> dict[str, Any]:
     """Write the saved settings onto the entry ``entry_id`` names.
 
@@ -126,7 +125,7 @@ def write_entry(
         return _failure(
             "entry_deleted",
             f"No entity registry entry has the id {entry_id}",
-            deleted=_deleted(registry, er, entry_id),
+            deleted=_deleted(registry, entry_id),
         )
     if entry.entity_id != msg["entity_id"]:
         return _failure(
@@ -135,7 +134,7 @@ def write_entry(
         )
     settings = msg["settings"]
     warnings: list[str] = []
-    update = _fields(er, settings)
+    update = _fields(settings)
     disabled_by = settings.get("disabled_by")
     if disabled_by in ("device", "config_entry") and not _parent_disabled(
         hass, entry, disabled_by
@@ -170,43 +169,44 @@ def _value(value: Any) -> Any:
     return getattr(value, "value", value)
 
 
-def command_specs(vol: Any, er: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
-    """The (schema, handler, async prep) rows websocket_api registers."""
+async def _entity_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return read_entry(er.async_get(hass), msg["entry_id"])
 
-    def do_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        return read_entry(er.async_get(hass), er, msg["entry_id"])
 
-    def do_restore(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        return write_entry(hass, er.async_get(hass), er, msg)
+async def _entity_restore(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return write_entry(hass, er.async_get(hass), msg)
 
-    text = vol.Any(str, None)
-    settings = {
-        vol.Optional("name"): text,
-        vol.Optional("icon"): text,
-        vol.Optional("area_id"): text,
-        vol.Optional("device_class"): text,
-        vol.Optional("aliases"): [text],
-        vol.Optional("labels"): [str],
-        vol.Optional("categories"): {str: str},
-        vol.Optional("hidden_by"): text,
-        vol.Optional("disabled_by"): text,
-    }
-    return [
-        (
-            {vol.Required("type"): WS_ENTITY_ENTRY, vol.Required("entry_id"): str},
-            do_entry,
-            None,
-        ),
-        (
-            {
-                vol.Required("type"): WS_ENTITY_RESTORE,
-                vol.Required("entry_id"): str,
-                vol.Required("entity_id"): str,
-                vol.Optional("new_entity_id"): str,
-                vol.Required("settings"): settings,
-                vol.Optional("options"): {str: vol.Any(dict, None)},
-            },
-            do_restore,
-            None,
-        ),
-    ]
+
+_TEXT = vol.Any(str, None)
+_SETTINGS = {
+    vol.Optional("name"): _TEXT,
+    vol.Optional("icon"): _TEXT,
+    vol.Optional("area_id"): _TEXT,
+    vol.Optional("device_class"): _TEXT,
+    vol.Optional("aliases"): [_TEXT],
+    vol.Optional("labels"): [str],
+    vol.Optional("categories"): {str: str},
+    vol.Optional("hidden_by"): _TEXT,
+    vol.Optional("disabled_by"): _TEXT,
+}
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="entity_entry",
+        schema={vol.Required("entry_id"): str},
+        handler=_entity_entry,
+        capability="entity_entry",
+    ),
+    ComponentCommand(
+        name="entity_restore",
+        schema={
+            vol.Required("entry_id"): str,
+            vol.Required("entity_id"): str,
+            vol.Optional("new_entity_id"): str,
+            vol.Required("settings"): _SETTINGS,
+            vol.Optional("options"): {str: vol.Any(dict, None)},
+        },
+        handler=_entity_restore,
+        capability="entity_restore",
+    ),
+)

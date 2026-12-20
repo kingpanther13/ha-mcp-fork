@@ -6,8 +6,10 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
 
+from ..component_command import ComponentCommand
 from .call_service import (
     _call_service_transition,
     _confirmable_entity_ids,
@@ -16,7 +18,7 @@ from .call_service import (
     _refuse_reserved_domain,
     _register_transition_waiter,
 )
-from .constants import CALL_SERVICE_DEFAULT_TIMEOUT
+from .constants import CALL_SERVICE_DEFAULT_TIMEOUT, CALL_SERVICE_MAX_TIMEOUT
 from .registry import _state_as_dict, _state_get
 
 # All ws_* modules log through the websocket_api logger, so one logger
@@ -27,25 +29,23 @@ _LOGGER = logging.getLogger(__package__)
 # =============================================================================
 # ha_mcp_tools/bulk_call_service  (the BATCH write capability — Phase 3, D5a)
 # =============================================================================
+# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
 def _do_bulk_call_service(
-    hass: HomeAssistant, params: dict[str, Any], *, result: dict[str, Any]
+    hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
 ) -> dict[str, Any]:
-    """Pure sync formatter for ``bulk_call_service``.
-
-    Like :func:`_do_call_service`, ALL of the work — the D1 domain block, the
-    expected-aware register-before-fire pass, the
-    dispatches, the per-op immediate-match, and the one bounded batch wait — happens
-    in the async :func:`_bulk_call_service_prep`, which hands the finished envelope in
-    as ``result``. This function only returns it, so no awaiting / blocking work runs
-    in a ``_do_*`` step (D2).
-    """
     return result
 
 
 async def _bulk_call_service_prep(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
-    """Do all of ``bulk_call_service``'s async work; return ``{"result": ...}``.
+    return {"result": await _bulk_call_service(hass, msg)}
+
+
+async def _bulk_call_service(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> dict[str, Any]:
+    """Dispatch and report the observed state changes.
 
     Register-before-fire is trivially correct for the batch: every listener is
     registered in one synchronous pass BEFORE any ``async_call`` is issued, so no
@@ -115,7 +115,7 @@ async def _bulk_call_service_prep(
             "returning dispatched-but-unconfirmed batch envelope"
         )
         result = _dispatched_unconfirmed_bulk_result(ops)
-    return {"result": result}
+    return result
 
 
 def _bulk_op_record(
@@ -152,7 +152,7 @@ def _bulk_op_record(
         "confirmable_entity_ids": confirmable_entity_ids,
         "expected_by_entity": dict.fromkeys(entity_ids, expected_state),
         # Intent-level (full entity_ids), NOT the confirmable subset — mirrors
-        # ``_call_service_prep``'s should_confirm: a validate_first=False caller
+        # ``_call_service``'s should_confirm: a validate_first=False caller
         # that intentionally skips the not-found/unavailable error mapping still
         # needs partial=True on a genuinely-excluded target, not a bare
         # unconfirmed-but-not-partial result. confirmable_entity_ids scopes ONLY
@@ -397,3 +397,29 @@ def _dispatched_unconfirmed_bulk_result(
         "dispatched": sum(1 for r in op_results if r["dispatched"]),
         "failed": sum(1 for r in op_results if r.get("error") is not None),
     }
+
+
+_OPERATION = {
+    vol.Required("domain"): str,
+    vol.Required("service"): str,
+    vol.Optional("service_data", default=dict): dict,
+    vol.Optional("entity_ids", default=list): [str],
+    vol.Optional("expected_state"): vol.Any(str, None),
+}
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="bulk_call_service",
+        schema={
+            vol.Required("operations"): vol.All([_OPERATION], vol.Length(min=1)),
+            vol.Optional("parallel", default=True): bool,
+            vol.Optional("wait", default=True): bool,
+            vol.Optional("timeout", default=CALL_SERVICE_DEFAULT_TIMEOUT): vol.All(
+                vol.Any(int, float), vol.Range(min=0, max=CALL_SERVICE_MAX_TIMEOUT)
+            ),
+        },
+        handler=_bulk_call_service,
+        capability="bulk_call_service",
+    ),
+)

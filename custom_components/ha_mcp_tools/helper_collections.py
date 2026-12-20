@@ -16,7 +16,11 @@ import inspect
 import logging
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
+from homeassistant.helpers import entity_registry as er
 from probatio import to_field_list
+
+from .component_command import ComponentCommand
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -40,14 +44,6 @@ FRONTEND_HELPER_DOMAINS = (
 # also manage.
 SIMPLE_HELPER_TYPES = (*FRONTEND_HELPER_DOMAINS, "zone", "person", "tag")
 
-WS_HELPER_SCHEMAS = "ha_mcp_tools/helper_schemas"
-WS_HELPER_ITEM = "ha_mcp_tools/helper_item"
-WS_HELPER_WRITE = "ha_mcp_tools/helper_write"
-WS_HELPERS_NAMED = "ha_mcp_tools/helpers_named"
-# Advertised by websocket_api's info; the server routes ha_config_set_helper's
-# simple-helper writes through the first three and falls back to Core's WS
-# commands. ``helpers_named`` serves its duplicate-name refusal on its own.
-CAPABILITIES = ("helper_schemas", "helper_item", "helper_write", "helpers_named")
 
 # ``websocket_api.async_register_command`` stores ``{command: (handler, schema)}``
 # under the integration's domain key.
@@ -351,77 +347,74 @@ async def async_write_item(
     }
 
 
-def command_specs(vol: Any, er: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
-    """The (schema, handler, async prep) rows websocket_api registers.
+async def _helper_schemas(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return describe_schemas(hass)
 
-    Built from websocket_api's ``vol`` and ``er`` so its registration stays the
-    one place those are bound.
-    """
-    helper_type = vol.In(SIMPLE_HELPER_TYPES)
 
-    def do_schemas(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        return describe_schemas(hass)
+async def _helpers_named(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return helpers_named(hass, er.async_get(hass), msg["domain"], msg["name"])
 
-    def do_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        return read_item(
-            hass,
-            er.async_get(hass),
-            msg["helper_type"],
-            msg.get("entity_id"),
-            msg.get("item_id"),
-        )
 
-    async def write_prep(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        if msg["action"] == "update" and not msg.get("item_id"):
-            return {"result": _failure("invalid", "item_id is required for update")}
-        return {"result": await async_write_item(hass, er.async_get(hass), msg)}
+async def _helper_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return read_item(
+        hass,
+        er.async_get(hass),
+        msg["helper_type"],
+        msg.get("entity_id"),
+        msg.get("item_id"),
+    )
 
-    def do_write(
-        hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
-    ) -> dict[str, Any]:
-        return result
 
-    registry_fields = {
-        vol.Optional("icon"): vol.Any(str, None),
-        vol.Optional("area_id"): vol.Any(str, None),
-        vol.Optional("labels"): [str],
-        vol.Optional("category"): vol.Any(str, None),
-    }
+async def _helper_write(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    if msg["action"] == "update" and not msg.get("item_id"):
+        return _failure("invalid", "item_id is required for update")
+    return await async_write_item(hass, er.async_get(hass), msg)
 
-    def do_named(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-        return helpers_named(hass, er.async_get(hass), msg["domain"], msg["name"])
 
-    return [
-        ({vol.Required("type"): WS_HELPER_SCHEMAS}, do_schemas, None),
-        (
-            {
-                vol.Required("type"): WS_HELPERS_NAMED,
-                vol.Required("domain"): str,
-                vol.Required("name"): str,
-            },
-            do_named,
-            None,
-        ),
-        (
-            {
-                vol.Required("type"): WS_HELPER_ITEM,
-                vol.Required("helper_type"): helper_type,
-                vol.Exclusive("entity_id", "target"): str,
-                vol.Exclusive("item_id", "target"): str,
-            },
-            do_item,
-            None,
-        ),
-        (
-            {
-                vol.Required("type"): WS_HELPER_WRITE,
-                vol.Required("helper_type"): helper_type,
-                vol.Required("action"): vol.In(("create", "update")),
-                vol.Optional("item_id"): str,
-                vol.Required("data"): dict,
-                vol.Optional("registry"): registry_fields,
-            },
-            do_write,
-            write_prep,
-        ),
-    ]
+_HELPER_TYPE = vol.In(SIMPLE_HELPER_TYPES)
+_REGISTRY_FIELDS = {
+    vol.Optional("icon"): vol.Any(str, None),
+    vol.Optional("area_id"): vol.Any(str, None),
+    vol.Optional("labels"): [str],
+    vol.Optional("category"): vol.Any(str, None),
+}
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="helper_schemas",
+        schema={},
+        handler=_helper_schemas,
+        capability="helper_schemas",
+    ),
+    ComponentCommand(
+        name="helpers_named",
+        schema={
+            vol.Required("domain"): str,
+            vol.Required("name"): str,
+        },
+        handler=_helpers_named,
+        capability="helpers_named",
+    ),
+    ComponentCommand(
+        name="helper_item",
+        schema={
+            vol.Required("helper_type"): _HELPER_TYPE,
+            vol.Exclusive("entity_id", "target"): str,
+            vol.Exclusive("item_id", "target"): str,
+        },
+        handler=_helper_item,
+        capability="helper_item",
+    ),
+    ComponentCommand(
+        name="helper_write",
+        schema={
+            vol.Required("helper_type"): _HELPER_TYPE,
+            vol.Required("action"): vol.In(("create", "update")),
+            vol.Optional("item_id"): str,
+            vol.Required("data"): dict,
+            vol.Optional("registry"): _REGISTRY_FIELDS,
+        },
+        handler=_helper_write,
+        capability="helper_write",
+    ),
+)

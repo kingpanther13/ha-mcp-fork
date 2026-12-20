@@ -18,6 +18,7 @@ from collections.abc import Iterator
 from datetime import datetime
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.trace.const import (
     DATA_TRACE,
@@ -28,9 +29,8 @@ from homeassistant.components.trace.util import async_restore_traces
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.json import ExtendedJSONEncoder
 
+from ..component_command import ComponentCommand
 from .seam import PreSerializedResult
-
-CAPABILITIES = ("trace_context",)
 
 _TRACE_RESTORE_LOCK = "ha_mcp_tools_trace_restore_lock"
 
@@ -209,3 +209,23 @@ def _empty_result(*, scanned: int, available: bool = True) -> dict[str, Any]:
         "trace": None,
         "scanned": scanned,
     }
+
+
+async def _trace_context(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> PreSerializedResult:
+    return _do_trace_context(hass, msg, **await _trace_context_prep(hass, msg))
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="trace_context",
+        schema={
+            vol.Required("context_id"): str,
+            vol.Optional("domain"): vol.In(TRACE_DOMAINS),
+            vol.Optional("item_id"): str,
+        },
+        handler=_trace_context,
+        capability="trace_context",
+    ),
+)

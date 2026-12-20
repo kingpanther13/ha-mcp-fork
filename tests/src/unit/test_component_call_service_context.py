@@ -27,11 +27,6 @@ from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import HomeAssistant, ServiceCall
 from pytest_homeassistant.common import MockUser, async_capture_events
 
-from custom_components.ha_mcp_tools.websocket_api.constants import (
-    WS_BULK_CALL_SERVICE,
-    WS_CALL_SERVICE,
-)
-
 from ._component_core import ws_result
 
 _DOMAIN = "ctx_test"
@@ -53,7 +48,7 @@ class TestSingleCallContext:
         events = async_capture_events(hass, EVENT_CALL_SERVICE)
         await ws_result(
             component_ws,
-            WS_CALL_SERVICE,
+            "ha_mcp_tools/call_service",
             domain=_DOMAIN,
             service=_SERVICE,
             entity_ids=[],
@@ -72,7 +67,10 @@ class TestBulkCallContext:
         events = async_capture_events(hass, EVENT_CALL_SERVICE)
         op = {"domain": _DOMAIN, "service": _SERVICE, "entity_ids": []}
         await ws_result(
-            component_ws, WS_BULK_CALL_SERVICE, operations=[op, op], wait=False
+            component_ws,
+            "ha_mcp_tools/bulk_call_service",
+            operations=[op, op],
+            wait=False,
         )
         ours = [e for e in events if e.data["domain"] == _DOMAIN]
         assert [e.context.user_id for e in ours] == [hass_admin_user.id] * 2

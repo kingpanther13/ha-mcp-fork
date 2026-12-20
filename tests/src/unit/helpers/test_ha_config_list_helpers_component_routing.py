@@ -134,7 +134,7 @@ async def _register_failing_helpers_list(
         raise HomeAssistantError("helpers_list failed")
 
     monkeypatch.setattr(
-        "custom_components.ha_mcp_tools.websocket_api.do_helpers_list", fail
+        "custom_components.ha_mcp_tools.websocket_api.overview.do_helpers_list", fail
     )
     component_ws_api.async_register_commands(hass)
 

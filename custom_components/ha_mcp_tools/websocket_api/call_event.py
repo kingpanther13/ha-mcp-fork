@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Any
 
+import voluptuous as vol
 from homeassistant.core import HomeAssistant
+
+from ..component_command import ComponentCommand
 
 
 def _do_call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
@@ -32,3 +35,20 @@ def _do_call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
         "listener_count": listeners.get(event_type, 0),
         "wildcard_listener_count": listeners.get(MATCH_ALL, 0),
     }
+
+
+async def _call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    return _do_call_event(hass, msg)
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="call_event",
+        schema={
+            vol.Required("event_type"): str,
+            vol.Optional("event_data"): dict,
+        },
+        handler=_call_event,
+        capability="call_event",
+    ),
+)
