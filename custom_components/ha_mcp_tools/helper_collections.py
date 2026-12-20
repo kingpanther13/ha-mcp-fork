@@ -269,7 +269,7 @@ def _apply_registry(
     # helper-scoped category need translating for async_update_entity.
     update = applied.copy()
     if "labels" in applied:
-        update["labels"] = set(applied["labels"])
+        update["labels"] = set(changes["labels"])
     if "category" in applied:
         categories = dict(entry.categories)
         categories.pop("helpers", None)
