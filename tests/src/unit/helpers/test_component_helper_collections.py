@@ -29,7 +29,6 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantCommandNotSent
 from ha_mcp.tools import component_helper_collections as client_mod
 from ha_mcp.tools.component_api import invalidate_caps
-from ha_mcp.tools.config_helpers.schemas import SIMPLE_HELPER_TYPES
 
 from .._component_core import ws_call, ws_result
 from .._component_frames import pooled
@@ -84,18 +83,28 @@ async def test_an_item_is_read_from_cores_collection_by_entity_or_id(
     assert other_platform["error"]["code"] == "not_found"
 
 
-async def test_a_type_that_is_not_set_up_is_unavailable(
+@pytest.mark.parametrize("helper_type", ["unknown", "counter"])
+@pytest.mark.parametrize(
+    ("command", "extra"),
+    [
+        ("helper_item", {"item_id": "x"}),
+        ("helper_write", {"action": "create", "data": {"name": "X"}}),
+    ],
+)
+async def test_unknown_or_unloaded_helpers_are_refused(
     component_ws: MockHAClientWebSocket,
+    command: str,
+    extra: dict[str, Any],
+    helper_type: str,
 ) -> None:
-    item = await _item(component_ws, helper_type="counter", item_id="x")
-    write = await _write(
-        component_ws, helper_type="counter", action="create", data={"name": "X"}
+    reply = await ws_call(
+        component_ws, f"ha_mcp_tools/{command}", helper_type=helper_type, **extra
     )
+    assert reply["error"]["code"] == "invalid_format"
+    assert "helper_type" in reply["error"]["message"]
 
-    assert item["error"]["code"] == write["error"]["code"] == "unavailable"
 
-
-async def test_schemas_describe_each_set_up_type_and_name_the_rest(
+async def test_schemas_only_describe_set_up_helpers(
     component_ws: MockHAClientWebSocket, numbers: None
 ) -> None:
     result = await ws_result(component_ws, "ha_mcp_tools/helper_schemas")
@@ -104,7 +113,8 @@ async def test_schemas_describe_each_set_up_type_and_name_the_rest(
     for action in ("create", "update"):
         names = {field["name"] for field in result["types"]["input_number"][action]}
         assert {"name", "min", "max"} <= names
-    assert set(result["unavailable"]) == set(hc.SIMPLE_HELPER_TYPES) - {"input_number"}
+    assert "counter" not in result["unavailable"]
+    assert "counter" not in result["errors"]
 
 
 async def test_a_field_cores_serializer_cannot_express_keeps_its_name(
@@ -120,13 +130,45 @@ async def test_a_field_cores_serializer_cannot_express_keeps_its_name(
     assert described == {str(key) for key in SELECT_FIELDS}
 
 
-def test_server_and_component_list_the_same_storage_helpers() -> None:
-    """The server's fallback list routes the types the component serves; a
-    type in only one of them is described by one path and refused by the other.
-    test_helper_domains_match_frontend.py pins the frontend part to the bundle."""
-    assert set(hc.SIMPLE_HELPER_TYPES) == SIMPLE_HELPER_TYPES
-    own_page = {"zone", "person", "tag"}
-    assert set(hc.FRONTEND_HELPER_DOMAINS) == SIMPLE_HELPER_TYPES - own_page
+async def test_only_helpers_with_registered_storage_collections_are_discovered(
+    hass: HomeAssistant, component_ws: MockHAClientWebSocket
+) -> None:
+    helpers = {
+        "input_boolean",
+        "input_button",
+        "input_text",
+        "input_number",
+        "input_datetime",
+        "input_select",
+        "counter",
+        "timer",
+        "schedule",
+    }
+    extra = {"zone", "person", "tag"}
+    for domain in sorted(helpers | extra):
+        assert await async_setup_component(hass, domain, {})
+
+    assert await async_setup_component(
+        hass,
+        "alarm_control_panel",
+        {"alarm_control_panel": [{"platform": "manual", "name": "Test alarm"}]},
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("alarm_control_panel.test_alarm") is not None
+    assert hc.storage_helper_domains(hass) == helpers
+    result = await ws_result(component_ws, "ha_mcp_tools/helper_schemas")
+    assert result["types"].keys() == helpers | extra
+
+
+async def test_duplicate_names_include_storage_helpers_loaded_after_registration(
+    hass: HomeAssistant, component_ws: MockHAClientWebSocket
+) -> None:
+    assert await async_setup_component(hass, "input_number", {})
+    created = await _target(component_ws)
+    result = await ws_result(
+        component_ws, "ha_mcp_tools/helpers_named", domain="input_number", name="Target"
+    )
+    assert result["ids"] == [created["item"]["id"]]
 
 
 async def test_a_write_stores_the_item_then_applies_its_registry_fields(
@@ -338,12 +380,12 @@ async def test_a_write_returns_the_components_result(
 
 
 @pytest.mark.legacy_component_fallback
-async def test_a_write_falls_back_when_the_type_is_not_set_up(
+async def test_a_write_falls_back_when_a_managed_collection_is_unavailable(
     component_core_client: HomeAssistantClient,
 ) -> None:
     assert (
         await client_mod.write_helper_item(
-            component_core_client, "input_boolean", "create", {"name": "Guest"}
+            component_core_client, "zone", "create", {"name": "Guest"}
         )
         is None
     )

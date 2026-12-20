@@ -234,8 +234,11 @@ async def test_a_disabler_core_sets_from_a_parent_needs_that_parent_disabled(
     disabled_parent: str | None,
     written: er.RegistryEntryDisabler | None,
 ) -> None:
-    """A device or config_entry value is written only while that parent is
-    disabled: Core resets it on the parent's next update otherwise."""
+    """Restore a parent disabler only while that parent is disabled.
+
+    Core derives the disabler again at write time, so a stale one could enable
+    the entity instead.
+    """
     assert desk.device_id is not None
     assert desk.config_entry_id is not None
     if disabled_parent == "device":

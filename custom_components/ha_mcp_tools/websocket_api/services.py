@@ -61,7 +61,9 @@ def _do_services_list(
         )
         for service, described in services_map.items():
             if values := described.get("description_placeholders"):
-                services_map[service] = _fill_texts(described, values)
+                services_map[service] = _fill_texts(
+                    f"{domain}.{service}", described, values
+                )
                 placeholders[f"component.{domain}.services.{service}"] = values
         services.append({"domain": domain, "services": services_map})
 
@@ -77,19 +79,29 @@ def _do_services_list(
 
 
 def _fill_texts(
-    described: Mapping[str, Any], placeholders: Mapping[str, Any]
+    action_id: str, described: Mapping[str, Any], placeholders: Mapping[str, Any]
 ) -> dict[str, Any]:
     """A service's, section's or field's description with its texts filled."""
-    from homeassistant.helpers.llm import substitute_translation_placeholders
+    from homeassistant.components.homeassistant.llm import _describe_action
 
+    # Render each node separately. Core's action search otherwise flattens
+    # sections and drops field names. Translations are served separately.
+    texts = {k: v for k, v in described.items() if isinstance(v, str)}
+    rendered = _describe_action(
+        action_id, {**texts, "fields": {}, "description_placeholders": placeholders}, {}
+    )
     filled = {k: v for k, v in described.items() if k != "description_placeholders"}
-    for key in ("name", "description"):
-        if isinstance(text := filled.get(key), str):
-            filled[key] = substitute_translation_placeholders(text, placeholders)
+    filled.update(
+        {
+            key: value
+            for key, value in rendered.items()
+            if key != "action" and key in texts and isinstance(value, str)
+        }
+    )
     if isinstance(fields := filled.get("fields"), Mapping):
         filled["fields"] = {
             # Core accepts a section's field without a value.
-            name: _fill_texts(field, placeholders)
+            name: _fill_texts(action_id, field, placeholders)
             if isinstance(field, Mapping)
             else field
             for name, field in fields.items()
@@ -188,8 +200,7 @@ def _do_reference_data(hass: HomeAssistant, params: dict[str, Any]) -> dict[str,
 
     ``include_targets`` adds ``device_ids`` / ``area_ids`` / ``floor_ids`` /
     ``label_ids``, the ids a ``target`` may name, and ``match_sentinels``, the
-    values Core accepts there in place of an id; a missing registry raises for
-    the same reason.
+    values Core accepts there in place of an id.
     """
     include_states = params.get("include_states", True)
     if not isinstance(
@@ -218,9 +229,6 @@ def _target_ids(hass: HomeAssistant) -> dict[str, list[str]]:
     from homeassistant.const import ENTITY_MATCH_ALL, ENTITY_MATCH_NONE
 
     view = _resolve_registries(hass)
-    for name in ("device", "area", "floor", "label"):
-        if getattr(view, name) is None:
-            raise _substrate_unavailable(f"{name} registry")
     readers = {
         "device_ids": (_all_device_entries, "id"),
         "area_ids": (_all_area_entries, "id"),

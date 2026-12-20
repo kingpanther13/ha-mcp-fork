@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_loaded_integration
+from homeassistant.setup import async_get_loaded_integrations
 from probatio import to_field_list
 
 from .component_command import ComponentCommand
@@ -26,24 +28,6 @@ if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
 _LOGGER = logging.getLogger(__name__)
-
-# The frontend's HELPER_DOMAINS (src/panels/config/helpers/const.ts); an E2E
-# test pins the server's copy to the installed frontend, a unit test this one.
-FRONTEND_HELPER_DOMAINS = (
-    "input_boolean",
-    "input_button",
-    "input_text",
-    "input_number",
-    "input_datetime",
-    "input_select",
-    "counter",
-    "timer",
-    "schedule",
-)
-# Storage collections with their own frontend pages that the helper tools
-# also manage.
-SIMPLE_HELPER_TYPES = (*FRONTEND_HELPER_DOMAINS, "zone", "person", "tag")
-
 
 # ``websocket_api.async_register_command`` stores ``{command: (handler, schema)}``
 # under the integration's domain key.
@@ -62,6 +46,26 @@ def collection_owner(hass: HomeAssistant, helper_type: str) -> Any:
     ):
         return None
     return owner
+
+
+def storage_helper_domains(hass: HomeAssistant) -> set[str]:
+    """Loaded helper integrations that registered a storage collection."""
+    return {
+        domain
+        for domain in async_get_loaded_integrations(hass)
+        if collection_owner(hass, domain) is not None
+        and async_get_loaded_integration(hass, domain).integration_type == "helper"
+    }
+
+
+def _managed_types(hass: HomeAssistant) -> set[str]:
+    # The helper tools also manage these collections with separate frontend pages.
+    return storage_helper_domains(hass) | {"zone", "person", "tag"}
+
+
+def _validate_helper_type(hass: HomeAssistant, helper_type: str) -> None:
+    if helper_type not in _managed_types(hass):
+        raise vol.Invalid("Not a managed storage helper", path=["helper_type"])
 
 
 def _convert(schema: Any) -> list[dict[str, Any]]:
@@ -100,7 +104,7 @@ def describe_schemas(hass: HomeAssistant) -> dict[str, Any]:
     """Core's create/update field lists for every resolvable simple helper type."""
     types: dict[str, Any] = {}
     errors: dict[str, str] = {}
-    for helper_type in SIMPLE_HELPER_TYPES:
+    for helper_type in sorted(_managed_types(hass)):
         owner = collection_owner(hass, helper_type)
         if owner is None:
             errors[helper_type] = "no storage collection"
@@ -137,7 +141,7 @@ def helpers_named(
     from homeassistant.util import slugify
 
     slug = slugify(name)
-    owner = collection_owner(hass, domain) if domain in SIMPLE_HELPER_TYPES else None
+    owner = collection_owner(hass, domain) if domain in _managed_types(hass) else None
     if owner is None:
         entries = hass.config_entries.async_entries(domain)
         return {
@@ -260,21 +264,17 @@ def _apply_registry(
         warnings.append(f"Entity registry entry not found for {entity_id}")
         return {}
     # An empty icon/area clears it, as Core's registry update expects None.
-    applied: dict[str, Any] = {
-        key: changes[key] or None if key != "labels" else changes[key]
-        for key in ("icon", "area_id", "labels", "category")
-        if key in changes
-    }
-    update: dict[str, Any] = {
-        key: applied[key] for key in ("icon", "area_id") if key in applied
-    }
+    applied = {key: None if value == "" else value for key, value in changes.items()}
+    # The command schema already limits the fields. Only labels and the
+    # helper-scoped category need translating for async_update_entity.
+    update = applied.copy()
     if "labels" in applied:
-        update["labels"] = set(applied["labels"] or ())
+        update["labels"] = set(applied["labels"])
     if "category" in applied:
         categories = dict(entry.categories)
         categories.pop("helpers", None)
-        if applied["category"]:
-            categories["helpers"] = applied["category"]
+        if category := update.pop("category"):
+            categories["helpers"] = category
         update["categories"] = categories
     try:
         registry.async_update_entity(entity_id, **update)
@@ -356,6 +356,7 @@ async def _helpers_named(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, 
 
 
 async def _helper_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    _validate_helper_type(hass, msg["helper_type"])
     return read_item(
         hass,
         er.async_get(hass),
@@ -366,12 +367,12 @@ async def _helper_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
 
 
 async def _helper_write(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    _validate_helper_type(hass, msg["helper_type"])
     if msg["action"] == "update" and not msg.get("item_id"):
         return _failure("invalid", "item_id is required for update")
     return await async_write_item(hass, er.async_get(hass), msg)
 
 
-_HELPER_TYPE = vol.In(SIMPLE_HELPER_TYPES)
 _REGISTRY_FIELDS = {
     vol.Optional("icon"): vol.Any(str, None),
     vol.Optional("area_id"): vol.Any(str, None),
@@ -398,7 +399,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="helper_item",
         schema={
-            vol.Required("helper_type"): _HELPER_TYPE,
+            vol.Required("helper_type"): str,
             vol.Exclusive("entity_id", "target"): str,
             vol.Exclusive("item_id", "target"): str,
         },
@@ -408,7 +409,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="helper_write",
         schema={
-            vol.Required("helper_type"): _HELPER_TYPE,
+            vol.Required("helper_type"): str,
             vol.Required("action"): vol.In(("create", "update")),
             vol.Optional("item_id"): str,
             vol.Required("data"): dict,

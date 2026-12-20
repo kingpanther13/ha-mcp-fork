@@ -6,20 +6,17 @@ import re
 
 from homeassistant.generated.config_flows import FLOWS
 
-from .. import helper_collections
 from ..oauth_redirect_allowlist import MAX_OAUTH_CALLBACK_LENGTH, MAX_OAUTH_CALLBACKS
 
 __all__ = [
     "ALL_SEARCH_TYPES",
     "CALL_SERVICE_DEFAULT_TIMEOUT",
     "CALL_SERVICE_MAX_TIMEOUT",
-    "COLLECTION_HELPER_DOMAINS",
     "CONFIG_SEARCH_TYPES",
     "DEFAULT_LIMIT",
     "ENTITY_COMPONENTS_KEY",
     "FLOW_HELPER_DOMAINS",
     "FUZZY_THRESHOLD",
-    "HELPERS_LIST_COLLECTION_DOMAINS",
     "HIDDEN_SCORE_PENALTY",
     "LIMITS",
     "MAX_OAUTH_CALLBACK_LENGTH",
@@ -95,28 +92,11 @@ CONFIG_SEARCH_TYPES = (
     SEARCH_TYPE_SCENE,
 )
 
-# Collection ("storage collection") helpers — entities in the state machine.
-# Matched on entity_id / friendly_name AND the live state-attribute body (an
-# input_select's ``options``, an input_number's ``min``/``max``/``step``, …).
-COLLECTION_HELPER_DOMAINS = frozenset(helper_collections.FRONTEND_HELPER_DOMAINS)
 # Core's generated FLOWS["helper"]: the default without the async pre-step, the
 # fallback when its loader read fails, and the split that decides whose options are
 # withheld (``custom_domains = flows - FLOW_HELPER_DOMAINS``). Indexed from
 # options/title, NEVER entry.data.
 FLOW_HELPER_DOMAINS = frozenset(FLOWS["helper"])
-
-# Collection helper domains enumerated by ``ha_mcp_tools/helpers_list``: the
-# collection helpers ``search`` indexes PLUS zone, which ``ha_get_zone`` and the
-# server's ``ha_config_list_helpers`` read through it. Kept SEPARATE from
-# :data:`COLLECTION_HELPER_DOMAINS` so zones are not indexed as "helpers" by
-# ``ha_mcp_tools/search``.
-#
-# Each is read from its storage collection, which is exactly what its stock
-# ``<type>/list`` handler sends. ``person/list`` also sends the YAML persons
-# and ``tag/list`` adds registry names, so those two are left OUT of
-# ``covered_types`` and the server lists them with ``person/list`` /
-# ``tag/list``. See :func:`do_helpers_list`.
-HELPERS_LIST_COLLECTION_DOMAINS = COLLECTION_HELPER_DOMAINS | frozenset({"zone"})
 
 # Every ``EntityComponent`` self-registers here (core's
 # ``entity_component.DATA_INSTANCES``), so this is how each entity's ``_config``

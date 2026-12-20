@@ -12,7 +12,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 
 from ..component_command import ComponentCommand
-from .constants import FLOW_HELPER_DOMAINS, HELPERS_LIST_COLLECTION_DOMAINS
+from ..helper_collections import storage_helper_domains
+from .constants import FLOW_HELPER_DOMAINS
 from .flow_domains import OPTIONS_WITHHELD_CUSTOM, _flow_helper_domains
 from .registry import (
     _all_area_entries,
@@ -144,12 +145,14 @@ def _collection_helpers_list(
     was built from, else its state attributes. ``name`` is the CURRENT display
     name (a rename updates the registry, not the stored item — issue #1794).
     """
+    # Include zones for ha_get_zone. Core adds YAML persons and registry tag
+    # names to person/list and tag/list, so the server reads those directly.
     # A stored helper the registry cannot place would be listed twice (again
     # from its state); its type is left to the server's <type>/list.
     stored = {
         domain: rows
         for domain, rows in _stored_helpers(
-            hass, view, HELPERS_LIST_COLLECTION_DOMAINS
+            hass, view, storage_helper_domains(hass) | {"zone"}
         ).items()
         if all(entity_id for _item, _id, entity_id in rows)
     }

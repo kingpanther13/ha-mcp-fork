@@ -143,7 +143,7 @@ async def test_the_components_warnings_reach_the_result(
     device_registry: dr.DeviceRegistry,
     desk: Desk,
 ) -> None:
-    """A device disabler written while its device is enabled would never go."""
+    """Restoring a stale device disabler must not undo a user's later disable."""
     device = with_device(hass, entity_registry, device_registry, desk.entity_id)
     device_registry.async_update_device(
         device.id, disabled_by=dr.DeviceEntryDisabler.USER

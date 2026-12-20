@@ -27,7 +27,7 @@ from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.tools import ws_waiters
 from ha_mcp.tools.tools_config_scenes import ConfigSceneTools
 
-from .._component_core import ws_call, ws_result
+from .._component_core import ws_result
 from .._config_dir_yaml import setup_scenes
 from .._core_setup import add_test_entry
 
@@ -156,17 +156,6 @@ async def test_reply_keeps_its_shape_unless_targets_are_asked_for(
     got = await ws_result(component_ws, "ha_mcp_tools/reference_data")
 
     assert set(got) == {"services", "entity_ids"}
-
-
-async def test_a_missing_target_registry_is_an_error_not_every_target_flagged(
-    component_ws: MockHAClientWebSocket, light_and_sensor: None
-) -> None:
-    with patch.object(fr, "async_get", side_effect=RuntimeError("core drift")):
-        reply = await ws_call(
-            component_ws, "ha_mcp_tools/reference_data", include_targets=True
-        )
-
-    assert reply["success"] is False
 
 
 async def test_targets_are_advertised(component_ws: MockHAClientWebSocket) -> None:

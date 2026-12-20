@@ -62,23 +62,23 @@ def read_entry(registry: Any, entry_id: str) -> dict[str, Any]:
     return {"entry": None, "deleted": _deleted(registry, entry_id)}
 
 
-def _parent_disabled(hass: HomeAssistant, entry: Any, disabler: str) -> bool:
-    if disabler == "device":
+def _parent_no_longer_disabled(
+    hass: HomeAssistant, entry: er.RegistryEntry, disabler: str | None
+) -> bool:
+    if disabler == er.RegistryEntryDisabler.DEVICE:
         from homeassistant.helpers import device_registry as dr
 
         device = dr.async_get(hass).async_get(entry.device_id or "")
-        return bool(device and device.disabled)
-    config_entry = hass.config_entries.async_get_entry(entry.config_entry_id or "")
-    return bool(config_entry and config_entry.disabled_by)
+        return not (device and device.disabled)
+    if disabler == er.RegistryEntryDisabler.CONFIG_ENTRY:
+        config_entry = hass.config_entries.async_get_entry(entry.config_entry_id or "")
+        return not (config_entry and config_entry.disabled_by)
+    return False
 
 
 def _fields(settings: dict[str, Any]) -> dict[str, Any]:
     """The saved fields in the types ``async_update_entity`` takes."""
-    update: dict[str, Any] = {
-        key: settings[key]
-        for key in ("name", "icon", "area_id", "device_class")
-        if key in settings
-    }
+    update = settings.copy()
     if "aliases" in settings:
         update["aliases"] = [
             er.COMPUTED_NAME if alias is None else alias
@@ -86,8 +86,6 @@ def _fields(settings: dict[str, Any]) -> dict[str, Any]:
         ]
     if "labels" in settings:
         update["labels"] = set(settings["labels"])
-    if "categories" in settings:
-        update["categories"] = dict(settings["categories"])
     return update
 
 
@@ -135,13 +133,10 @@ def write_entry(
     settings = msg["settings"]
     warnings: list[str] = []
     update = _fields(settings)
-    disabled_by = settings.get("disabled_by")
-    if disabled_by in ("device", "config_entry") and not _parent_disabled(
-        hass, entry, disabled_by
-    ):
-        # Core sets and clears these itself as the device or config entry
-        # changes; written while it is enabled, the entity would stay
-        # disabled for a reason that no longer holds.
+    disabled_by = update.pop("disabled_by", None)
+    if _parent_no_longer_disabled(hass, entry, disabled_by):
+        # Core re-derives a parent disabler on write. Omit a stale one so
+        # restoring the backup cannot clear a later explicit user disable.
         warnings.append(
             f"disabled_by stays {_value(entry.disabled_by)!r}: the backup holds "
             f"{disabled_by!r}, and the {disabled_by.replace('_', ' ')} is not disabled now"
