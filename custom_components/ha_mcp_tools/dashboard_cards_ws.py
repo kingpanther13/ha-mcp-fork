@@ -82,6 +82,7 @@ async def _dashboard_cards(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
         return _no_definitions()
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="dashboard_cards",

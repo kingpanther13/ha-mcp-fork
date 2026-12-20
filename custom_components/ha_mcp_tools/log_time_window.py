@@ -280,6 +280,7 @@ async def _prepare(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="log_time_window",

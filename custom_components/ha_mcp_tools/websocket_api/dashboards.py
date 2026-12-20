@@ -744,19 +744,6 @@ def _path_key(key: Any) -> str:
     return f"[{json.dumps(text)}]"
 
 
-# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
-def _do_dashboard_edit(
-    hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
-) -> dict[str, Any]:
-    return result
-
-
-async def _dashboard_edit_prep(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
-    return {"result": await _dashboard_edit(hass, msg)}
-
-
 async def _dashboard_edit(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     from ..dashboard_edit import async_edit_dashboard
 

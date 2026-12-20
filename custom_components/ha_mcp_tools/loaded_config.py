@@ -206,6 +206,7 @@ def async_follow_loads(hass: HomeAssistant) -> None:
     )
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="loaded_config",

@@ -37,6 +37,7 @@ async def _search(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     return {"registry_matches": matches}
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="registry_name_search",

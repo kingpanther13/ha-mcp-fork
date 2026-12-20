@@ -95,6 +95,7 @@ async def _oauth_callbacks(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return _do_oauth_callbacks(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="oauth_callbacks",

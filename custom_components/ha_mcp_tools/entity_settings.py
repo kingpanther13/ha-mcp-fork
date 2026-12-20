@@ -103,6 +103,7 @@ async def _sensor_option_check(
     return _do_sensor_option_check(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="exposure_settings",

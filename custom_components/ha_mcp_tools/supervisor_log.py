@@ -108,6 +108,7 @@ async def read_journal(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
 
 _SEGMENT = r"[a-zA-Z0-9_][a-zA-Z0-9_.-]*"
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="supervisor_log",

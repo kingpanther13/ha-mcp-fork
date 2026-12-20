@@ -84,6 +84,7 @@ async def async_flow_outline(
     return {"supported": True, "steps": described}
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="flow_outline",

@@ -14,6 +14,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.json import json_bytes
 
 from ..component_command import ComponentCommand
+from .constants import REGISTRY_KINDS
 from .registry import (
     _all_area_entries,
     _all_floor_entries,
@@ -249,8 +250,7 @@ async def _registry_fields(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return _do_registry_fields(hass, msg)
 
 
-REGISTRY_KINDS = ("area", "floor", "label", "category")
-
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="registries",

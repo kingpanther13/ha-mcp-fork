@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from ..component_command import ComponentCommand
 
 
-def _do_call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+async def _call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     """Fire one event and return its context and listener counts.
 
     The wrapper has already attached ``ha_mcp_context`` from the connection.
@@ -37,10 +37,7 @@ def _do_call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _call_event(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    return _do_call_event(hass, msg)
-
-
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="call_event",

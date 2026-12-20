@@ -572,6 +572,7 @@ async def _states(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     return _do_states(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="overview",

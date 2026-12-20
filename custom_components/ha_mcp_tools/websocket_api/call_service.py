@@ -24,19 +24,6 @@ _LOGGER = logging.getLogger(__package__)
 # =============================================================================
 # ha_mcp_tools/call_service  (the first WRITE capability — Phase 3, issue #1813)
 # =============================================================================
-# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
-def _do_call_service(
-    hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
-) -> dict[str, Any]:
-    return result
-
-
-async def _call_service_prep(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
-    return {"result": await _call_service(hass, msg)}
-
-
 async def _call_service(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     """Dispatch and report the observed state changes.
 
@@ -492,7 +479,7 @@ def _build_call_service_result(
 
     ``confirmed`` is True only when every target reported within the wait;
     ``partial`` is a confirmation that lapsed (never a failure). ``dispatched`` is
-    only ever ``True`` here (a pre-dispatch problem raised out of the prep);
+    only ever ``True`` here (pre-dispatch errors propagate from the handler);
     reporting the flag rather than a literal keeps the D9 at-most-once boundary —
     "reached this shape ⇒ the single async_call fired" — explicit for the server,
     which never retries a dispatched write. ``service_response`` is present only
@@ -603,6 +590,7 @@ def _call_service_transition(
     }
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="call_service",

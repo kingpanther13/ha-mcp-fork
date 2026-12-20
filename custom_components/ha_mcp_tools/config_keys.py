@@ -26,7 +26,7 @@ def config_keys(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     ``BLUEPRINT_INSTANCE_FIELDS``. A Core without them fails the command; the
     server then has no key list, as without the component."""
     from homeassistant.components.automation import config as automation
-    from homeassistant.components.blueprint import schemas as blueprint
+    from homeassistant.components.blueprint.schemas import BLUEPRINT_INSTANCE_FIELDS
     from homeassistant.components.script import config as script
 
     if msg["domain"] == "script":
@@ -47,7 +47,7 @@ def config_keys(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
             probe = rename(probe)
         if key in probe:
             keys.add(key[:-1])
-    keys.update(str(key) for key in blueprint.BLUEPRINT_INSTANCE_FIELDS.schema)
+    keys.update(str(key) for key in BLUEPRINT_INSTANCE_FIELDS.schema)
     return {"keys": sorted(keys)}
 
 
@@ -55,6 +55,7 @@ async def _config_keys(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
     return config_keys(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="config_keys",

@@ -91,8 +91,6 @@ async def test_each_registration_path_serves_the_entire_surface(
         await set_up_tools_entry(hass)
 
     expected = {f"{DOMAIN}/{command.name}" for command in websocket_api.COMMANDS}
-    # TRANSITIONAL(3370) Old rows can overlap their replacements.
-    expected.update(schema["type"] for schema, _ in websocket_api.legacy_handlers())
     assert _registered(hass) == expected
 
 
@@ -115,8 +113,6 @@ def test_every_capability_has_a_provider() -> None:
         else:
             assert command.capability
             provided.add(command.capability)
-    # TRANSITIONAL(3370) Allow only the remaining legacy handshake entries.
-    provided.update(websocket_api.LEGACY_CAPABILITIES)
     assert set(websocket_api.CAPABILITIES) == provided
 
 

@@ -94,6 +94,7 @@ async def _scene_ignored_domains(
     return {"domains": domains}
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="scene_ignored_domains",

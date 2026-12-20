@@ -94,9 +94,9 @@ def _serialize_logbook_result(
     return payload
 
 
-async def _logbook_events_prep(
+async def _logbook_events(
     hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
+) -> PreSerializedResult:
     """Validate the request and run Core's query + encoding in the executor."""
     start_time = _parse_time(msg["start_time"], "start_time")
     if end_time_str := msg.get("end_time"):
@@ -121,10 +121,10 @@ async def _logbook_events_prep(
         entity_ids = async_filter_entities(hass, entity_ids)
         if not entity_ids and not device_ids:
             # Everything has been filtered away
-            return {"payload": _empty_result(msg["id"], page)}
+            return PreSerializedResult(payload=_empty_result(msg["id"], page))
 
     if start_time > dt_util.utcnow():
-        return {"payload": _empty_result(msg["id"], page)}
+        return PreSerializedResult(payload=_empty_result(msg["id"], page))
 
     if "logbook" not in hass.data:
         # Core's processor reads its config from ``hass.data[DOMAIN]``; without
@@ -159,20 +159,7 @@ async def _logbook_events_prep(
         event_processor,
         page,
     )
-    return {"payload": payload}
-
-
-def _do_logbook_events(
-    hass: HomeAssistant, msg: dict[str, Any], *, payload: bytes
-) -> PreSerializedResult:
-    """Return Core's pre-encoded result message (built in the prep)."""
     return PreSerializedResult(payload=payload)
-
-
-async def _logbook_events(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> PreSerializedResult:
-    return _do_logbook_events(hass, msg, **await _logbook_events_prep(hass, msg))
 
 
 FLAGS: tuple[str, ...] = (

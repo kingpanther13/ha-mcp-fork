@@ -123,6 +123,7 @@ async def _core_log_window(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return result
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="core_log_window",

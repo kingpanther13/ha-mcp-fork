@@ -216,6 +216,7 @@ async def async_todo_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     return {"success": True, "items": [_row(core, i) if i else None for i in found]}
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="todo_item",

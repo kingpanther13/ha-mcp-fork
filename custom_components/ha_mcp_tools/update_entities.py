@@ -89,6 +89,7 @@ async def _update_entities(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return update_entities(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="update_entities",

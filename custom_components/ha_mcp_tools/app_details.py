@@ -61,6 +61,7 @@ async def _app_details(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
     return dict(zip(msg["parts"], answers, strict=True))
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="app_details",

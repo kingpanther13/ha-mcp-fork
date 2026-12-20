@@ -129,6 +129,7 @@ async def _history_page(
     return PreSerializedResult(payload=payload)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="history_page",

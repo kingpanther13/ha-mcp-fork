@@ -1,4 +1,4 @@
-"""System commands: info, system snapshot, server entry, diagnose."""
+"""System commands: system snapshot, server entry, diagnose."""
 
 from __future__ import annotations
 
@@ -11,15 +11,9 @@ from homeassistant.core import HomeAssistant
 from .. import template_diagnose
 from ..component_command import ComponentCommand
 from ..const import (
-    COMPONENT_VERSION,
     CONF_ENTRY_TYPE,
     DOMAIN,
     ENTRY_TYPE_SERVER,
-)
-from .constants import (
-    CAPABILITIES,
-    LIMITS,
-    SCHEMA_VERSION,
 )
 from .overview import _overview_repairs
 from .registry import (
@@ -33,19 +27,6 @@ from .registry import (
 )
 
 
-# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
-def _do_template_diagnose(
-    hass: HomeAssistant, msg: dict[str, Any], *, diagnosis: dict[str, Any]
-) -> dict[str, Any]:
-    return diagnosis
-
-
-async def _template_diagnose_prep(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
-    return {"diagnosis": await _template_diagnose(hass, msg)}
-
-
 async def _template_diagnose(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
@@ -57,27 +38,6 @@ async def _template_diagnose(
         msg["strict"],
         msg["timeout"],
     )
-
-
-# =============================================================================
-# ha_mcp_tools/info
-# =============================================================================
-async def _info(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """Report the commands and flags available on either entry."""
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "component_version": COMPONENT_VERSION,
-        "capabilities": list(CAPABILITIES),
-        "limits": dict(LIMITS),
-        "timezone": _config_time_zone(hass),
-    }
-
-
-def _config_time_zone(hass: HomeAssistant | None) -> str | None:
-    """``hass.config.time_zone`` as a string, guarded against a hass-less call."""
-    config = getattr(hass, "config", None)
-    tz = getattr(config, "time_zone", None)
-    return tz if isinstance(tz, str) and tz else None
 
 
 # =============================================================================
@@ -198,8 +158,8 @@ async def _server_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, A
     return _do_server_entry(hass, msg)
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
-    ComponentCommand(name="info", schema={}, handler=_info, capability=None),
     ComponentCommand(
         name="system_snapshot",
         schema={

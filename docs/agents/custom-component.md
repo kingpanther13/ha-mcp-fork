@@ -214,10 +214,12 @@ list.
 Add a `ComponentCommand` to the feature module's `COMMANDS` tuple. Give it
 the short name, schema without `type`, async handler and server capability
 (only `info` uses `None`). Run blocking work in the executor. Declare extra
-capabilities in `FLAGS` with one line explaining each. List new modules in
+capabilities in `FLAGS` with one line explaining each. Export both tuples,
+using `()` for an empty one. List new modules in
 `websocket_api.FEATURE_MODULES`. The registry supplies the prefix, admin gate,
-caller context and handshake list. Keep the server's `REQUIRED_CAPABILITIES`
-in sync.
+and caller context. Its `info` handler advertises the distinct command
+capabilities and flags in `websocket_api.CAPABILITIES`. Keep the server's
+`REQUIRED_CAPABILITIES` in sync.
 
 When changing component-backed behavior:
 

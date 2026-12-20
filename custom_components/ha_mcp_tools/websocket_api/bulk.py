@@ -29,19 +29,6 @@ _LOGGER = logging.getLogger(__package__)
 # =============================================================================
 # ha_mcp_tools/bulk_call_service  (the BATCH write capability — Phase 3, D5a)
 # =============================================================================
-# TRANSITIONAL(3370) Remove both adapters with the legacy registry row.
-def _do_bulk_call_service(
-    hass: HomeAssistant, msg: dict[str, Any], *, result: dict[str, Any]
-) -> dict[str, Any]:
-    return result
-
-
-async def _bulk_call_service_prep(
-    hass: HomeAssistant, msg: dict[str, Any]
-) -> dict[str, Any]:
-    return {"result": await _bulk_call_service(hass, msg)}
-
-
 async def _bulk_call_service(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
@@ -124,8 +111,7 @@ def _bulk_op_record(
     """A mutable working record for one batch operation (incl. its pre-state).
 
     Reads the resolved ``{domain, service, service_data?, entity_ids?,
-    expected_state?}`` row defensively (the direct-prep tests pass raw dicts that
-    never went through the schema, so the mutable defaults are re-applied here).
+    expected_state?}`` row defensively, applying defaults for omitted fields.
     ``pre`` is the synchronous in-memory pre-state per target; ``expected_by_entity``
     maps every target to this op's confirmation hint (``_SERVICE_TO_STATE``) so the
     waiter + immediate-match key off it; ``dispatched`` / ``error`` / ``response``
@@ -193,10 +179,10 @@ def _bulk_register_all(hass: HomeAssistant, ops: list[dict[str, Any]]) -> list[A
     One synchronous sweep BEFORE any dispatch, so no op's confirming event can
     arrive before its listener exists. Each confirmable op is handed its own ``evt``
     / ``captured`` (mutating the op record); the returned ``unsub`` list is torn down
-    in the prep's ``finally``. Non-confirmable ops register nothing.
+    in the handler's ``finally``. Non-confirmable ops register nothing.
 
     If ``async_listen`` raises mid-sweep (near-impossible in practice), every listener
-    already registered in this pass is unsubbed before re-raising — the prep's
+    already registered in this pass is unsubbed before re-raising — the handler's
     ``try/finally`` has not been entered yet, so those would otherwise leak on the bus.
     """
     unsubs: list[Any] = []
@@ -408,6 +394,7 @@ _OPERATION = {
 }
 
 
+FLAGS: tuple[str, ...] = ()
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="bulk_call_service",

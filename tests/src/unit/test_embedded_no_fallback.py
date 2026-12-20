@@ -18,7 +18,7 @@ from homeassistant.components.homeassistant.exposed_entities import (
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.ha_mcp_tools.websocket_api.constants import CAPABILITIES
+from custom_components.ha_mcp_tools.websocket_api import CAPABILITIES
 from ha_mcp import config
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
