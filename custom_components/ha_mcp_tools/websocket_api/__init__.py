@@ -332,8 +332,8 @@ get tools (issue #2632).
 
 Design notes that are load-bearing:
 
-* **Capability negotiation, not version-lockstep.** ``CAPABILITIES`` grows one
-  entry per shipped command (except the always-present ``info`` handshake); the
+* **Capability negotiation, not version-lockstep.** ``CAPABILITIES`` combines
+  command gates and feature flags; the
   server asks "do you support ``search``?" rather than "are you >= X". The
   manifest version is reported for display only.
 * **Data minimization.** Flow-helper indexing reads ``ConfigEntry.options`` /
@@ -358,31 +358,21 @@ Design notes that are load-bearing:
   loop; the first two also ask Core's loader for the helper flows when flow
   helpers are in scope.
 
-Module layout. This package's ``__init__`` holds the registration seam
-(``async_register_commands``, ``_command_specs`` and ``_build_handler``). The command
-code lives in the submodules:
+Feature modules own their schemas and handlers. This package registers the
+modules in FEATURE_MODULES, applies the admin gate and supplies caller context.
+Return seam.PreSerializedResult for a payload already encoded off the loop.
 
-* ``constants`` and ``schemas``: the wire contract, capability list and request schemas.
-* ``seam``: the pre-serialized result wrapper for commands whose payload is encoded off the loop.
-* ``registry``, ``secrets``, ``assist`` and ``flow_domains``: shared registry, secret-scrub, Assist exposure and flow-helper domain helpers.
-* ``search``, ``search_config``, ``search_score`` and ``visibility``: ``ha_mcp_tools/search``.
-* ``overview``, ``services``, ``lookups``, ``config_entries``, ``registries``,
-  ``dashboards``, ``logbook`` and ``trace_context``: the read commands.
-* ``system``: ``info``, ``system_snapshot``, ``server_entry`` and ``template_diagnose``.
-* ``call_service`` and ``bulk``: the write commands.
-* ``oauth_callbacks``: read and replace the none-mode OAuth callback allowlist.
-
-Extension point — to add another command later: write ``_do_<name>(hass,
-params)``, append its capability to :data:`CAPABILITIES`, and add one row to
-:func:`_command_specs`. ``info`` enumerates the rest. Return
-:class:`seam.PreSerializedResult` from a formatter when the payload was already
-encoded off the loop (``logbook_events`` does): the shared handler sends those
-bytes instead of running ``connection.send_result``'s synchronous encode.
+Add a ComponentCommand to the feature's COMMANDS with its short name, fields
+without type, async handler and server capability. Put blocking work in the
+executor. Declare additional capabilities in FLAGS with a comment per flag.
+List a new module in FEATURE_MODULES and update the server's REQUIRED_CAPABILITIES.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Awaitable, Callable, Iterator
+from types import ModuleType
 from typing import Any
 
 import voluptuous as vol
@@ -422,11 +412,30 @@ from .. import (
     todo_items,
     update_entities,
 )
+from ..component_command import ComponentCommand
+from . import (
+    bulk,
+    call_event,
+    call_service,
+    config_entries,
+    dashboards,
+    logbook,
+    lookups,
+    oauth_callbacks,
+    overview,
+    registries,
+    search,
+    services,
+    system,
+    trace_context,
+)
+
+# TRANSITIONAL(3370) Old schema and handler imports.
 from .bulk import _bulk_call_service_prep, _do_bulk_call_service
 from .call_event import _do_call_event
 from .call_service import _call_service_prep, _do_call_service
 from .config_entries import _config_entries_prep, _do_config_entries
-from .constants import CAPABILITIES, SCHEMA_VERSION
+from .constants import CAPABILITIES, LEGACY_CAPABILITIES, SCHEMA_VERSION, WS_API_PREFIX
 from .dashboards import (
     _dashboard_edit_prep,
     _dashboards_prep,
@@ -445,7 +454,6 @@ from .lookups import (
     _do_registry_lookup,
     do_device_get,
 )
-from .oauth_callbacks import command_specs as _oauth_callback_specs
 from .overview import _do_overview, _do_states, _helpers_list_prep, do_helpers_list
 from .registries import _do_registries, _do_registry_fields
 from .schemas import (
@@ -464,7 +472,6 @@ from .schemas import (
     _entity_users_schema,
     _helpers_list_schema,
     _hidden_entities_schema,
-    _info_schema,
     _logbook_events_schema,
     _overview_schema,
     _reference_data_schema,
@@ -487,16 +494,77 @@ from .system import (
     _do_system_snapshot,
     _do_template_diagnose,
     _template_diagnose_prep,
-    do_info,
 )
 from .trace_context import _do_trace_context, _trace_context_prep
 
 _LOGGER = logging.getLogger(__name__)
 
 
-# =============================================================================
-# Registration (thin @websocket_command wrappers over the pure `_do_*` funcs)
-# =============================================================================
+FEATURE_MODULES: tuple[ModuleType, ...] = (
+    app_details,
+    app_ingress,
+    automation_config,
+    blueprint_checks,
+    bulk,
+    call_event,
+    call_service,
+    config_entries,
+    config_entry_health,
+    config_file_items,
+    config_keys,
+    config_references,
+    core_contract,
+    core_log_records,
+    core_log_window,
+    core_tool,
+    dashboard_cards_ws,
+    dashboards,
+    energy_suggestions,
+    entity_restore,
+    entity_settings,
+    fault_log,
+    flow_outline,
+    flow_step,
+    helper_collections,
+    history_page,
+    loaded_config,
+    log_time_window,
+    logbook,
+    lookups,
+    oauth_callbacks,
+    overview,
+    recorder_status,
+    registries,
+    registry_name_search,
+    scene_editor,
+    search,
+    services,
+    supervisor_log,
+    system,
+    system_log_entries,
+    todo_items,
+    trace_context,
+    update_entities,
+)
+
+COMMANDS: tuple[ComponentCommand, ...] = tuple(
+    command
+    for module in FEATURE_MODULES
+    # TRANSITIONAL(3370) Modules still using command_specs have no declarations.
+    for command in getattr(module, "COMMANDS", ())
+)
+FLAGS: tuple[str, ...] = tuple(
+    flag for module in FEATURE_MODULES for flag in getattr(module, "FLAGS", ())
+)
+# Populate the list in place so system and the server parity check share it.
+CAPABILITIES[:] = sorted(
+    {command.capability for command in COMMANDS if command.capability is not None}
+    | set(FLAGS)
+    # TRANSITIONAL(3370) Remove the legacy contribution after conversion.
+    | set(LEGACY_CAPABILITIES)
+)
+
+
 def async_register_commands(hass: HomeAssistant) -> None:
     """Register the ``ha_mcp_tools/*`` WebSocket commands.
 
@@ -529,8 +597,17 @@ def async_register_commands(hass: HomeAssistant) -> None:
     on unload. Admin-gated commands answering from live core state until the
     next restart is the trade this makes.
     """
-    for schema, do_fn, prep in _command_specs():
-        websocket_api.async_register_command(hass, _build_handler(schema, do_fn, prep))
+    # TRANSITIONAL(3370) Declarations override older rows in the Core registry.
+    for schema, handler in legacy_handlers():
+        websocket_api.async_register_command(hass, _build_handler(schema, handler))
+    for command in COMMANDS:
+        schema = {
+            vol.Required("type"): f"{WS_API_PREFIX}/{command.name}",
+            **command.schema,
+        }
+        websocket_api.async_register_command(
+            hass, _build_handler(schema, command.handler)
+        )
     loaded_config.async_follow_loads(hass)
     _LOGGER.debug(
         "Registered ha_mcp_tools WS commands: schema_version=%s capabilities=%s",
@@ -539,17 +616,14 @@ def async_register_commands(hass: HomeAssistant) -> None:
     )
 
 
-def _command_specs() -> list[tuple[dict[Any, Any], Any, Any]]:
-    """The (schema, pure-handler, async-prep) rows. Append one row per command.
+# TRANSITIONAL(3370) Delete through _adapt once all features declare COMMANDS.
+def _legacy(module: ModuleType, *args: Any) -> list[tuple[dict[Any, Any], Any, Any]]:
+    specs = getattr(module, "command_specs", None)
+    return specs(*args) if specs is not None else []
 
-    ``prep`` (or ``None``) is an ``async`` pre-step run before the pure handler;
-    it returns keyword args merged into the ``do_fn`` call. It is the seam for a
-    command that must touch the filesystem/network off the event loop —
-    :func:`_search_prep` loads ``secrets.yaml`` in the executor — keeping every
-    ``_do_*`` function a pure, synchronous in-memory read.
-    """
+
+def _command_specs() -> list[tuple[dict[Any, Any], Any, Any]]:
     return [
-        (_info_schema(), lambda hass, msg: do_info(hass), None),
         (_search_schema(), do_search, _search_prep),
         (_hidden_entities_schema(), do_hidden_entities, None),
         (_overview_schema(), _do_overview, None),
@@ -595,46 +669,62 @@ def _command_specs() -> list[tuple[dict[Any, Any], Any, Any]]:
             _bulk_call_service_prep,
         ),
         (_template_diagnose_schema(), _do_template_diagnose, _template_diagnose_prep),
-        *helper_collections.command_specs(vol, er),
-        *entity_restore.command_specs(vol, er),
-        *entity_settings.command_specs(vol),
-        *core_contract.command_specs(vol),
-        *todo_items.command_specs(vol),
-        *update_entities.command_specs(vol),
-        *flow_outline.command_specs(vol),
-        *flow_step.command_specs(vol),
-        *core_tool.command_specs(vol),
-        *scene_editor.command_specs(vol),
-        *config_keys.command_specs(vol),
-        *energy_suggestions.command_specs(vol),
-        *config_entry_health.command_specs(vol),
-        *automation_config.command_specs(vol),
-        *config_references.command_specs(vol),
-        *config_file_items.command_specs(vol),
-        *loaded_config.command_specs(vol),
-        *recorder_status.command_specs(vol),
-        *blueprint_checks.command_specs(vol),
-        *registry_name_search.command_specs(),
-        *dashboard_cards_ws.command_specs(vol),
-        *_oauth_callback_specs(),
-        *history_page.command_specs(vol),
-        *fault_log.command_specs(vol),
-        *system_log_entries.command_specs(vol),
-        *core_log_window.command_specs(vol),
-        *core_log_records.command_specs(vol),
-        *supervisor_log.command_specs(vol),
-        *app_details.command_specs(vol),
-        *app_ingress.command_specs(vol),
-        *log_time_window.command_specs(vol),
+        *_legacy(helper_collections, vol, er),
+        *_legacy(entity_restore, vol, er),
+        *_legacy(entity_settings, vol),
+        *_legacy(core_contract, vol),
+        *_legacy(todo_items, vol),
+        *_legacy(update_entities, vol),
+        *_legacy(flow_outline, vol),
+        *_legacy(flow_step, vol),
+        *_legacy(core_tool, vol),
+        *_legacy(scene_editor, vol),
+        *_legacy(config_keys, vol),
+        *_legacy(energy_suggestions, vol),
+        *_legacy(config_entry_health, vol),
+        *_legacy(automation_config, vol),
+        *_legacy(config_references, vol),
+        *_legacy(config_file_items, vol),
+        *_legacy(loaded_config, vol),
+        *_legacy(recorder_status, vol),
+        *_legacy(blueprint_checks, vol),
+        *_legacy(registry_name_search),
+        *_legacy(dashboard_cards_ws, vol),
+        *_legacy(oauth_callbacks),
+        *_legacy(history_page, vol),
+        *_legacy(fault_log, vol),
+        *_legacy(system_log_entries, vol),
+        *_legacy(core_log_window, vol),
+        *_legacy(core_log_records, vol),
+        *_legacy(supervisor_log, vol),
+        *_legacy(app_details, vol),
+        *_legacy(app_ingress, vol),
+        *_legacy(log_time_window, vol),
     ]
 
 
-def _build_handler(schema: dict[Any, Any], do_fn: Any, prep: Any = None) -> Any:
-    """Wrap a pure ``_do_*`` function as an admin-gated WS command handler.
+def legacy_handlers() -> Iterator[
+    tuple[dict[Any, Any], Callable[[HomeAssistant, dict[str, Any]], Awaitable[Any]]]
+]:
+    for schema, do_fn, prep in _command_specs():
+        yield schema, _adapt(do_fn, prep)
 
-    An optional ``prep`` async pre-step runs first (off-loop I/O such as the
-    ``secrets.yaml`` read); the keyword args it returns are passed to ``do_fn``.
-    """
+
+def _adapt(
+    do_fn: Any, prep: Any
+) -> Callable[[HomeAssistant, dict[str, Any]], Awaitable[Any]]:
+    async def run(hass: HomeAssistant, msg: dict[str, Any]) -> Any:
+        extra = await prep(hass, msg) if prep is not None else {}
+        return do_fn(hass, msg, **extra)
+
+    return run
+
+
+def _build_handler(
+    schema: dict[Any, Any],
+    handler: Callable[[HomeAssistant, dict[str, Any]], Awaitable[Any]],
+) -> Any:
+    """Apply the same authorization and transport to every command."""
 
     @websocket_api.websocket_command(schema)
     @websocket_api.require_admin
@@ -643,8 +733,7 @@ def _build_handler(schema: dict[Any, Any], do_fn: Any, prep: Any = None) -> Any:
         hass: HomeAssistant, connection: Any, msg: dict[str, Any]
     ) -> None:
         msg["ha_mcp_context"] = connection.context(msg)
-        extra = await prep(hass, msg) if prep is not None else {}
-        result = do_fn(hass, msg, **extra)
+        result = await handler(hass, msg)
         if isinstance(result, PreSerializedResult):
             # Already encoded off the event loop (large payloads): sending the
             # bytes skips the synchronous encode ``send_result`` would run on

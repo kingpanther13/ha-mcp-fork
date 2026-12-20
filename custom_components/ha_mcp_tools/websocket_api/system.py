@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .. import template_diagnose
+from ..component_command import ComponentCommand
 from ..const import (
     COMPONENT_VERSION,
     CONF_ENTRY_TYPE,
@@ -56,15 +57,8 @@ def _do_template_diagnose(
 # =============================================================================
 # ha_mcp_tools/info
 # =============================================================================
-def do_info(hass: HomeAssistant | None = None) -> dict[str, Any]:
-    """Return the handshake payload.
-
-    ``timezone`` (``hass.config.time_zone``) is an additive field consumers
-    detect by presence — it carries NO capability entry and does NOT bump
-    ``schema_version``. ``hass`` is optional (defaulting to ``None`` so a direct
-    ``do_info()`` still works for callers that only need the static handshake);
-    when absent, it degrades to ``None``.
-    """
+async def _info(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    """Report the commands and flags available on either entry."""
     return {
         "schema_version": SCHEMA_VERSION,
         "component_version": COMPONENT_VERSION,
@@ -185,3 +179,8 @@ def _entry_marker_type(entry: Any) -> Any:
     if isinstance(data, Mapping):
         return data.get(CONF_ENTRY_TYPE)
     return None
+
+
+COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(name="info", schema={}, handler=_info, capability=None),
+)
