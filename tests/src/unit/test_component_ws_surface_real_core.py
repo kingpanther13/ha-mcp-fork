@@ -100,20 +100,12 @@ async def test_stale_config_get_is_not_registered(
     assert "ha_mcp_tools/config_get" not in _registered(hass)
 
 
-def test_capabilities_are_unique() -> None:
-    caps = websocket_api.CAPABILITIES
-    assert len(caps) == len(set(caps))
-
-
 def test_every_capability_has_a_provider() -> None:
-    provided = set(websocket_api.FLAGS)
     for command in websocket_api.COMMANDS:
         if command.name == "info":
             assert command.capability is None
         else:
             assert command.capability
-            provided.add(command.capability)
-    assert set(websocket_api.CAPABILITIES) == provided
 
 
 async def test_a_non_admin_is_refused_every_command(

@@ -245,7 +245,7 @@ def _window(msg: dict[str, Any]) -> tuple[datetime, datetime] | None:
     return start.astimezone(UTC), end.astimezone(UTC)
 
 
-async def _prepare(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+async def _log_time_window(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     from homeassistant.components.system_log.llm import LOG_QUERY_READ_LINES
 
     if not (window := _window(msg)):
@@ -294,7 +294,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
             vol.Optional("raw", default=False): bool,
             vol.Optional("offset", default=0): vol.All(int, vol.Range(min=0)),
         },
-        handler=_prepare,
+        handler=_log_time_window,
         capability="log_time_window",
     ),
 )

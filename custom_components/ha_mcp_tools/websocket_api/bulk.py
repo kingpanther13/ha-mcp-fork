@@ -110,8 +110,7 @@ def _bulk_op_record(
 ) -> dict[str, Any]:
     """A mutable working record for one batch operation (incl. its pre-state).
 
-    Reads the resolved ``{domain, service, service_data?, entity_ids?,
-    expected_state?}`` row defensively, applying defaults for omitted fields.
+    The command schema supplies defaults for ``service_data`` and ``entity_ids``.
     ``pre`` is the synchronous in-memory pre-state per target; ``expected_by_entity``
     maps every target to this op's confirmation hint (``_SERVICE_TO_STATE``) so the
     waiter + immediate-match key off it; ``dispatched`` / ``error`` / ``response``

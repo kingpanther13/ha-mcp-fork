@@ -189,8 +189,7 @@ def _do_reference_data(hass: HomeAssistant, params: dict[str, Any]) -> dict[str,
     ``services`` is the REST ``/api/services`` list shape — reusing
     :func:`_overview_services`, whose per-service bodies are EMPTY dicts (those
     validators index only the names). ``entity_ids`` is every
-    ``hass.states.async_all()`` id. Pure, synchronous, no prep — both are
-    in-memory reads.
+    ``hass.states.async_all()`` id. Both reads are synchronous and in memory.
 
     A drifted service registry (``hass.services.async_services()`` raised / renamed
     → non-``Mapping``) or state machine (``hass.states.async_all`` absent / renamed)

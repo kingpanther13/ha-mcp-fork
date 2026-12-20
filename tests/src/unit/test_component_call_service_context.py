@@ -15,7 +15,7 @@ bridge's own change in the logbook and could not be attributed to the account th
 made it.
 
 These tests pin the context across the whole write seam: the registered handler
-derives it from the connection, the single-call prep forwards it to ``async_call``,
+derives it from the connection, the ``call_service`` handler forwards it to ``async_call``,
 and every bulk op carries it too.
 """
 

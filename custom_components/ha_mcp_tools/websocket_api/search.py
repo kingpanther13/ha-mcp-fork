@@ -807,6 +807,7 @@ async def _hidden_entities(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     return do_hidden_entities(hass, msg)
 
 
+# test_component_search_visibility_contract.py pins these keys to the server's visibility wire format.
 _VISIBILITY_LIST_KEYS = (
     "exclude_categories",
     "deny_entity_ids",

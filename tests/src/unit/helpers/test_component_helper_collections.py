@@ -13,6 +13,7 @@ from typing import Any
 from unittest.mock import patch
 
 import pytest
+from homeassistant.bootstrap import DEFAULT_INTEGRATIONS
 from homeassistant.components import websocket_api as core_websocket_api
 from homeassistant.components.input_select import STORAGE_FIELDS as SELECT_FIELDS
 from homeassistant.core import HomeAssistant
@@ -21,12 +22,14 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import category_registry as cr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
+from homeassistant.loader import async_get_integrations
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.typing import MockHAClientWebSocket
 
 from custom_components.ha_mcp_tools import helper_collections as hc
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantCommandNotSent
+from ha_mcp.storage_helper_types import SIMPLE_HELPER_TYPES
 from ha_mcp.tools import component_helper_collections as client_mod
 from ha_mcp.tools.component_api import invalidate_caps
 
@@ -102,6 +105,23 @@ async def test_unknown_or_unloaded_helpers_are_refused(
     )
     assert reply["error"]["code"] == "invalid_format"
     assert "helper_type" in reply["error"]["message"]
+
+
+async def test_neither_side_refuses_a_helper_type_the_other_describes(
+    hass: HomeAssistant, component_ws: MockHAClientWebSocket
+) -> None:
+    integrations = await async_get_integrations(hass, DEFAULT_INTEGRATIONS)
+    for domain, integration in integrations.items():
+        assert not isinstance(integration, Exception)
+        if integration.integration_type == "helper" or domain in {
+            "zone",
+            "person",
+            "tag",
+        }:
+            assert await async_setup_component(hass, domain, {})
+
+    result = await ws_result(component_ws, "ha_mcp_tools/helper_schemas")
+    assert set(result["types"]) == SIMPLE_HELPER_TYPES
 
 
 async def test_schemas_only_describe_set_up_helpers(

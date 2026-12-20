@@ -1,4 +1,4 @@
-"""The ``dashboards`` read command and the ``dashboard_edit`` prep step."""
+"""The ``dashboards`` read command and the ``dashboard_edit`` handler."""
 
 from __future__ import annotations
 

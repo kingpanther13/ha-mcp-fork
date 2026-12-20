@@ -2,8 +2,8 @@
 
 Collection helpers (input_*, counter, timer, schedule) keep their
 ``StorageCollection`` setup-local; zone, person and tag store theirs under
-domain-specific ``hass.data`` keys. The one reference all twelve share is the
-``<type>/create`` WebSocket handler Core registers: it wraps a bound method of
+domain-specific ``hass.data`` keys. For every managed type, Core registers a
+``<type>/create`` WebSocket handler that wraps a bound method of
 the ``StorageCollectionWebsocket`` that owns the collection and the exact
 create/update schemas Core validates against. Resolving that owner gives a
 uniform, in-process path that runs the same validation as Core's WS commands.
@@ -64,6 +64,7 @@ def _managed_types(hass: HomeAssistant) -> set[str]:
 
 
 def _validate_helper_type(hass: HomeAssistant, helper_type: str) -> None:
+    # Raise vol.Invalid so Core answers invalid_format as for a schema refusal.
     if helper_type not in _managed_types(hass):
         raise vol.Invalid("Not a managed storage helper", path=["helper_type"])
 

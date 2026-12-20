@@ -201,7 +201,7 @@ async def _request(
     return reply
 
 
-async def _prepare(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+async def _app_ingress(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     if not is_hassio(hass):
         return {"unavailable": True}
     from aiohasupervisor import SupervisorError
@@ -273,7 +273,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
                 vol.Any({vol.Required("text"): str}, {vol.Required("base64"): str})
             ],
         },
-        handler=_prepare,
+        handler=_app_ingress,
         capability="app_ingress",
     ),
 )

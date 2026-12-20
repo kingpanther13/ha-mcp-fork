@@ -358,11 +358,8 @@ declarations in FEATURE_MODULES.
 The shared wrapper adds the command type, admin gate and caller context.
 Return seam.PreSerializedResult for a payload already encoded off the loop.
 
-To add a command, append a ComponentCommand to the feature's COMMANDS with
-its short name, schema without type, async handler and server capability.
-Run blocking work in the executor. Explain each additional flag in FLAGS.
-List new modules in FEATURE_MODULES and keep the server's REQUIRED_CAPABILITIES
-in sync with the capabilities advertised by info.
+Each module in FEATURE_MODULES declares ComponentCommand instances in COMMANDS
+as described in docs/agents/custom-component.md#two-entries-one-command-surface.
 """
 
 from __future__ import annotations
@@ -493,11 +490,8 @@ async def _info(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def _config_time_zone(hass: HomeAssistant | None) -> str | None:
-    """``hass.config.time_zone`` as a string, guarded against a hass-less call."""
-    config = getattr(hass, "config", None)
-    tz = getattr(config, "time_zone", None)
-    return tz if isinstance(tz, str) and tz else None
+def _config_time_zone(hass: HomeAssistant) -> str:
+    return hass.config.time_zone
 
 
 COMMANDS: tuple[ComponentCommand, ...] = (

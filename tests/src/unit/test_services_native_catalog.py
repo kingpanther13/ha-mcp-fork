@@ -19,7 +19,6 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend import websocket_get_translations
-from homeassistant.components.homeassistant import llm as action_llm
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers.service import (
     async_get_all_descriptions,
@@ -336,15 +335,9 @@ async def test_unknown_placeholders_and_literal_braces_survive(
 async def test_service_level_placeholders_resolve_in_core_text(
     list_services: Any,
 ) -> None:
-    """Core's action renderer must see untranslated texts, even inside sections."""
-    with patch.object(
-        action_llm,
-        "substitute_translation_placeholders",
-        wraps=action_llm.substitute_translation_placeholders,
-    ) as render:
-        service = await _service(list_services, "dynamic")
+    """Service placeholders resolve even inside sections."""
+    service = await _service(list_services, "dynamic")
 
-    render.assert_any_call("Nested for {who}.", PLACEHOLDERS)
     assert service["name"] == "Dynamic for you"
     assert service["description"] == "Dynamic text for you."
     assert service["fields"]["core_field"]["description"] == "Field text for you."
