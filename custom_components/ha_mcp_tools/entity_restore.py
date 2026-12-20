@@ -62,20 +62,6 @@ def read_entry(registry: Any, entry_id: str) -> dict[str, Any]:
     return {"entry": None, "deleted": _deleted(registry, entry_id)}
 
 
-def _parent_no_longer_disabled(
-    hass: HomeAssistant, entry: er.RegistryEntry, disabler: str | None
-) -> bool:
-    if disabler == er.RegistryEntryDisabler.DEVICE:
-        from homeassistant.helpers import device_registry as dr
-
-        device = dr.async_get(hass).async_get(entry.device_id or "")
-        return not (device and device.disabled)
-    if disabler == er.RegistryEntryDisabler.CONFIG_ENTRY:
-        config_entry = hass.config_entries.async_get_entry(entry.config_entry_id or "")
-        return not (config_entry and config_entry.disabled_by)
-    return False
-
-
 def _fields(settings: dict[str, Any]) -> dict[str, Any]:
     """The saved fields in the types ``async_update_entity`` takes."""
     update = settings.copy()
@@ -131,37 +117,27 @@ def write_entry(
             f"The entry is {entry.entity_id} now, not {msg['entity_id']}",
         )
     settings = msg["settings"]
-    warnings: list[str] = []
     update = _fields(settings)
-    disabled_by = update.pop("disabled_by", None)
-    if _parent_no_longer_disabled(hass, entry, disabled_by):
-        # Core re-derives a parent disabler on write. Omit a stale one so
-        # restoring the backup cannot clear a later explicit user disable.
-        warnings.append(
-            f"disabled_by stays {_value(entry.disabled_by)!r}: the backup holds "
-            f"{disabled_by!r}, and the {disabled_by.replace('_', ' ')} is not disabled now"
-        )
-        disabled_by = None
     try:
         if "hidden_by" in settings:
             update["hidden_by"] = _enum(er.RegistryEntryHider, settings["hidden_by"])
-        if disabled_by is not None:
-            update["disabled_by"] = _enum(er.RegistryEntryDisabler, disabled_by)
+        if "disabled_by" in settings:
+            # A device or config entry disabler is Core's to derive from the
+            # parent; Core's update discards the saved one and derives it again.
+            update["disabled_by"] = _enum(
+                er.RegistryEntryDisabler, settings["disabled_by"]
+            )
         if msg.get("new_entity_id"):
             update["new_entity_id"] = msg["new_entity_id"]
         entry = registry.async_update_entity(entry.entity_id, **update)
     except ValueError as err:
         return _failure("invalid", str(err))
     entry = _write_options(hass, registry, entry, msg.get("options") or {})
-    return {"success": True, "entity_entry": entry.extended_dict, "warnings": warnings}
+    return {"success": True, "entity_entry": entry.extended_dict}
 
 
 def _enum(kind: Any, value: str | None) -> Any:
     return None if value is None else kind(value)
-
-
-def _value(value: Any) -> Any:
-    return getattr(value, "value", value)
 
 
 async def _entity_entry(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:

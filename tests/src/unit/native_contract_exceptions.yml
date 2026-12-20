@@ -464,16 +464,6 @@ exceptions:
   symbol: <module>
   expr: _PANEL_MARKERS = ('this._statisticIds=', 'dismissed_suggestions')
   reason: Source strings that find the frontend's own module in the installed build (frontend_build.py).
-- path: custom_components/ha_mcp_tools/entity_restore.py
-  rule: core-value
-  symbol: write_entry
-  expr: disabled_by is not None
-  reason: 'A local: whether the backup holds a disabler to write at all.'
-- path: custom_components/ha_mcp_tools/entity_restore.py
-  rule: result-prose
-  symbol: write_entry
-  expr: 'warnings.append(f"disabled_by stays {_value(entry.disabled_by)!r}: the backup holds {disabled_by!r}, and the {disabled_by.replace(''_'', '' '')} is not disabled now")'
-  reason: 'HA-MCP''s own restore policy: names the saved value it did not write and why (a parent disabler Core would derive again).'
 - path: custom_components/ha_mcp_tools/file_ops.py
   rule: result-prose
   symbol: build_edit_file_handler.handle_edit_file

@@ -14,7 +14,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from freezegun import freeze_time
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from ha_mcp import backup_manager as bm
@@ -35,7 +34,6 @@ from ._entity_backup_core import (
     crashing_on,
     entity_snapshot,
     with_config_entry,
-    with_device,
     write_count,
     written,
 )
@@ -133,43 +131,6 @@ async def test_the_component_enables_through_cores_update(
     assert "disabled_by" not in write["settings"]
     [enable] = seen[CORE_UPDATE]
     assert enable["disabled_by"] is None
-
-
-async def test_the_components_warnings_reach_the_result(
-    hass: HomeAssistant,
-    entity_client: HomeAssistantClient,
-    entity_handler: bm.DomainHandler,
-    entity_registry: er.EntityRegistry,
-    device_registry: dr.DeviceRegistry,
-    desk: Desk,
-) -> None:
-    """Restoring a stale device disabler must not undo a user's later disable."""
-    device = with_device(hass, entity_registry, device_registry, desk.entity_id)
-    device_registry.async_update_device(
-        device.id, disabled_by=dr.DeviceEntryDisabler.USER
-    )
-    await hass.async_block_till_done()
-    snapshot = await entity_handler.fetch(entity_client, desk.entity_id)
-    assert snapshot is not None
-    assert snapshot["disabled_by"] == "device"
-    device_registry.async_update_device(device.id, disabled_by=None)
-    await hass.async_block_till_done()
-    entity_registry.async_update_entity(
-        desk.entity_id, disabled_by=er.RegistryEntryDisabler.USER
-    )
-
-    result = await entity_handler.restore(entity_client, desk.entity_id, snapshot)
-
-    entry = entity_registry.async_get(desk.entity_id)
-    assert entry is not None
-    assert entry.disabled_by == er.RegistryEntryDisabler.USER
-    assert result["warnings"] == [
-        NOT_RESTORED,
-        (
-            "disabled_by stays 'user': the backup holds 'device', "
-            "and the device is not disabled now"
-        ),
-    ]
 
 
 async def test_what_core_keeps_of_a_removed_entity_with_a_config_entry(

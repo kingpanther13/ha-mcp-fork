@@ -121,7 +121,6 @@ async def test_every_saved_field_goes_in_one_registry_update(
     assert result == {
         "success": True,
         "entity_entry": json.loads(json_dumps(entry.extended_dict)),
-        "warnings": [],
     }
     assert len(updates) == 1
     assert entry.categories == {"automation": "cat-a"}
@@ -224,7 +223,7 @@ async def test_an_unknown_hider_value_is_invalid(
         ("config_entry", None, None),
     ],
 )
-async def test_a_disabler_core_sets_from_a_parent_needs_that_parent_disabled(
+async def test_a_saved_parent_disabler_is_derived_again_by_core(
     hass: HomeAssistant,
     component_ws: MockHAClientWebSocket,
     entity_registry: er.EntityRegistry,
@@ -234,11 +233,8 @@ async def test_a_disabler_core_sets_from_a_parent_needs_that_parent_disabled(
     disabled_parent: str | None,
     written: er.RegistryEntryDisabler | None,
 ) -> None:
-    """Restore a parent disabler only while that parent is disabled.
-
-    Core derives the disabler again at write time, so a stale one could enable
-    the entity instead.
-    """
+    """A device or config entry disabler goes to Core, which derives it again
+    from the parent: kept while the parent is disabled, cleared once it is not."""
     assert desk.device_id is not None
     assert desk.config_entry_id is not None
     if disabled_parent == "device":
@@ -263,36 +259,7 @@ async def test_a_disabler_core_sets_from_a_parent_needs_that_parent_disabled(
     entry = entity_registry.async_get(desk.id)
     assert entry is not None
     assert entry.disabled_by is written
-    if written is None:
-        [warning] = result["warnings"]
-        assert f"the backup holds {saved!r}" in warning
-    else:
-        assert result["warnings"] == []
-
-
-async def test_the_disabled_device_must_be_the_entitys_own(
-    component_ws: MockHAClientWebSocket,
-    entity_registry: er.EntityRegistry,
-    device_registry: dr.DeviceRegistry,
-    desk: er.RegistryEntry,
-) -> None:
-    assert desk.config_entry_id is not None
-    other = device_registry.async_get_or_create(
-        config_entry_id=desk.config_entry_id, identifiers={("hue", "other")}
-    )
-    device_registry.async_update_device(
-        other.id, disabled_by=dr.DeviceEntryDisabler.USER
-    )
-
-    result = await _restore(
-        component_ws, desk, settings={**SETTINGS, "disabled_by": "device"}
-    )
-
-    entry = entity_registry.async_get(desk.id)
-    assert entry is not None
-    assert entry.disabled_by is None
-    [warning] = result["warnings"]
-    assert "the device is not disabled now" in warning
+    assert result["success"] is True
 
 
 async def test_the_assistant_hears_of_an_exposure_change(
