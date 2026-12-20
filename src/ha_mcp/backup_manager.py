@@ -2256,7 +2256,13 @@ async def _fetch_any_helper(client: Any, entity_id: str, helper_type: str) -> An
 async def _restore_any_helper(
     client: Any, entity_id: str, config: Any, helper_type: str
 ) -> Any:
-    if await _is_flow_helper_domain(client, f"helper_{helper_type}"):
+    try:
+        is_flow = await _is_flow_helper_domain(client, f"helper_{helper_type}")
+    except ToolError as err:  # nothing is sent before the type is known
+        raise BackupRestoreError(
+            f"{_flow_label(helper_type)} helper could not be checked; restore was not attempted"
+        ) from err
+    if is_flow:
         return await _restore_flow_helper(client, entity_id, config, helper_type)
     return await _restore_helper(client, entity_id, config, helper_type)
 

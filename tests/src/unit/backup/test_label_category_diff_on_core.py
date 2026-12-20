@@ -182,45 +182,27 @@ async def test_a_diff_without_the_component_ignores_the_timestamps_too(
         assert "warnings" not in diff
 
 
-async def test_a_diff_of_an_entry_the_component_does_not_find_ignores_the_timestamps(
+async def test_a_diff_of_an_entry_core_drops_meanwhile_reports_it_missing(
     hass: HomeAssistant,
     backup_manager: BackupManager,
     component_core_client: HomeAssistantClient,
 ) -> None:
     """Core can drop an entry between the diff's read and its question. The
-    component then names no point in time, and the diff leaves out the two it
-    leaves out without a component."""
+    component then finds no entry, and the diff reports it missing."""
     snapshots = await _restored_under_the_same_id(hass, backup_manager)
-
-    with before_handling(
-        hass, "ha_mcp_tools/registry_fields", partial(_drop_the_entry, hass)
-    ):
-        diffs = [await backup_manager.diff_snapshot(name) for name in snapshots]
-
-    for diff in diffs:
-        assert (diff["entity_missing"], diff["unchanged"]) == (False, True), diff
-
-
-async def test_a_diff_of_an_entry_the_component_does_not_find_reports_the_order(
-    hass: HomeAssistant,
-    backup_manager: BackupManager,
-    component_core_client: HomeAssistantClient,
-) -> None:
-    """The component names the sets of an entry it finds. For one Core dropped
-    meanwhile it names none, so a list in another order is reported, with the
-    warning a diff without the component gives."""
-    area = ar.async_get(hass).async_create("Hall", aliases={"entrance", "lobby"})
+    area = ar.async_get(hass).async_create("Porch", aliases={"entrance", "lobby"})
     snapshot = await _snapshot(backup_manager, "area_or_floor", f"area:{area.id}")
     _store_reversed(backup_manager, snapshot, area, "aliases")
 
     with before_handling(
         hass, "ha_mcp_tools/registry_fields", partial(_drop_the_entry, hass)
     ):
-        diff = cast(DiffResponse, await backup_manager.diff_snapshot(snapshot))
+        diffs = [
+            await backup_manager.diff_snapshot(name) for name in [*snapshots, snapshot]
+        ]
 
-    assert diff["unchanged"] is False
-    (warning,) = diff["warnings"]
-    assert "aliases" in warning
+    for diff in diffs:
+        assert diff["entity_missing"] is True, diff
 
 
 async def test_a_diff_after_a_restore_ignores_the_order_core_lists_aliases_in(

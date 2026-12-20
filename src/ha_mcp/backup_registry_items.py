@@ -484,7 +484,8 @@ async def compared_row(
     A list Core keeps in a set gets the snapshot's order, and a point in time
     Core sets itself the snapshot's value (or is left out when the snapshot
     has none), as ``registry_fields`` names them. ``registry_fields`` is asked
-    once, and only when the rows differ.
+    once, and only when the rows differ; None when it finds that Core no longer
+    holds the entry.
     """
     if current is None:
         # A restored label, category, area or floor can carry another id.
@@ -518,6 +519,6 @@ async def compared_row(
             )
             if untold:
                 warnings.append(_stamps_untold(client, untold))
-    elif stamped is None:
-        return current, warnings
+    elif stamped is None:  # Core no longer holds the entry
+        return None, []
     return {**_without(current, *stamped), **_only(config, stamped)}, warnings
