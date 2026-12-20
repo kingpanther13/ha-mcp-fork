@@ -231,17 +231,17 @@ exceptions:
   reason: Part names of the component's own app_details command.
 - path: custom_components/ha_mcp_tools/app_ingress.py
   rule: result-prose
-  symbol: _prepare
+  symbol: _app_ingress
   expr: '{''error'': ''timeout''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/app_ingress.py
   rule: result-prose
-  symbol: _prepare
+  symbol: _app_ingress
   expr: '{''error'': f"App {msg[''slug'']} has no ingress."}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/app_ingress.py
   rule: result-prose
-  symbol: _prepare
+  symbol: _app_ingress
   expr: '{''error'': f"Core''s ingress view could not be reached: {exc}"}'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: custom_components/ha_mcp_tools/app_ingress.py
@@ -626,12 +626,12 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/log_time_window.py
   rule: result-prose
-  symbol: _prepare
+  symbol: _log_time_window
   expr: '{''error'': ''Single-source raw reads require one source.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/log_time_window.py
   rule: result-prose
-  symbol: _prepare
+  symbol: _log_time_window
   expr: '{''error'': ''Use ordered ISO timestamps with UTC offsets.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/log_time_window.py
@@ -836,24 +836,24 @@ exceptions:
   reason: HA-MCP's own snapshot and diff kind marker, not a Home Assistant selector.
 - path: src/ha_mcp/backup_entities.py
   rule: core-value
-  symbol: _restore_in_process
-  expr: config.get('disabled_by') is None
-  reason: Restore re-enables an entity the snapshot saved as enabled (HA-MCP backup).
+  symbol: <module>
+  expr: ('id', 'entity_id', 'name', 'icon', 'area_id', 'device_class', 'aliases', 'labels', 'categories', 'hidden_by', 'disabled_by', 'options')
+  reason: 'Read only by the frozen no-component entity backup (_core_snapshot and _write_back, both no_component_only): without the component Core serves no list of the fields its config/entity_registry/update accepts; the component path reads that schema from Core.'
 - path: src/ha_mcp/backup_entities.py
   rule: core-value
-  symbol: _restore_in_process
-  expr: config.get('disabled_by') is not None
-  reason: Restore writes the snapshot's disabler only when the snapshot holds one (HA-MCP backup).
-- path: src/ha_mcp/backup_entities.py
-  rule: core-value
-  symbol: _restore_in_process
-  expr: current.get('disabled_by') is not None
-  reason: Restore re-enables an entity the snapshot saved as enabled (HA-MCP backup).
+  symbol: <module>
+  expr: ('name', 'icon', 'area_id', 'device_class', 'aliases', 'labels')
+  reason: 'Read only by the frozen no-component entity backup (_core_snapshot and _write_back, both no_component_only): without the component Core serves no list of the fields its config/entity_registry/update accepts; the component path reads that schema from Core.'
 - path: src/ha_mcp/backup_entities.py
   rule: core-value
   symbol: _write_hider
   expr: ('hidden_by', 'disabled_by')
   reason: The registry field the restore writes back (HA-MCP backup).
+- path: src/ha_mcp/backup_entities.py
+  rule: core-value
+  symbol: _restore_in_process
+  expr: current.get('disabled_by') is not None
+  reason: Restore re-enables an entity the snapshot saved as enabled (HA-MCP backup).
 - path: src/ha_mcp/backup_integrations.py
   rule: core-value
   symbol: restore_integration
