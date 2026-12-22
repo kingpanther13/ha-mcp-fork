@@ -212,6 +212,17 @@ class ApprovalContinuation(BaseModel):
         return continuation, pending
 
     @classmethod
+    def read(cls, context: MiddlewareContext) -> ApprovalContinuation | None:
+        """The continuation this retry carries, if it resumes an approval."""
+        state = getattr(context.fastmcp_context, "request_state", None)
+        if state is None:
+            return None
+        try:
+            return cls.model_validate_json(state)
+        except ValidationError:
+            return None
+
+    @classmethod
     def start(
         cls,
         pending: PendingApproval,

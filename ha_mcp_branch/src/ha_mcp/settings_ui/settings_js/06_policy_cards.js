@@ -27,6 +27,18 @@ async function syncPolicyGlobalToggles() {
   paintPolicyGlobalToggles();
 }
 
+// Shown above every tab: defaults stand in for the settings that were saved.
+function paintSettingsFileError(message) {
+  const notice = document.getElementById('settingsFileNotice');
+  if (!notice) return;
+  notice.classList.toggle('show', !!message);
+  notice.textContent = message ? t(
+    'notice.settings_file_unreadable',
+    {message},
+    'The settings file feature_flags.json cannot be read (' + message + '). Until it is fixed or deleted, the settings saved in it have their defaults, except Read Only Mode and Tool Security Policies, which are on, and changes to them cannot be saved.'
+  ) : '';
+}
+
 // Shown above every tab: the user's rules are not in use.
 function paintPolicyFailsafe() {
   const notice = document.getElementById('policyFailsafeNotice');

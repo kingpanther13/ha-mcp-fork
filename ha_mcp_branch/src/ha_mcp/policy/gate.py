@@ -7,12 +7,14 @@ from typing import TYPE_CHECKING, NamedTuple
 from ..policy_status import policies_enabled
 from ..utils.data_paths import get_data_dir
 from .approval_queue import ApprovalQueue
-from .failsafe import FailsafePolicyMiddleware, approve_nothing
-from .middleware import PolicyMiddleware
+from .failsafe import FailsafeNoticeMiddleware, FailsafeRules
+from .middleware import PolicyMiddleware, Rules
 from .model import Policy
 from .persistence import load_policy
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from ..server import HomeAssistantSmartMCPServer
     from .decisions import ApprovalResponseListener
 
@@ -24,16 +26,18 @@ class PolicyGate(NamedTuple):
 
     middleware: PolicyMiddleware
     queue: ApprovalQueue
-    # None in failsafe mode: the policies failed to load.
+    # None when deciding approvals from Home Assistant events failed to load.
     listener: ApprovalResponseListener | None
+    # Set in failsafe mode only: the rules failed to load.
+    failsafe_notice: FailsafeNoticeMiddleware | None
 
 
 def build_policy_gate(server: HomeAssistantSmartMCPServer) -> PolicyGate:
     """The gate for ``server``, which asks for the switch on every call.
 
     The queue and the gate itself are not guarded: a server without them would
-    run every call, so it must not start. Should the rest fail to load, the gate
-    holds every call for approval instead of using the stored rules.
+    run every call, so it must not start. Should the rules fail to load, the
+    gate holds every call for approval instead.
     """
     data_dir = get_data_dir()
     queue = ApprovalQueue()
@@ -44,6 +48,41 @@ def build_policy_gate(server: HomeAssistantSmartMCPServer) -> PolicyGate:
         # relative to the network/HA roundtrip of a gated tool call.
         return load_policy(data_dir)
 
+    rules, failsafe_notice = _load_rules()
+    listener = _load_listener(server, policy_provider, queue)
+    return PolicyGate(
+        PolicyMiddleware(
+            policy_provider=policy_provider,
+            queue=queue,
+            rules=rules,
+            is_enabled=policies_enabled,
+            get_client=lambda: server.client,
+            ensure_decisions_listener=listener.ensure_subscribed if listener else None,
+        ),
+        queue,
+        listener,
+        failsafe_notice,
+    )
+
+
+def _load_rules() -> tuple[Rules, FailsafeNoticeMiddleware | None]:
+    try:
+        from . import evaluator
+    except Exception:
+        logger.exception(
+            "Tool Security Policies failed to load. While the feature is on, "
+            "HA-MCP is in FAILSAFE MODE: the stored rules are not used, and every "
+            "tool call except tool search and managing approvals needs approval."
+        )
+        return FailsafeRules(), FailsafeNoticeMiddleware(policies_enabled)
+    return evaluator, None
+
+
+def _load_listener(
+    server: HomeAssistantSmartMCPServer,
+    policy_provider: Callable[[], Policy],
+    queue: ApprovalQueue,
+) -> ApprovalResponseListener | None:
     try:
         from .decisions import ApprovalResponseListener
         from .server_channels import approval_ws_client, emit_approval_result_as
@@ -51,34 +90,16 @@ def build_policy_gate(server: HomeAssistantSmartMCPServer) -> PolicyGate:
         # Reads the same policy file as the middleware, so the toggle that opens
         # this channel is the one the user flips in the settings UI, with no
         # restart in between.
-        listener = ApprovalResponseListener(
+        return ApprovalResponseListener(
             policy_provider=policy_provider,
             queue=queue,
-            data_dir=data_dir,
+            data_dir=get_data_dir(),
             get_ws_client=partial(approval_ws_client, server),
             emit_result=partial(emit_approval_result_as, server),
         )
     except Exception:
         logger.exception(
-            "Tool Security Policies failed to load. While the feature is on, "
-            "HA-MCP is in FAILSAFE MODE: every tool call needs approval, and the "
-            "stored rules are not used."
+            "Approving tool calls from Home Assistant events failed to load. The "
+            "tool security rules still apply; approve in the HA-MCP settings UI."
         )
-        failsafe = FailsafePolicyMiddleware(
-            policy_provider=lambda: approve_nothing(policy_provider()),
-            queue=queue,
-            is_enabled=policies_enabled,
-            get_client=lambda: server.client,
-        )
-        return PolicyGate(failsafe, queue, None)
-    return PolicyGate(
-        PolicyMiddleware(
-            policy_provider=policy_provider,
-            queue=queue,
-            is_enabled=policies_enabled,
-            get_client=lambda: server.client,
-            ensure_decisions_listener=listener.ensure_subscribed,
-        ),
-        queue,
-        listener,
-    )
+        return None

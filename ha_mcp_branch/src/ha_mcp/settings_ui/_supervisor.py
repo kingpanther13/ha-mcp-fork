@@ -187,8 +187,8 @@ async def _supervisor_merge_and_post_options(
 def _apply_live_fields(saved: dict[str, Any]) -> None:
     """Bring the running app in line with saved options that need no restart.
 
-    Called after a save and on every read of the options, which also covers a
-    save whose answer was lost and an edit on the Configuration page.
+    Called after a save and when the settings page reads the options, which also
+    covers a save whose answer was lost and an edit on the Configuration page.
     ``start.py`` hands the options to the server as environment variables.
     """
     running = get_global_settings()
@@ -287,7 +287,8 @@ def _schedule_supervisor_self_restart(
 async def _live_addon_options(
     server: HomeAssistantSmartMCPServer | None,
 ) -> tuple[dict[str, Any], list[str]]:
-    """Best-effort fetch of the add-on's current ``/data/options.json``.
+    """Best-effort fetch of the add-on's current ``/data/options.json``, whose
+    live options it also applies to the running app.
 
     Read-consistency with the add-on Configuration tab: the settings GET
     handlers otherwise display boot-time env values. Returns no options

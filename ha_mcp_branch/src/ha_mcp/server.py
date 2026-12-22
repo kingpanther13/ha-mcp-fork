@@ -587,7 +587,8 @@ class HomeAssistantSmartMCPServer:
         every tool call is funneled through :class:`PolicyMiddleware`, which
         consults the persisted :class:`Policy` and gates calls matching
         a rule until the user approves or denies via the settings UI's
-        ``/api/policy/approve`` / ``/api/policy/deny`` endpoints.
+        ``/api/policy/approve`` / ``/api/policy/deny`` endpoints. Policies that
+        fail to load leave the server in failsafe mode (``policy/failsafe.py``).
 
         The middleware is exposed alongside an :class:`ApprovalQueue`
         attached to ``self.approval_queue`` so the settings-UI handler
@@ -623,8 +624,11 @@ class HomeAssistantSmartMCPServer:
         gate = build_policy_gate(self)
         self.approval_queue = gate.queue
         self.approval_response_listener = gate.listener
-        self.policies_failsafe = gate.listener is None
+        self.policies_failsafe = gate.failsafe_notice is not None
+        self.event_approvals_failed = gate.listener is None
         self.mcp.add_middleware(gate.middleware)
+        if gate.failsafe_notice is not None:
+            self.mcp.middleware.insert(0, gate.failsafe_notice)
         logger.info(
             "Tool security policies middleware registered, switched %s",
             "on" if policies_enabled() else "off",

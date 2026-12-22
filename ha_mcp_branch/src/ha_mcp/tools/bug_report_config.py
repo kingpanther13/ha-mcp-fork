@@ -89,8 +89,8 @@ def tool_policy_summary(server: Any, enabled: bool | None) -> str:
     """Describe the stored tool security policy and whether it is in force.
 
     ``enabled`` is the policy switch, None where the settings cannot be read.
-    It does not say so alone: it also reads on when the policies failed to load
-    and every call needs approval instead.
+    The switch alone is not enough: with policies that failed to load, every
+    call needs approval and the stored rules are not used.
     """
     failsafe = policies_failsafe(server)
     if enabled is None:
@@ -105,15 +105,11 @@ def tool_policy_summary(server: Any, enabled: bool | None) -> str:
 
 
 def _stored_policy_summary() -> str:
-    """Describe the stored tool security policy in one line, best-effort.
+    """Describe the stored tool security policy in one line, best-effort."""
+    from ..policy.persistence import load_policy
+    from ..utils.data_paths import get_data_dir
 
-    The import stays inside the ``try``: the server keeps running when the
-    policy package fails to import, and the report must still work then.
-    """
     try:
-        from ..policy.persistence import load_policy
-        from ..utils.data_paths import get_data_dir
-
         policy = load_policy(get_data_dir())
     except Exception as e:  # noqa: BLE001
         logger.warning("Tool policy probe failed: %s (%s)", e, type(e).__name__)

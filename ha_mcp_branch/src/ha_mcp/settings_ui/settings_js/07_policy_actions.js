@@ -387,16 +387,12 @@ async function policyLoadPending() {
     return;
   }
   if (resp.status === 503) {
-    // 503 has several causes. Only confidently say "feature is off"
-    // when /api/settings/features actually told us so; if we couldn't
-    // determine the flag (network drop, server down), fall back to
-    // the server's 503 message rather than misleadingly claiming the
-    // user disabled the feature.
+    // Only the stdio sidecar, or a proxy in front of us, answers 503. Say
+    // "feature is off" only when /api/settings/features actually told us so.
     if (policyState.enabledKnown && !policyState.enabled) {
       policyShowPendingMessage(list, policyDisabledText());
     } else {
-      // Feature is on (or unknown) but the queue isn't reachable —
-      // sidecar mode, startup ImportError, or transient outage.
+      // Feature is on (or unknown) but the queue isn't reachable.
       let msg = t(
         'policies.pending.unavailable',
         {},
@@ -512,8 +508,7 @@ async function policyReportDecisionFailure(resp) {
       alert(policyDisabledText());
     } else {
       // Feature is on (or we could not determine the flag). The server's
-      // message lists the possible causes, so it stands
-      // on its own rather than inside a sentence. Without one — a 503 from
+      // message stands on its own. Without one — a 503 from
       // an ingress or reverse proxy in front of us — the translated line is
       // all the user gets, which is what policyLoadPending does too.
       alert(serverError || t(
@@ -618,12 +613,14 @@ async function policyDecideAll(action) {
 // cost three edits and a fourth copy would have been easy to miss.
 //
 // `saved === false` is a refusal: the server answered, so the previous value
-// is confirmed and reverting is correct. `null` is ambiguous — the write may
+// is confirmed, reverting is correct, and the toast saveFeatureFlag() showed
+// already gives the server's reason. `null` is ambiguous — the write may
 // have landed with only its response lost — so re-read first and revert only
 // when the readback actually shows the old value.
 //
-// `spec` is {readState, revertKey, revertText}: readState() returns
-// {value, known} for this toggle's slice of policyState/readOnlyState.
+// `spec` is {readState, revertKey, revertText, appliesLive}: readState()
+// returns {value, known} for this toggle's slice of policyState/readOnlyState,
+// and appliesLive marks a switch that needs no restart.
 //
 // Repaints are NOT per-toggle. The re-read below is loadPolicyState(),
 // which refreshes — or, through _clearFlagSwitchState(), clears — the
@@ -644,7 +641,6 @@ async function handleFailedFlagSave(checkbox, previous, saved, spec) {
     // repainting them is a no-op — one shape for both branches.
     checkbox.checked = previous;
     _repaintFlagSwitches();
-    updateStatus(t(spec.revertKey, {}, spec.revertText), false, true);
     return;
   }
   await loadPolicyState();

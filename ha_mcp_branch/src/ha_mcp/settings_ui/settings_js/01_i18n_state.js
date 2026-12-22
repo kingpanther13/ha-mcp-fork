@@ -332,12 +332,15 @@ async function loadPolicyState() {
       // for its add-on-vs-standalone wording. Landing straight on the
       // Policies tab never runs loadFeatureFlags(), so pick it up here too.
       if (typeof fdata.is_addon === 'boolean') IS_ADDON_MODE = fdata.is_addon;
+      paintSettingsFileError(fdata.settings_file_error);
       const flags = fdata.flags || {};
       const flag = flags['enable_tool_security_policies'];
       policyState.enabled = !!(flag && flag.value);
       policyState.enabledKnown = flagReported(flag);
       policyState.masterFlag = flag || null;
       policyState.failsafe = !!fdata.policies_failsafe;
+      const eventsNotice = document.getElementById('policyEventsFailedNotice');
+      if (eventsNotice) eventsNotice.classList.toggle('show', !!fdata.event_approvals_failed);
       const toolFlag = flags['enable_security_policy_tool'];
       policyState.manageToolEnabled = !!(toolFlag && toolFlag.value);
       policyState.manageToolKnown = flagReported(toolFlag);

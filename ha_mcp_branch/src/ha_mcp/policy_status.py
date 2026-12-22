@@ -4,8 +4,6 @@ from typing import Any
 
 from .config import get_global_settings
 
-POLICIES_FLAG = "enable_tool_security_policies"
-
 
 def policies_enabled() -> bool:
     """Whether the switch is on."""

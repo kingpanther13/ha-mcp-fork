@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Collection
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn, Protocol
 
 import anyio
 from anyio.to_thread import run_sync as run_in_thread
@@ -22,17 +22,8 @@ from ..renamed_tools import current_tool_name
 from ..tool_dispatch import CALL_PROXY_META_TOOLS, is_approval_management_call
 from ..tools.helpers import raise_tool_error, safe_progress
 from .approval_queue import ApprovalQueue, PendingApproval, compute_args_hash
-from .evaluator import (
-    Verdict,
-    evaluate,
-    find_matching_rule,
-    has_dynamic_selector_targets,
-    has_unresolved_scene_members,
-    matched_rule_payload,
-    normalize_stringified_containers,
-)
 from .events import emit_approval_requested
-from .model import Policy, Rule
+from .model import Policy, Rule, Verdict, matched_rule_payload
 from .mrtr import (
     ApprovalAnswer,
     ApprovalContinuation,
@@ -44,6 +35,10 @@ if TYPE_CHECKING:
     from ..client.rest_client import HomeAssistantClient
 
 logger = logging.getLogger(__name__)
+
+# How often a held call looks whether policies were switched off meanwhile. Also
+# the heartbeat interval, which keeps a client from timing the call out.
+SWITCH_CHECK_SECONDS = 5
 
 PROXY_META_TOOLS = CALL_PROXY_META_TOOLS | {"ha_search_tools"}
 
@@ -71,6 +66,32 @@ async def _declared_arguments(
     return frozenset((tool.parameters or {}).get("properties", {}))
 
 
+class Rules(Protocol):
+    """How the gate reads a policy's rules: ``evaluator``, or its failsafe."""
+
+    def normalize_stringified_containers(self, value: Any) -> Any: ...
+
+    def evaluate(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        policy: Policy,
+        declared: Collection[str] | None,
+    ) -> Verdict: ...
+
+    def find_matching_rule(
+        self,
+        tool_name: str,
+        args: dict[str, Any],
+        policy: Policy,
+        declared: Collection[str] | None,
+    ) -> Rule | None: ...
+
+    def has_dynamic_selector_targets(self, name: str, args: dict[str, Any]) -> bool: ...
+
+    def has_unresolved_scene_members(self, name: str, args: dict[str, Any]) -> bool: ...
+
+
 class PolicyMiddleware(Middleware):
     """Gate tool calls against a Policy, blocking with progress heartbeats."""
 
@@ -79,12 +100,15 @@ class PolicyMiddleware(Middleware):
         *,
         policy_provider: Callable[[], Policy],
         queue: ApprovalQueue,
+        rules: Rules | None = None,
         is_enabled: Callable[[], bool] = lambda: True,
         wait_seconds: int | None = None,
         get_client: Callable[[], HomeAssistantClient] | None = None,
         ensure_decisions_listener: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         """Gate tool calls against ``policy_provider``'s policy.
+
+        ``rules`` decides which calls the policy gates; ``evaluator`` by default.
 
         ``is_enabled`` is asked on every call; while it says no, calls pass.
 
@@ -98,9 +122,15 @@ class PolicyMiddleware(Middleware):
         while nothing was subscribed, and it is a no-op unless the user
         switched deciding-from-events on.
         """
+        if rules is None:
+            from . import evaluator
+
+            rules = evaluator
+        self._rules: Rules = rules
         self._policy_provider = policy_provider
         self._queue = queue
         self._is_enabled = is_enabled
+        self._was_on = is_enabled()
         self._wait_override = wait_seconds
         self._get_client = get_client
         self._ensure_decisions_listener = ensure_decisions_listener
@@ -124,7 +154,8 @@ class PolicyMiddleware(Middleware):
         eviction-reissue assignments below for why binding it to this one
         invocation is a correctness requirement, not just extra caution.
         """
-        if not self._is_enabled():
+        if not self._switched_on():
+            self._end_if_refused(context)
             return await call_next(context)
         try:
             # Hoist sync file read off the event loop — a slow FS shouldn't
@@ -167,7 +198,9 @@ class PolicyMiddleware(Middleware):
         # copy used for gating; `context` itself is untouched, so the actual
         # tool call still receives the client's original wire shape.
         try:
-            args = normalize_stringified_containers(context.message.arguments or {})
+            args = self._rules.normalize_stringified_containers(
+                context.message.arguments or {}
+            )
         except RecursionError:
             # Fail-closed for the same reason the corrupt-policy branch
             # above is: silently evaluating (and hashing) unnormalized args
@@ -203,12 +236,41 @@ class PolicyMiddleware(Middleware):
             context, self._queue, name, args_hash, policy
         )
         declared = await _declared_arguments(context, name, policy)
-        if evaluate(name, args, policy, declared) != Verdict.REQUIRE_APPROVAL:
+        verdict = self._rules.evaluate(name, args, policy, declared)
+        if verdict != Verdict.REQUIRE_APPROVAL:
             return await call_next(context)
 
         return await self._gate_approval(
             context, call_next, policy, name, args, args_hash, resumed, declared
         )
+
+    def _switched_on(self) -> bool:
+        """Read the switch, logging each change this gate sees."""
+        on = self._is_enabled()
+        if on != self._was_on:
+            logger.info(
+                "Tool Security Policies are now switched %s", "on" if on else "off"
+            )
+        self._was_on = on
+        return on
+
+    def _released(self, pending: PendingApproval) -> bool:
+        """Whether policies were switched off while this call waited."""
+        if pending.decision != "pending" or self._switched_on():
+            return False
+        self._queue.remove(pending.token)
+        return True
+
+    def _end_if_refused(self, context: MiddlewareContext) -> None:
+        """Switching policies off releases a held call, not one the user refused."""
+        continuation = ApprovalContinuation.read(context)
+        if continuation is None:
+            return
+        pending = self._queue.get(continuation.token)
+        denied = pending is not None and pending.decision == "denied"
+        self._queue.remove(continuation.token)
+        if denied or approval_answer(context) in ("decline", "cancel"):
+            self._raise_denied_error()
 
     async def _gate_approval(
         self,
@@ -222,14 +284,14 @@ class PolicyMiddleware(Middleware):
         declared: frozenset[str] | None,
     ) -> Any:
         """Wait on one approval, returning a continuation only while it is pending."""
-        rule = find_matching_rule(name, args, policy, declared)
+        rule = self._rules.find_matching_rule(name, args, policy, declared)
         # A capture_devices scene call is single-use like a selector call: its
         # device entities are read inside the tool, after this gate. A
         # capture_entities call names its entities, and the states it captures
         # are as unseen by the first approval as by a remembered one.
-        dynamic_targets = has_dynamic_selector_targets(
+        dynamic_targets = self._rules.has_dynamic_selector_targets(
             name, args
-        ) or has_unresolved_scene_members(name, args)
+        ) or self._rules.has_unresolved_scene_members(name, args)
         remember_minutes = (
             0 if dynamic_targets else rule.remember_minutes if rule else 0
         )
@@ -324,15 +386,18 @@ class PolicyMiddleware(Middleware):
             else wait,
         )
 
-        if pending.decision == "approved":
-            if self._claim_approval(
+        if self._released(pending) or (
+            pending.decision == "approved"
+            and self._claim_approval(
                 pending,
                 name,
                 args_hash,
                 reads_remembered=reads_remembered and resumed is None,
                 remember_minutes=remember_minutes,
-            ):
-                return await call_next(context)
+            )
+        ):
+            return await call_next(context)
+        if pending.decision == "approved":
             await self._end_lost_claim(
                 pending,
                 rule,
@@ -753,7 +818,11 @@ class PolicyMiddleware(Middleware):
         wait_seconds: float,
     ) -> None:
         deadline = anyio.current_time() + wait_seconds
-        while anyio.current_time() < deadline and pending.decision == "pending":
+        while (
+            anyio.current_time() < deadline
+            and pending.decision == "pending"
+            and self._is_enabled()
+        ):
             ctx = getattr(context, "fastmcp_context", None)
             await safe_progress(
                 ctx,
@@ -768,7 +837,7 @@ class PolicyMiddleware(Middleware):
             remaining = deadline - anyio.current_time()
             if remaining <= 0:
                 break
-            with anyio.move_on_after(min(15, remaining)):
+            with anyio.move_on_after(min(SWITCH_CHECK_SECONDS, remaining)):
                 await pending.wait()
 
     @staticmethod

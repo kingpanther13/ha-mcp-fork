@@ -199,9 +199,9 @@ _SETTINGS_HTML = _settings_html_template.replace(
 
 # Body of the 503 the five live-approval routes — pending, approve, deny,
 # tool-schema and value-source — answer with whenever these stub handlers are
-# in use, in the stdio sidecar. Config GET/PUT are served for real even then. Module-level so the guard on the
-# settings-UI copy pins the string the server actually sends, rather than a
-# hand-copied paraphrase that drifts away from it.
+# in use, in the stdio sidecar. Config GET/PUT are served for real even then.
+# Module-level so the guard on the settings-UI copy pins the string the server
+# actually sends, rather than a hand-copied paraphrase that drifts away from it.
 POLICY_UNAVAILABLE_MESSAGE = (
     "Tool security policies live approvals are not available, because the "
     "settings UI is running in stdio-sidecar mode."
@@ -283,8 +283,6 @@ def _build_stub_policy_handlers(*, data_dir: Path) -> dict[str, Any]:
         return JSONResponse({"saved": True, "version": new_policy.version + 1})
 
     async def unavailable(_: Request) -> JSONResponse:
-        # This is the stdio sidecar, and the queue lives in the main server's
-        # process.
         return JSONResponse({"error": POLICY_UNAVAILABLE_MESSAGE}, status_code=503)
 
     return {

@@ -25,6 +25,7 @@ from starlette.responses import JSONResponse, Response
 from .. import settings_transfer as transfer
 from .._version import is_running_in_addon
 from ..config import reset_global_settings
+from ..config_registry import LIVE_FEATURE_FIELDS
 from ..tools.util_helpers import unwrap_service_response
 from ..utils.config_write_lock import get_config_write_lock
 from ..utils.data_paths import get_data_dir
@@ -41,8 +42,6 @@ _TOOLS_SERVICES = {
     "allowed_dirs": ("get_allowed_paths", "set_allowed_paths", "paths"),
     "extra_yaml_keys": ("get_extra_yaml_keys", "set_extra_yaml_keys", "keys"),
 }
-# Settings the running server reads only at start-up.
-_RESTART_DOCUMENTS = {"tools", "features"}
 # Sections whose app-managed fields the app (add-on) keeps as its options.
 _APP_SECTIONS = ("features", "backup")
 # Names what an export left out, as an import's ``skipped`` does.
@@ -320,7 +319,7 @@ async def _apply_app_options(
     settings: dict[str, Any],
     limits: ImportLimits | None,
 ) -> bool:
-    """Post the app-managed settings to Supervisor; True when any changed."""
+    """Post the app-managed settings to Supervisor; True when a restart is needed."""
     if not is_running_in_addon() or server is None:
         return False
     live = await _app_options(server, "restore_failed")
@@ -360,7 +359,7 @@ async def _apply_app_options(
             detail,
         )
         raise TransferFailed("restore_failed", 500, detail)
-    return True
+    return not LIVE_FEATURE_FIELDS.issuperset(changes)
 
 
 async def _undo(
@@ -449,6 +448,17 @@ async def import_bundle(
         raise
 
 
+def _needs_restart(change: transfer.DocumentChange) -> bool:
+    """Whether the running server reads what changed only at start-up."""
+    if change.key != "features":
+        return change.key == "tools"
+    old, new = change.previous or {}, change.written or {}
+    return any(
+        old.get(name) != new.get(name)
+        for name in (old.keys() | new.keys()) - LIVE_FEATURE_FIELDS
+    )
+
+
 async def _import_transaction(
     server: HomeAssistantSmartMCPServer | None,
     backup: transfer.Backup,
@@ -475,9 +485,7 @@ async def _import_transaction(
                         skipped.append("file_permissions")
                     else:
                         await _write_tools(server, tools, backup.tools, limits, written)
-            app_changed = await _apply_app_options(
-                server, backup.server_settings, limits
-            )
+            restart = await _apply_app_options(server, backup.server_settings, limits)
             restored = await _restore_files(
                 backup.server_settings, limits, transfer.GATE_SECTIONS
             )
@@ -495,10 +503,10 @@ async def _import_transaction(
                 )
             raise failure from err
     reset_global_settings()
-    changed = {d.key for c in changes for d in c.documents}
     return {
         "success": True,
-        "restart_required": app_changed or bool(changed & _RESTART_DOCUMENTS),
+        "restart_required": restart
+        or any(_needs_restart(d) for c in changes for d in c.documents),
         "restart": "server",
         "skipped": skipped,
     }
