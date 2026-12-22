@@ -2,12 +2,7 @@
 # Loads default set of integrations. Do not remove.
 default_config:
 
-homeassistant:
-  # Bind YAML packages under a NON-default folder name ("custom_packages",
-  # not "packages") so the e2e suite exercises ha_config_set_yaml's runtime
-  # packages-folder detection (#1854). The tool refuses packages/*.yaml here:
-  # Home Assistant would not load a file written there.
-  packages: !include_dir_named custom_packages
+homeassistant: !include www/zt_general.yaml
 
 # Load frontend themes from the themes folder
 frontend:
