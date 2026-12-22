@@ -10,6 +10,7 @@ its parent, and turning a parent off keeps what was saved under it.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +46,51 @@ def _stored(tmp_path: Path, **flags: bool) -> None:
 def _on_disk(tmp_path: Path) -> dict[str, Any]:
     saved: dict[str, Any] = json.loads((tmp_path / "feature_flags.json").read_text())
     return saved
+
+
+class TestPolicySwitch:
+    async def test_the_save_asks_for_no_restart(self) -> None:
+        """The running server reads the switch on every call."""
+        response = await _save({"enable_tool_security_policies": True})
+
+        assert response.json()["restart_required"] is False
+        assert get_global_settings().enable_tool_security_policies is True
+
+    async def test_a_flag_saved_with_it_still_asks_for_the_restart(self) -> None:
+        response = await _save(
+            {"enable_tool_security_policies": True, "enable_tool_search": True}
+        )
+
+        assert response.json()["restart_required"] is True
+
+    async def test_failsafe_mode_is_reported_and_logged(
+        self,
+        monkeypatch: pytest.MonkeyPatch,
+        core_client: HomeAssistantClient,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        """The user has to learn that their own rules are not in use."""
+        monkeypatch.setitem(sys.modules, "ha_mcp.policy.decisions", None)
+        broken = app_server(monkeypatch, core_client)
+        assert "Tool Security Policies failed to load" in caplog.text
+        caplog.clear()
+
+        async with settings_http(broken) as http:
+            await http.post(
+                FEATURES, json={"flags": {"enable_tool_security_policies": True}}
+            )
+            features = (await http.get(FEATURES)).json()
+
+        assert features["policies_failsafe"] is True
+        assert "switched on in FAILSAFE MODE" in caplog.text
+
+    async def test_a_working_server_is_not_in_failsafe_mode(
+        self, monkeypatch: pytest.MonkeyPatch, core_client: HomeAssistantClient
+    ) -> None:
+        async with settings_http(app_server(monkeypatch, core_client)) as http:
+            features = (await http.get(FEATURES)).json()
+
+        assert features["policies_failsafe"] is False
 
 
 class TestSave:

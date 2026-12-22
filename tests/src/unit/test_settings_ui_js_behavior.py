@@ -1042,7 +1042,7 @@ def _server_503_body() -> str:
 
     A hand-written fixture drifts, and drifts in the direction that keeps its
     own assertion passing: the first two copies of this paragraph in this file
-    both dropped the sentence naming the three causes and wrote ``addon log``
+    both dropped the sentence naming the causes and wrote ``addon log``
     where the server writes ``app (add-on) log``, so an assertion on
     ``addon log`` passed only because the fixture was wrong.
     """
@@ -1962,7 +1962,7 @@ class TestPolicyTabFlow:
     ) -> None:
         """Feature is on but the queue is unreachable (sidecar mode or
         ImportError at startup). The server's 503 message should
-        propagate verbatim — it names which cause applied — instead of
+        propagate verbatim — it lists the possible causes — instead of
         the generic "feature off" text."""
         fetches = {
             **DEFAULT_FETCHES,
@@ -2140,9 +2140,10 @@ class TestAmbiguousSaveAcrossToggles:
 
         Reverting here would contradict the server, and the message that
         goes with a revert ("still has the previous value") would be false.
-        The restart banner must also be armed: these flags gate tool
-        registration at startup, and the success toast auto-dismisses.
+        A flag that gates tool registration at startup also needs the restart
+        banner; the policy switch applies right away and needs none.
         """
+        live = flag == "enable_tool_security_policies"
         result = run_script(
             settings_script,
             initial_html=_policy_panel_dom(),
@@ -2173,13 +2174,12 @@ class TestAmbiguousSaveAcrossToggles:
             f"[{case}/{flag}] must not claim the server kept the previous "
             f"value when it did not: {tag}"
         )
-        assert 'data-restart="true"' in tag, (
-            f"[{case}/{flag}] a landed write needs the restart banner — the "
-            f"toast alone auto-dismisses in 4s: {tag}"
+        assert f'data-restart="{str(not live).lower()}"' in tag, (
+            f"[{case}/{flag}] a landed write shows the banner if it needs one: {tag}"
         )
         # Positive, not just the absence of the wrong message: this branch
         # exists to say the save landed, and nothing else pins that it does.
-        assert "Saved. Restart required." in tag, (
+        assert ("Saved." if live else "Saved. Restart required.") in tag, (
             f"[{case}/{flag}] a landed write must say so: {tag}"
         )
 

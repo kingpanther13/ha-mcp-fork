@@ -6,6 +6,7 @@ guards every one of those writes. The dev tools run on the real server
 (``_tools_dev_core.serve``), whose queue exists when policies were on at start.
 """
 
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -143,12 +144,11 @@ class TestApprovals:
         assert result["data"]["pending"][0]["token"] == token
         assert result["data"]["pending"][0]["tool_name"] == "ha_call_service"
 
-    async def test_list_pending_without_policies_at_start_is_empty(
+    async def test_list_pending_with_policies_off_is_empty(
         self, served: DevTools
     ) -> None:
         result = await served.ha_dev_manage_mcp_server(action="list_pending")
-        assert result["data"]["pending"] == []
-        assert "No active approval queue" in result["data"]["note"]
+        assert result["data"] == {"pending": [], "count": 0, "policies_live": False}
 
     @pytest.mark.parametrize(
         ("action", "decision"), [("approve", "approved"), ("deny", "denied")]
@@ -187,12 +187,6 @@ class TestApprovals:
     async def test_the_token_is_required(self, gating_tools: DevTools) -> None:
         with pytest.raises(ToolError, match="'token' is required"):
             await gating_tools.ha_dev_manage_mcp_server(action="approve")
-
-    async def test_without_policies_at_start_there_is_nothing_to_decide(
-        self, served: DevTools
-    ) -> None:
-        with pytest.raises(ToolError, match="No active approval queue"):
-            await served.ha_dev_manage_mcp_server(action="approve", token="x")
 
     async def test_an_action_that_is_no_text_is_refused_by_the_tool(
         self, gating_server: HomeAssistantSmartMCPServer
@@ -247,6 +241,24 @@ class TestRememberedApprovalsAreForgotten:
         assert not gating_server.approval_queue.is_remembered(
             "ha_call_service", "argshash"
         )
+
+
+@pytest.mark.usefixtures("_policy_access_on")
+async def test_gating_a_tool_in_failsafe_mode_says_rules_are_not_used(
+    core_client: HomeAssistantClient,
+    monkeypatch: pytest.MonkeyPatch,
+    gating_tools: DevTools,
+) -> None:
+    """The stored gate would read as the reason the tool is held."""
+    monkeypatch.setitem(sys.modules, "ha_mcp.policy.decisions", None)
+    broken = DevTools(core_client, server=serve(monkeypatch, core_client))
+    gate = {"action": "set_tool", "tool": "ha_call_service", "gated": True}
+
+    stored = await broken.ha_dev_manage_mcp_server(**gate)
+    live = await gating_tools.ha_dev_manage_mcp_server(**gate)
+
+    assert any("stored but not used" in w for w in stored["warnings"])
+    assert "warnings" not in live
 
 
 class TestPolicyAccessGuard:

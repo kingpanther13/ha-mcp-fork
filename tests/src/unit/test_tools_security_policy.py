@@ -121,7 +121,9 @@ class TestManagePolicy:
         assert set(result["data"]) == {"policy", "policies_enabled", "policies_live"}
         assert result["data"]["policies_live"] is False
 
-    async def test_get_reports_live_engine(self):
+    async def test_get_reports_live_engine(self, monkeypatch):
+        monkeypatch.setenv("ENABLE_TOOL_SECURITY_POLICIES", "true")
+        reset_global_settings()
         server = SimpleNamespace(approval_queue=_queue())
         result = await SecurityPolicyTools(
             MagicMock(), server
@@ -356,7 +358,7 @@ class TestMissingRulesGuard:
 
 
 class TestEngineLivenessWarning:
-    """Policies enabled but no queue in this process = nothing is gated."""
+    """Policies that failed to load leave the stored rules unused."""
 
     @pytest.fixture(autouse=True)
     def _policies_on(self, monkeypatch):
@@ -364,11 +366,14 @@ class TestEngineLivenessWarning:
         reset_global_settings()
 
     async def test_warns_when_engine_is_not_running(self):
-        result = await SecurityPolicyTools(MagicMock(), None).ha_manage_security_policy(
+        failsafe = SimpleNamespace(approval_queue=_queue(), policies_failsafe=True)
+        result = await SecurityPolicyTools(
+            MagicMock(), failsafe
+        ).ha_manage_security_policy(
             action="set",
             policy={"rules": [{"tool_name": "ha_call_service"}], "version": 0},
         )
-        assert any("approval engine is NOT running" in w for w in result["warnings"])
+        assert any("failed to load" in w for w in result["warnings"])
 
     async def test_no_warning_when_engine_is_live(self):
         server = SimpleNamespace(approval_queue=_queue())
@@ -378,18 +383,14 @@ class TestEngineLivenessWarning:
             action="set",
             policy={"rules": [{"tool_name": "ha_call_service"}], "version": 0},
         )
-        assert not [
-            w for w in result.get("warnings", []) if "approval engine is NOT" in w
-        ]
+        assert not [w for w in result.get("warnings", []) if "failed to load" in w]
 
     async def test_no_engine_warning_for_an_empty_rule_set(self):
         """Nothing to gate, so nothing to warn about."""
         result = await SecurityPolicyTools(MagicMock(), None).ha_manage_security_policy(
             action="set", policy={"rules": [], "version": 0}
         )
-        assert not [
-            w for w in result.get("warnings", []) if "approval engine is NOT" in w
-        ]
+        assert not [w for w in result.get("warnings", []) if "failed to load" in w]
 
 
 class TestPostSaveTailRobustness:

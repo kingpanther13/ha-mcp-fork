@@ -363,6 +363,14 @@ function policyCreatePendingCard(p) {
   return card;
 }
 
+function policyDisabledText() {
+  return t(
+    'policies.pending.disabled',
+    {},
+    'Tool Security Policies is off. Turn it on to enable gating.'
+  );
+}
+
 async function policyLoadPending() {
   const list = document.getElementById('policy-pending-list');
   let resp;
@@ -379,17 +387,13 @@ async function policyLoadPending() {
     return;
   }
   if (resp.status === 503) {
-    // 503 has three causes. Only confidently say "feature is off"
+    // 503 has several causes. Only confidently say "feature is off"
     // when /api/settings/features actually told us so; if we couldn't
     // determine the flag (network drop, server down), fall back to
     // the server's 503 message rather than misleadingly claiming the
     // user disabled the feature.
     if (policyState.enabledKnown && !policyState.enabled) {
-      policyShowPendingMessage(list, t(
-        'policies.pending.disabled',
-        {},
-        'Tool Security Policies is turned off. Toggle it on (top of this tab or in Server Settings) and restart the App (add-on) to enable gating.'
-      ));
+      policyShowPendingMessage(list, policyDisabledText());
     } else {
       // Feature is on (or unknown) but the queue isn't reachable —
       // sidecar mode, startup ImportError, or transient outage.
@@ -410,11 +414,15 @@ async function policyLoadPending() {
   const data = await resp.json();
   const pending = data.pending || [];
   if (pending.length === 0) {
-    policyShowPendingMessage(
-      list,
-      t('policies.pending.empty', {}, 'No pending approvals.'),
-      {emphasis: false}
-    );
+    if (policyState.enabledKnown && !policyState.enabled) {
+      policyShowPendingMessage(list, policyDisabledText());
+    } else {
+      policyShowPendingMessage(
+        list,
+        t('policies.pending.empty', {}, 'No pending approvals.'),
+        {emphasis: false}
+      );
+    }
     return pending;
   }
   // Retain cards by token, even when other approvals arrive or disappear.
@@ -496,19 +504,15 @@ async function policyReportDecisionFailure(resp) {
   } else if (resp.status === 404) {
     alert(t('policies.pending.invalid_token', {}, 'This approval token is no longer valid (already consumed or expired).'));
   } else if (resp.status === 503) {
-    // Same three causes as policyLoadPending's 503, answered the same way.
+    // Same causes as policyLoadPending's 503, answered the same way.
     // The 503 body is a fixed English paragraph, so folding it into
     // 'policies.pending.action_failed' spliced five English lines into the
     // middle of a translated clause.
     if (policyState.enabledKnown && !policyState.enabled) {
-      alert(t(
-        'policies.pending.disabled',
-        {},
-        'Tool Security Policies is turned off. Toggle it on (top of this tab or in Server Settings) and restart the App (add-on) to enable gating.'
-      ));
+      alert(policyDisabledText());
     } else {
       // Feature is on (or we could not determine the flag). The server's
-      // message names which of the remaining causes applied, so it stands
+      // message lists the possible causes, so it stands
       // on its own rather than inside a sentence. Without one — a 503 from
       // an ingress or reverse proxy in front of us — the translated line is
       // all the user gets, which is what policyLoadPending does too.
@@ -651,12 +655,16 @@ async function handleFailedFlagSave(checkbox, previous, saved, spec) {
     msg = t(spec.revertKey, {}, spec.revertText);
   } else if (state.known) {
     // The write landed; only the response was lost. Leave the switch where
-    // the server actually is, and arm the restart banner — these flags gate
-    // tool registration at startup and the success toast auto-dismisses.
+    // the server actually is, and arm the restart banner for a flag that gates
+    // tool registration at startup, since the success toast auto-dismisses.
     checkbox.checked = state.value;
-    msg = t('status.saved_restart', {}, 'Saved. Restart required.');
     ok = true;
-    markRestartRequired();
+    if (spec.appliesLive) {
+      msg = t('status.saved', {}, 'Saved.');
+    } else {
+      msg = t('status.saved_restart', {}, 'Saved. Restart required.');
+      markRestartRequired();
+    }
   } else {
     // Neither value confirmed. Say the thing that is actually true rather
     // than reusing the global-unknown copy, which talks about "the two
@@ -689,6 +697,7 @@ document.getElementById('policy-master-toggle').addEventListener('change', async
   if (!saved) {
     await handleFailedFlagSave(e.target, previous, saved, {
       readState: () => ({value: policyState.enabled, known: policyState.enabledKnown}),
+      appliesLive: true,
       revertKey: 'policies.errors.master_save',
       revertText:
         'Tool Security Policies change did not save. The server still has the previous value',

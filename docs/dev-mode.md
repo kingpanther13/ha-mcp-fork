@@ -40,8 +40,8 @@ toggle in the same section — see [Security policy access](#security-policy-acc
 | `export_settings` / `import_settings` | Moves the settings between HA-MCP installations, like the settings page's own export and import. |
 
 Changes persist immediately but — like the web UI — most settings only take
-effect after a `restart`. Security gates, policy edits, and LLM-API exposure
-apply live.
+effect after a `restart`. The policy engine switch, security gates, policy
+edits, and LLM-API exposure apply live.
 
 On a [fork dev environment](dev-ha-env.md), push a commit to the run's switch ref to rebuild the embedded server and restart Home Assistant. To exercise the Marketplace install or update, use the snapshot branch instructions in the same guide.
 
@@ -66,8 +66,7 @@ While it is off, these are refused with `AUTH_INSUFFICIENT_PERMISSIONS`:
   written)
 - `approve` and `deny`
 - `set` / `reset` of `enable_tool_security_policies` — turning the engine off
-  would bypass every gate at once on the next restart (and the dev tool can
-  restart the server)
+  would bypass every gate at once
 
 Reads stay available either way: `get_policy`, `list_tools`, `list_pending`,
 and `list` are never gated. `list` marks the guarded settings honestly:

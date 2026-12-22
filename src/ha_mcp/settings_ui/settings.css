@@ -266,6 +266,8 @@
     background-color: var(--warning);
     -webkit-mask-image: var(--icon-warning); mask-image: var(--icon-warning);
   }
+  .pin-notice.error { background: color-mix(in srgb, var(--danger) 14%, transparent); }
+  .pin-notice.error::before { background-color: var(--danger); }
   .restart-notice {
     margin-bottom: 12px; display: none;
     background: color-mix(in srgb, var(--warning) 14%, transparent);

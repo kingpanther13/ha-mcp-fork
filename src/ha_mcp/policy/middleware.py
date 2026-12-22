@@ -79,11 +79,14 @@ class PolicyMiddleware(Middleware):
         *,
         policy_provider: Callable[[], Policy],
         queue: ApprovalQueue,
+        is_enabled: Callable[[], bool] = lambda: True,
         wait_seconds: int | None = None,
         get_client: Callable[[], HomeAssistantClient] | None = None,
         ensure_decisions_listener: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
         """Gate tool calls against ``policy_provider``'s policy.
+
+        ``is_enabled`` is asked on every call; while it says no, calls pass.
 
         ``get_client`` supplies the Home Assistant REST client used to
         announce a pending approval on the event bus. Without it the gate
@@ -97,6 +100,7 @@ class PolicyMiddleware(Middleware):
         """
         self._policy_provider = policy_provider
         self._queue = queue
+        self._is_enabled = is_enabled
         self._wait_override = wait_seconds
         self._get_client = get_client
         self._ensure_decisions_listener = ensure_decisions_listener
@@ -120,6 +124,8 @@ class PolicyMiddleware(Middleware):
         eviction-reissue assignments below for why binding it to this one
         invocation is a correctness requirement, not just extra caution.
         """
+        if not self._is_enabled():
+            return await call_next(context)
         try:
             # Hoist sync file read off the event loop — a slow FS shouldn't
             # pause the fastmcp request handler's task.

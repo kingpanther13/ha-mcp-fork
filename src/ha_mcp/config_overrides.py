@@ -105,6 +105,11 @@ def get_feature_flag_origin(env_name: str) -> str:
     return "default"
 
 
+# A file that cannot be read must not switch the approval gate off: the user's
+# policy rules, if any, stay in force until it is fixed.
+_UNREADABLE: dict[str, object] = {"enable_tool_security_policies": True}
+
+
 def _read_feature_flag_override_file() -> dict[str, object]:
     """Return the contents of the feature-flag override file, or ``{}``.
 
@@ -120,7 +125,8 @@ def _read_feature_flag_override_file() -> dict[str, object]:
       (``JSONDecodeError``). The user toggled something, the UI said
       "Saved", and the value is silently being ignored. Without a log
       line they have no diagnostic; with one, the sidecar/server log
-      tells them exactly what to fix.
+      tells them exactly what to fix. ``_UNREADABLE`` stands in for the
+      contents.
 
     Data-dir resolution itself can raise (``RuntimeError`` when
     ``Path.home()`` cannot determine a home directory — typical of
@@ -151,7 +157,7 @@ def _read_feature_flag_override_file() -> dict[str, object]:
             path,
             exc_info=True,
         )
-        return {}
+        return dict(_UNREADABLE)
     try:
         data = json.loads(raw)
     except ValueError:
@@ -161,7 +167,7 @@ def _read_feature_flag_override_file() -> dict[str, object]:
             "re-enable persisted toggles.",
             path,
         )
-        return {}
+        return dict(_UNREADABLE)
     if not isinstance(data, dict):
         logger.warning(
             "Feature-flag override file at %s is not a JSON object "
@@ -169,7 +175,7 @@ def _read_feature_flag_override_file() -> dict[str, object]:
             path,
             type(data).__name__,
         )
-        return {}
+        return dict(_UNREADABLE)
     return data
 
 

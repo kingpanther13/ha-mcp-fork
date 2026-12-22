@@ -1,9 +1,12 @@
-"""Tool configuration diagnostics shared by the issue-report renderers."""
+"""Tool configuration and security policy diagnostics for the issue report."""
 
 import logging
 from typing import Any
 
+from pydantic import ValidationError
+
 from ..config import Settings
+from ..policy_status import policies_failsafe
 from ..settings_ui import _persistence
 from ..settings_ui._tools_meta import ignored_disabled_tools, tool_config_warnings
 from ..tool_catalog import current_catalog_mode
@@ -80,3 +83,47 @@ def _tool_config_diagnostics(settings: Settings) -> dict[str, Any]:
             "ignored_disabled_tools": None,
             "tool_config_warnings": None,
         }
+
+
+def tool_policy_summary(server: Any, enabled: bool | None) -> str:
+    """Describe the stored tool security policy and whether it is in force.
+
+    ``enabled`` is the policy switch, None where the settings cannot be read.
+    It does not say so alone: it also reads on when the policies failed to load
+    and every call needs approval instead.
+    """
+    failsafe = policies_failsafe(server)
+    if enabled is None:
+        state = "switch unreadable"
+    elif enabled:
+        state = "failsafe mode" if failsafe else "active"
+    else:
+        state = "switched off"
+    if failsafe:
+        state += " (failed to load)"
+    return f"{_stored_policy_summary()}, {state}"
+
+
+def _stored_policy_summary() -> str:
+    """Describe the stored tool security policy in one line, best-effort.
+
+    The import stays inside the ``try``: the server keeps running when the
+    policy package fails to import, and the report must still work then.
+    """
+    try:
+        from ..policy.persistence import load_policy
+        from ..utils.data_paths import get_data_dir
+
+        policy = load_policy(get_data_dir())
+    except Exception as e:  # noqa: BLE001
+        logger.warning("Tool policy probe failed: %s (%s)", e, type(e).__name__)
+        # load_policy's message can quote rule contents, so only its kind
+        # reaches the report.
+        if isinstance(e.__cause__, ValidationError):
+            return "unreadable (schema validation failed)"
+        if isinstance(e.__cause__, ValueError):  # the JSON or its encoding
+            return "unreadable (invalid JSON)"
+        return f"unreadable ({type(e).__name__})"
+    count = len(policy.rules)
+    rules = "1 rule" if count == 1 else f"{count} rules"
+    return f"{rules}, rule_effect={policy.rule_effect}"
