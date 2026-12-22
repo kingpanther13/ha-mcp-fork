@@ -485,11 +485,12 @@ async def _import_transaction(
                         skipped.append("file_permissions")
                     else:
                         await _write_tools(server, tools, backup.tools, limits, written)
-            restart = await _apply_app_options(server, backup.server_settings, limits)
             restored = await _restore_files(
                 backup.server_settings, limits, transfer.GATE_SECTIONS
             )
             changes += [restored] if restored else []
+            # Last, because an undo cannot take these back.
+            restart = await _apply_app_options(server, backup.server_settings, limits)
         except Exception as err:
             if isinstance(err, TransferFailed):
                 logger.info("Settings import refused (%s)", err.code)

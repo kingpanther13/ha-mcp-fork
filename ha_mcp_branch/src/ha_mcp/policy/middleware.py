@@ -268,13 +268,16 @@ class PolicyMiddleware(Middleware):
 
     def _end_if_refused(self, context: MiddlewareContext) -> None:
         """Switching policies off releases a held call, not one the user refused."""
-        continuation = ApprovalContinuation.read(context)
-        if continuation is None:
+        name = current_tool_name(context.message.name)
+        pending = ApprovalContinuation.open_entry(context, self._queue, name)
+        if pending is None:
             return
-        pending = self._queue.get(continuation.token)
-        denied = pending is not None and pending.decision == "denied"
-        self._queue.remove(continuation.token)
-        if denied or approval_answer(context) in ("decline", "cancel"):
+        answer = approval_answer(context)
+        if answer == "decline":
+            # Before the row goes: every call still waiting on it is refused too.
+            self._queue.deny(pending.token)
+        self._queue.remove(pending.token)
+        if pending.decision == "denied" or answer in ("decline", "cancel"):
             self._raise_denied_error()
 
     async def _gate_approval(

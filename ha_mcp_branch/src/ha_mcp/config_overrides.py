@@ -115,7 +115,8 @@ _UNREADABLE: dict[str, object] = {
 }
 _UNREADABLE_EFFECT = (
     "until it is fixed or deleted, Read Only Mode and Tool Security Policies are "
-    "on, and every other setting in it has its default"
+    "on unless an environment variable or app option turns them off, and every "
+    "other setting in it has its default"
 )
 
 

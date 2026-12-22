@@ -53,7 +53,7 @@ _FILES = {
     "features": _FEATURE_FLAG_OVERRIDE_FILENAME,
     "backup": _BACKUP_OVERRIDE_FILENAME,
 }
-# They gate tool calls, so an import replaces them only after every other step.
+# They gate tool calls, so an import replaces them only after every other file.
 GATE_SECTIONS = frozenset({"policy", "visibility"})
 OTHER_SECTIONS = frozenset(_FILES) - GATE_SECTIONS
 _FEATURE_TYPES = {row.field: row.ftype for row in FEATURE_FLAG_FIELDS}

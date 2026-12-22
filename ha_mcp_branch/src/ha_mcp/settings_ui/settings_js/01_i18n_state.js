@@ -308,7 +308,6 @@ function flagReported(flag) {
 function _clearFlagSwitchState() {
   policyState.enabled = false;
   policyState.enabledKnown = false;
-  policyState.failsafe = false;
   policyState.masterFlag = null;
   policyState.manageToolEnabled = false;
   policyState.manageToolKnown = false;

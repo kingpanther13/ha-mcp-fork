@@ -35,7 +35,7 @@ function paintSettingsFileError(message) {
   notice.textContent = message ? t(
     'notice.settings_file_unreadable',
     {message},
-    'The settings file feature_flags.json cannot be read (' + message + '). Until it is fixed or deleted, the settings saved in it have their defaults, except Read Only Mode and Tool Security Policies, which are on, and changes to them cannot be saved.'
+    'The settings file feature_flags.json cannot be read (' + message + '). Until it is fixed or deleted, the settings saved in it have their defaults, except Read Only Mode and Tool Security Policies, which are on unless an environment variable or app (add-on) option turns them off, and changes to them cannot be saved.'
   ) : '';
 }
 
@@ -49,6 +49,7 @@ function paintPolicyFailsafe() {
 // notice, from whatever policyState currently holds. Split out so a save
 // handler that has just re-read the state can repaint without refetching.
 function paintPolicyGlobalToggles() {
+  paintPolicyFailsafe();
   applyFlagToggle({
     toggleId: 'policy-master-toggle',
     noteId: 'policy-master-locked',
