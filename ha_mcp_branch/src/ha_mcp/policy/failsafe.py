@@ -36,7 +36,7 @@ class FailsafePolicyMiddleware(PolicyMiddleware):
         try:
             result = await super().on_call_tool(context, call_next)
         except ToolError as err:
-            raise ToolError(_warned(str(err))) from err
+            raise ToolError(_warned(str(err)), log_level=err.log_level) from err
         add_result_warning(result, FAILSAFE_WARNING)
         return result
 

@@ -596,7 +596,11 @@ class BugReportTools(ServerTools):
         install_method = _detect_installation_method()
         platform_info = detect_platform()
         config_toggles = _get_config_toggles()
-        tool_policy = await asyncio.to_thread(tool_policy_summary, self._server)
+        tool_policy = await asyncio.to_thread(
+            tool_policy_summary,
+            self._server,
+            config_toggles.get("enable_tool_security_policies"),
+        )
         mcp_transport, stdio_warning = _report_transport(ctx)
         client_info = extract_client_info(ctx)
         (
