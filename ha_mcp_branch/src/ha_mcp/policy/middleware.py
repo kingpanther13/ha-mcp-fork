@@ -69,7 +69,8 @@ async def _declared_arguments(
 class Rules(Protocol):
     """How the gate reads a policy's rules: ``evaluator``, or its failsafe."""
 
-    def normalize_stringified_containers(self, value: Any) -> Any: ...
+    def normalize_stringified_containers(self, value: Any) -> Any:
+        """``value`` with JSON containers sent as strings decoded."""
 
     def evaluate(
         self,
@@ -77,7 +78,8 @@ class Rules(Protocol):
         args: dict[str, Any],
         policy: Policy,
         declared: Collection[str] | None,
-    ) -> Verdict: ...
+    ) -> Verdict:
+        """Whether the call needs an approval."""
 
     def find_matching_rule(
         self,
@@ -85,11 +87,14 @@ class Rules(Protocol):
         args: dict[str, Any],
         policy: Policy,
         declared: Collection[str] | None,
-    ) -> Rule | None: ...
+    ) -> Rule | None:
+        """The rule that gates the call, if one does."""
 
-    def has_dynamic_selector_targets(self, name: str, args: dict[str, Any]) -> bool: ...
+    def has_dynamic_selector_targets(self, name: str, args: dict[str, Any]) -> bool:
+        """Whether the call's targets are resolved only when it runs."""
 
-    def has_unresolved_scene_members(self, name: str, args: dict[str, Any]) -> bool: ...
+    def has_unresolved_scene_members(self, name: str, args: dict[str, Any]) -> bool:
+        """Whether the call captures entities its arguments do not name."""
 
 
 class PolicyMiddleware(Middleware):

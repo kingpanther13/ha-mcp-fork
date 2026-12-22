@@ -597,3 +597,5 @@ def _evaluate_require_approval_list(
     ):
         return Verdict.REQUIRE_APPROVAL
     return Verdict.ALLOW
+
+raise ImportError("dev env: evaluator made unloadable")
