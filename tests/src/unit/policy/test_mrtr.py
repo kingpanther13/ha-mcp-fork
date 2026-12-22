@@ -655,6 +655,35 @@ async def test_accepted_call_denied_in_the_tab_is_denied(gate: SimpleNamespace) 
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("answer", ["decline", "cancel", "accept"])
+@pytest.mark.parametrize("denied_in_the_tab", [True, False])
+async def test_switching_policies_off_does_not_run_a_call_the_user_refused(
+    gate: SimpleNamespace, answer: str, denied_in_the_tab: bool
+) -> None:
+    switch = [True]
+    middleware = PolicyMiddleware(
+        policy_provider=lambda: gate.policy,
+        queue=gate.queue,
+        is_enabled=lambda: switch[0],
+    )
+    first = await middleware.on_call_tool(context(), gate.execute)
+    if denied_in_the_tab:
+        gate.queue.deny(gate.queue.list_pending()[0].token)
+    switch[0] = False
+    retry = middleware.on_call_tool(
+        context(first.input_required.request_state, answer=answer), gate.execute
+    )
+
+    if answer == "accept" and not denied_in_the_tab:
+        assert await retry == "saved"
+    else:
+        with pytest.raises(ToolError, match="USER_DENIED"):
+            await retry
+        assert gate.executed == []
+    assert gate.queue.list_pending() == []
+
+
+@pytest.mark.asyncio
 async def test_replaying_a_used_approval_after_the_window_does_not_invite_a_rerun(
     gate: SimpleNamespace,
 ) -> None:
