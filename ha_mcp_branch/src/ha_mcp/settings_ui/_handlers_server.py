@@ -31,7 +31,7 @@ from .._version import get_version, is_embedded, is_running_in_addon
 from ..config import load_settings, reset_global_settings
 from ..config_registry import LIVE_FEATURE_FIELDS
 from ..errors import ErrorCode, create_error_response
-from ..policy_status import POLICIES_FLAG, policies_loaded
+from ..policy_status import POLICIES_FLAG, policies_failsafe
 from . import _persistence, _supervisor
 from ._tools_meta import BPS_MANDATORY_TOOLS, effective_mandatory_tools
 
@@ -393,7 +393,8 @@ async def feature_flags_payload(
 
     The settings page's answer, which the developer tool returns as well.
     ``warnings`` is there only when the app's saved options could not be read.
-    ``policies_load_failed``: the policy switch gates nothing on this server.
+    ``policies_failsafe``: the policies failed to load, so while the switch is
+    on every tool call needs approval.
     """
     from ..config import (
         _FEATURE_FLAG_INT_BOUNDS,
@@ -429,7 +430,7 @@ async def feature_flags_payload(
 
     return {
         "flags": flags,
-        "policies_load_failed": server is not None and not policies_loaded(server),
+        "policies_failsafe": policies_failsafe(server),
         "beta_sub_flags": list(BETA_FEATURE_FIELDS),
         # Drives addon-aware locked-banner copy in the JS —
         # "unset env var" is misleading where HA Supervisor owns the env.
@@ -864,11 +865,11 @@ async def apply_feature_flags(
             ),
             status_code=500,
         )
-    if new_overrides.get(POLICIES_FLAG) and server and not policies_loaded(server):
+    if new_overrides.get(POLICIES_FLAG) and policies_failsafe(server):
         logger.error(
-            "Tool Security Policies is being switched on, but it failed to load "
-            "when HA-MCP started: no tool call is held for approval. The startup "
-            "log has the error."
+            "Tool Security Policies is being switched on in FAILSAFE MODE, because "
+            "it failed to load when HA-MCP started: every tool call needs approval, "
+            "and the stored rules are not used. The startup log has the error."
         )
     if addon_writes:
         return await _save_feature_flags_addon(server, new_overrides)

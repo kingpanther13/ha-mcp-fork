@@ -27,10 +27,10 @@ async function syncPolicyGlobalToggles() {
   paintPolicyGlobalToggles();
 }
 
-// Shown above every tab: a switch that reads on while nothing is gated.
-function paintPolicyLoadFailure() {
-  const notice = document.getElementById('policyLoadFailedNotice');
-  if (notice) notice.classList.toggle('show', policyState.enabled && policyState.loadFailed);
+// Shown above every tab: the user's rules are not in use.
+function paintPolicyFailsafe() {
+  const notice = document.getElementById('policyFailsafeNotice');
+  if (notice) notice.classList.toggle('show', policyState.enabled && policyState.failsafe);
 }
 
 // Paint-only half of the sync above: both switches plus the unknown-state

@@ -248,8 +248,8 @@ let openGroups = new Set();
 const policyState = {
   enabled: false,
   enabledKnown: false,
-  // The server could not load the policies, so the switch gates nothing.
-  loadFailed: false,
+  // The policies failed to load, so while on, every call needs approval.
+  failsafe: false,
   bareRuleTools: new Set(),
   // rule_effect each surface was last rendered under: the Tools-tab gate
   // toggles (loadPolicyState) and the Policies-tab cards and selector
@@ -308,7 +308,7 @@ function flagReported(flag) {
 function _clearFlagSwitchState() {
   policyState.enabled = false;
   policyState.enabledKnown = false;
-  policyState.loadFailed = false;
+  policyState.failsafe = false;
   policyState.masterFlag = null;
   policyState.manageToolEnabled = false;
   policyState.manageToolKnown = false;
@@ -320,7 +320,7 @@ function _clearFlagSwitchState() {
 
 async function loadPolicyState() {
   // policyState.enabled mirrors the saved flag
-  // (enable_tool_security_policies), which gates calls unless loadFailed.
+  // (enable_tool_security_policies), which the running server follows.
   // Read it from /api/settings/features
   // where it appears via FEATURE_FLAG_FIELDS. readOnlyState piggybacks
   // on the same fetch (read_only_mode is in the same flags payload).
@@ -337,7 +337,7 @@ async function loadPolicyState() {
       policyState.enabled = !!(flag && flag.value);
       policyState.enabledKnown = flagReported(flag);
       policyState.masterFlag = flag || null;
-      policyState.loadFailed = !!fdata.policies_load_failed;
+      policyState.failsafe = !!fdata.policies_failsafe;
       const toolFlag = flags['enable_security_policy_tool'];
       policyState.manageToolEnabled = !!(toolFlag && toolFlag.value);
       policyState.manageToolKnown = flagReported(toolFlag);
@@ -361,7 +361,7 @@ async function loadPolicyState() {
     console.warn('[ha-mcp] failed to read feature flags', e);
     _clearFlagSwitchState();
   }
-  paintPolicyLoadFailure();
+  paintPolicyFailsafe();
   try {
     const r = await fetch('./api/policy/config');
     if (!r.ok) {

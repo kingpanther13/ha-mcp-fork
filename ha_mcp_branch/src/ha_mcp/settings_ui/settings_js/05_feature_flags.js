@@ -314,7 +314,7 @@ function renderFeatureFlags(flags) {
           renderFeatureFlags(_lastFeatureFlags);
         }
         saveFeatureFlag(fieldName, input.checked).then(saved => {
-          // The policy switch gates calls right away, so say so if it cannot.
+          // The policy switch applies right away, failsafe mode included.
           if (saved && fieldName === 'enable_tool_security_policies') loadPolicyState();
         });
       });

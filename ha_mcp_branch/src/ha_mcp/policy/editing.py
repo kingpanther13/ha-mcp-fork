@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from ..errors import ErrorCode, create_error_response
-from ..policy_status import policies_enabled, policies_live, policies_loaded
+from ..policy_status import policies_enabled, policies_failsafe, policies_live
 from ..tools.helpers import raise_tool_error
 
 logger = logging.getLogger(__name__)
@@ -201,7 +201,7 @@ def _pre_save_warnings(
 
 
 def enforcement_warnings(server: Any) -> list[str]:
-    """Say when stored rules gate nothing, which plain success would hide."""
+    """Say when stored rules are not in use, which plain success would hide."""
     if not policies_enabled():
         return [
             (
@@ -210,12 +210,12 @@ def enforcement_warnings(server: Any) -> list[str]:
                 "but won't enforce until policies are enabled."
             )
         ]
-    if not policies_loaded(server):
+    if policies_failsafe(server):
         return [
             (
                 "Tool security policies failed to load when the server started "
-                "(check the server log); these rules are stored but nothing is "
-                "gated."
+                "(check the server log), so it is in failsafe mode: every tool "
+                "call needs approval, and these rules are stored but not used."
             )
         ]
     return []

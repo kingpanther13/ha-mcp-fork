@@ -175,8 +175,7 @@ class LlmExposureMiddleware(Middleware):
         """Initialize the short-lived settings cache.
 
         ``policy_live`` reports whether the policies gate calls on this
-        server; the stamp carries it so "switched on but failed to load" is
-        visible on the wire.
+        server; the stamp carries it beside the saved switch.
         """
         self._cache: tuple[float, dict[str, bool], set[str]] | None = None
         self._policy_live = policy_live

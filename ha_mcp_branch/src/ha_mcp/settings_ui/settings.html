@@ -195,9 +195,10 @@
   </span>
   <button class="restart-btn" id="restartBtn" style="display:none" data-i18n="actions.restart_addon">Restart App (add-on)</button>
 </div>
-<div class="pin-notice error" id="policyLoadFailedNotice" role="alert" aria-live="assertive" data-i18n="policies.load_failed">
-  Tool Security Policies is on, but it failed to load when HA-MCP started.
-  No tool call is held for approval. Check the HA-MCP log for the error.
+<div class="pin-notice error" id="policyFailsafeNotice" role="alert" aria-live="assertive" data-i18n="policies.failsafe">
+  Tool Security Policies failed to load when HA-MCP started, so HA-MCP is in
+  failsafe mode: every tool call needs your approval, and your rules are not
+  used. Check the HA-MCP log for the error.
 </div>
 <div class="panel active" id="panel-tools" role="tabpanel" aria-labelledby="tab-tools" tabindex="0">
   <div class="readonly-notice" id="sharedSettingsNotice">

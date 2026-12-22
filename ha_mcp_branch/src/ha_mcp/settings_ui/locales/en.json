@@ -485,7 +485,7 @@
     "policies.editor.validation.empty_list": "empty list for op={operator}",
     "policies.editor.validation.argument_required": "argument is required",
     "policies.editor.validation.still_loading": "still loading, try again in a moment",
-    "policies.load_failed": "Tool Security Policies is on, but it failed to load when HA-MCP started. No tool call is held for approval. Check the HA-MCP log for the error.",
+    "policies.failsafe": "Tool Security Policies failed to load when HA-MCP started, so HA-MCP is in failsafe mode: every tool call needs your approval, and your rules are not used. Check the HA-MCP log for the error.",
     "policies.pending.offline": "Lost contact with server ({message}). Retrying.",
     "policies.pending.disabled": "Tool Security Policies is off. Turn it on to enable gating.",
     "policies.pending.unavailable": "Live approvals unavailable. Check the HA-MCP log.",

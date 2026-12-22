@@ -655,8 +655,6 @@ class DevTools(ServerTools):
                     MANDATORY_TOOLS.union(page["bps_locked_tools"])
                 ),
                 "gated": None,
-                # enabled: the switch. live: whether it gates calls, which it
-                # does not where the policy package failed to load.
                 "policies_enabled": policies_enabled(),
                 "policies_live": policies_live(self._server),
             },
@@ -1109,8 +1107,8 @@ class DevTools(ServerTools):
         # gated call — the surface #2141 exists to close. list_pending
         # stays open: reading the queue decides nothing.
         _require_security_policy_access("decide a pending approval")
-        queue = getattr(self._server, "approval_queue", None)
-        entry = queue.get(token) if queue is not None else None
+        queue: Any = getattr(self._server, "approval_queue", None)
+        entry = None if queue is None else queue.get(token)
         if entry is None:
             raise_tool_error(
                 create_error_response(

@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import ValidationError
 
 from ..config import Settings
-from ..policy_status import policies_enabled, policies_loaded
+from ..policy_status import policies_enabled, policies_failsafe
 from ..settings_ui import _persistence
 from ..settings_ui._tools_meta import ignored_disabled_tools, tool_config_warnings
 from ..tool_catalog import current_catalog_mode
@@ -88,15 +88,13 @@ def _tool_config_diagnostics(settings: Settings) -> dict[str, Any]:
 def tool_policy_summary(server: Any) -> str:
     """Describe the stored tool security policy and whether it is in force.
 
-    The policy switch alone does not say so: it also reads on when the policy
-    package failed to load.
+    The policy switch alone does not say so: it also reads on when the policies
+    failed to load and every call needs approval instead.
     """
-    if server is None:
-        return _stored_policy_summary()
-    if not policies_loaded(server):
-        state = "failed to load"
-    else:
-        state = "active" if policies_enabled() else "switched off"
+    state = "active" if policies_enabled() else "switched off"
+    if policies_failsafe(server):
+        state = "failsafe mode" if policies_enabled() else state
+        state += " (failed to load)"
     return f"{_stored_policy_summary()}, {state}"
 
 

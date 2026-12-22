@@ -371,14 +371,6 @@ function policyDisabledText() {
   );
 }
 
-function policyLoadFailedText() {
-  return t(
-    'policies.load_failed',
-    {},
-    'Tool Security Policies is on, but it failed to load when HA-MCP started. No tool call is held for approval. Check the HA-MCP log for the error.'
-  );
-}
-
 async function policyLoadPending() {
   const list = document.getElementById('policy-pending-list');
   let resp;
@@ -402,8 +394,6 @@ async function policyLoadPending() {
     // user disabled the feature.
     if (policyState.enabledKnown && !policyState.enabled) {
       policyShowPendingMessage(list, policyDisabledText());
-    } else if (policyState.loadFailed) {
-      policyShowPendingMessage(list, policyLoadFailedText(), {isError: true});
     } else {
       // Feature is on (or unknown) but the queue isn't reachable —
       // sidecar mode, startup ImportError, or transient outage.
@@ -520,8 +510,6 @@ async function policyReportDecisionFailure(resp) {
     // middle of a translated clause.
     if (policyState.enabledKnown && !policyState.enabled) {
       alert(policyDisabledText());
-    } else if (policyState.loadFailed) {
-      alert(policyLoadFailedText());
     } else {
       // Feature is on (or we could not determine the flag). The server's
       // message lists the possible causes, so it stands
