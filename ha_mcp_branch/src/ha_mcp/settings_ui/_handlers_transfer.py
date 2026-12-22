@@ -318,10 +318,13 @@ async def _apply_app_options(
     server: HomeAssistantSmartMCPServer | None,
     settings: dict[str, Any],
     limits: ImportLimits | None,
-) -> bool:
-    """Post the app-managed settings to Supervisor; True when a restart is needed."""
+) -> tuple[bool, Collection[str]]:
+    """Post the app-managed settings to Supervisor.
+
+    Returns whether that needs a restart, and the names of the app's options.
+    """
     if not is_running_in_addon() or server is None:
-        return False
+        return False, ()
     live = await _app_options(server, "restore_failed")
     # Only values the file states: an app export states every app option,
     # and another installation's file states only its overrides.
@@ -336,7 +339,7 @@ async def _apply_app_options(
         and name not in (limits.keep.get(section, ()) if limits else ())
     }
     if not changes:
-        return False
+        return False, live
     if limits:
         old = {
             s: {k: live.get(k) for k in transfer.app_option_fields(s)}
@@ -359,7 +362,7 @@ async def _apply_app_options(
             detail,
         )
         raise TransferFailed("restore_failed", 500, detail)
-    return not LIVE_FEATURE_FIELDS.issuperset(changes)
+    return not LIVE_FEATURE_FIELDS.issuperset(changes), live
 
 
 async def _undo(
@@ -448,15 +451,18 @@ async def import_bundle(
         raise
 
 
-def _needs_restart(change: transfer.DocumentChange) -> bool:
-    """Whether the running server reads what changed only at start-up."""
+def _needs_restart(
+    change: transfer.DocumentChange, app_options: Collection[str]
+) -> bool:
+    """Whether the running server reads what changed only at start-up.
+
+    The app reads ``app_options`` from its options, not from the file.
+    """
     if change.key != "features":
         return change.key == "tools"
     old, new = change.previous or {}, change.written or {}
-    return any(
-        old.get(name) != new.get(name)
-        for name in (old.keys() | new.keys()) - LIVE_FEATURE_FIELDS
-    )
+    names = (old.keys() | new.keys()) - LIVE_FEATURE_FIELDS - set(app_options)
+    return any(old.get(name) != new.get(name) for name in names)
 
 
 async def _import_transaction(
@@ -490,7 +496,9 @@ async def _import_transaction(
             )
             changes += [restored] if restored else []
             # Last, because an undo cannot take these back.
-            restart = await _apply_app_options(server, backup.server_settings, limits)
+            restart, app_options = await _apply_app_options(
+                server, backup.server_settings, limits
+            )
         except Exception as err:
             if isinstance(err, TransferFailed):
                 logger.info("Settings import refused (%s)", err.code)
@@ -507,7 +515,7 @@ async def _import_transaction(
     return {
         "success": True,
         "restart_required": restart
-        or any(_needs_restart(d) for c in changes for d in c.documents),
+        or any(_needs_restart(d, app_options) for c in changes for d in c.documents),
         "restart": "server",
         "skipped": skipped,
     }
