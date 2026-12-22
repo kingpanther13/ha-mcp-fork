@@ -10,7 +10,6 @@ Implements lazy initialization pattern for improved startup time:
 from __future__ import annotations
 
 import logging
-from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar
 
@@ -619,78 +618,16 @@ class HomeAssistantSmartMCPServer:
                 exc_info=True,
             )
 
-        self._install_policy_gate()
+        from .policy.gate import build_policy_gate
 
-    def _install_policy_gate(self) -> None:
-        """Wire the approval queue, its event listener and the gate.
-
-        The queue and the gate are not guarded: a server without them would run
-        every call, so it must not start. Should the rest fail to load, the gate
-        holds every call for approval instead of using the stored rules.
-        """
-        from .policy.approval_queue import ApprovalQueue
-        from .policy.failsafe import FailsafePolicyMiddleware, approve_nothing
-        from .policy.middleware import PolicyMiddleware
-        from .policy.model import Policy
-        from .policy.persistence import load_policy
-        from .utils.data_paths import get_data_dir
-
-        self.approval_queue = ApprovalQueue()
-        self.policies_failsafe = False
-        data_dir = get_data_dir()
-
-        def _policy_provider() -> Policy:
-            # Re-read from disk each call so UI edits via PUT
-            # /api/policy/config take effect immediately. The file is
-            # tiny; the cost is negligible relative to the network/HA
-            # roundtrip of a gated tool call.
-            return load_policy(data_dir)
-
-        gate: PolicyMiddleware
-        try:
-            from .policy.decisions import ApprovalResponseListener
-            from .policy.server_channels import (
-                approval_ws_client,
-                emit_approval_result_as,
-            )
-
-            # Reads the same policy file as the middleware, so the toggle that
-            # opens this channel is the one the user flips in the settings UI,
-            # with no restart in between.
-            self.approval_response_listener = ApprovalResponseListener(
-                policy_provider=_policy_provider,
-                queue=self.approval_queue,
-                data_dir=data_dir,
-                get_ws_client=partial(approval_ws_client, self),
-                emit_result=partial(emit_approval_result_as, self),
-            )
-            gate = PolicyMiddleware(
-                policy_provider=_policy_provider,
-                queue=self.approval_queue,
-                is_enabled=policies_enabled,
-                get_client=lambda: self.client,
-                ensure_decisions_listener=(
-                    self.approval_response_listener.ensure_subscribed
-                ),
-            )
-        except Exception:
-            logger.exception(
-                "Tool Security Policies failed to load. While the feature is on, "
-                "HA-MCP is in FAILSAFE MODE: every tool call needs approval, and "
-                "the stored rules are not used."
-            )
-            self.policies_failsafe = True
-            gate = FailsafePolicyMiddleware(
-                policy_provider=lambda: approve_nothing(_policy_provider()),
-                queue=self.approval_queue,
-                is_enabled=policies_enabled,
-                get_client=lambda: self.client,
-            )
-        self.mcp.add_middleware(gate)
+        gate = build_policy_gate(self)
+        self.approval_queue = gate.queue
+        self.approval_response_listener = gate.listener
+        self.policies_failsafe = gate.listener is None
+        self.mcp.add_middleware(gate.middleware)
         logger.info(
-            "Tool security policies middleware registered, switched %s (data_dir=%s)",
+            "Tool security policies middleware registered, switched %s",
             "on" if policies_enabled() else "off",
-            data_dir,
         )
 
     def _apply_read_only_catalog_filter(self) -> None:
