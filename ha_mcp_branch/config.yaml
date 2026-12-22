@@ -1,6 +1,6 @@
-name: "HA MCP (branch build 9.5.0-policy.8)"
+name: "HA MCP (branch build 9.5.0-policy.9)"
 description: "Development channel - AI assistant integration via MCP (unstable)"
-version: "9.5.0-policy.8"
+version: "9.5.0-policy.9"
 slug: "ha_mcp_branch"
 url: "https://github.com/homeassistant-ai/ha-mcp"
 # Level with hacs.json: Supervisor offers no install or update below it.
