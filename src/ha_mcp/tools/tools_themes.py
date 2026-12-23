@@ -307,8 +307,7 @@ class ThemesTools:
             Field(
                 description=(
                     "action='set': the dark-mode default theme, sent as "
-                    "frontend.set_theme's 'name_dark'; 'none' removes the "
-                    "dark-mode override."
+                    "frontend.set_theme's 'name_dark'."
                 ),
                 default=None,
             ),
