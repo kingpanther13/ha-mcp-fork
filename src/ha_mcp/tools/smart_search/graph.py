@@ -1,5 +1,8 @@
 """Home Assistant reference-graph (``search/related``) lookups for deep search.
 
+Serves only installations without the component: ``deep_search`` is the one
+caller, from the legacy ``ha_search`` route.
+
 Discussion #2258. The legacy config-body path has two blind spots that no
 budget can close:
 
@@ -34,6 +37,7 @@ from typing import Any
 
 from ...errors import get_error_code
 from ..component_api import UNKNOWN_COMMAND_CODE
+from ..no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -49,41 +53,13 @@ _OBJECT_ID = r"(?!_)[\da-z_]+(?<!_)"
 _DOMAIN = r"(?!.+__)" + _OBJECT_ID
 _VALID_ENTITY_ID = re.compile(r"^" + _DOMAIN + r"\." + _OBJECT_ID + r"$")
 
-# ``search/related`` item types that map onto a config-body bucket.
-#
-# HA also returns ``group`` / ``person`` consumers, and the "up" relations an
-# entity belongs to (``area`` / ``device`` / ``floor`` / ``label`` /
-# ``config_entry``). Neither class is merged: ha_search has no group or person
-# bucket, and the "up" relations answer "what does this entity belong to",
-# not "what breaks if I rename it". Dropping them explicitly (rather than
-# mapping whatever arrives) keeps an added HA item type from silently landing
-# in a bucket whose record shape it does not fit.
+# ``search/related`` item types that map onto a config-body bucket. Every other
+# item type Home Assistant returns is left out: ha_search has no bucket for it.
 _ITEM_TYPE_TO_BUCKET: dict[str, str] = {
     "automation": "automations",
     "script": "scripts",
     "scene": "scenes",
 }
-
-# Consumer item types HA reports for an entity that this server does not merge.
-# These break on a rename exactly like an automation does, so they are counted
-# and named in ``partial_reason`` rather than dropped in silence: a response
-# that discards them AND claims the reference list is complete is the worst
-# possible answer for a "is this safe to rename" question.
-_UNMODELLED_CONSUMER_TYPES: frozenset[str] = frozenset({"group", "person"})
-
-# "Up" relations: what the entity BELONGS to, not what would break if it were
-# renamed. Ignored silently because they are not references at all.
-_UP_RELATION_TYPES: frozenset[str] = frozenset(
-    {"area", "device", "floor", "label", "config_entry", "integration", "entity"}
-)
-
-# Every item type this code recognises. A payload naming none of them is a
-# shape we cannot read (see ``_parse_related``), which is the opposite of
-# "Home Assistant knows of no references".
-_KNOWN_ITEM_TYPES: frozenset[str] = (
-    frozenset(_ITEM_TYPE_TO_BUCKET | dict.fromkeys(_UNMODELLED_CONSUMER_TYPES))
-    | _UP_RELATION_TYPES
-)
 
 # Bucket name back to the item type it came from. Callers filtering buckets
 # against ``search_types`` need the singular; deriving it here beats
@@ -100,14 +76,9 @@ class GraphResult:
     """What Home Assistant's reference graph said about one entity.
 
     ``buckets`` maps a config-body bucket name to the entity_ids HA named.
-    ``dropped`` maps an item type this server does not model (``group`` /
-    ``person``) to the ids HA named for it. A caller that reports ``buckets``
-    while ignoring a non-empty ``dropped`` must not describe its answer as a
-    complete reference list.
     """
 
     buckets: dict[str, set[str]] = field(default_factory=dict)
-    dropped: dict[str, set[str]] = field(default_factory=dict)
 
 
 # How long a definitive "this HA has no search/related" verdict suppresses
@@ -215,7 +186,7 @@ def _looks_unsupported(response: dict[str, Any]) -> bool:
 
 
 def _parse_related(payload: Any) -> GraphResult | None:
-    """Map a ``search/related`` result onto buckets plus unmodelled consumers.
+    """Map a ``search/related`` result onto buckets.
 
     HA's ``Searcher.async_search`` returns ``dict[ItemType, set[str]]``, which
     reaches the wire as a JSON object of arrays (its encoder coerces sets to
@@ -223,14 +194,12 @@ def _parse_related(payload: Any) -> GraphResult | None:
     callers that render the result sort it.
 
     Returns ``None`` when the payload could not be understood at all: not a
-    dict, or a dict naming no item type this code recognises. That case must
-    NOT collapse into an empty success, because an empty success reads as
+    dict, or a dict in which no item type holds a list. That case must NOT
+    collapse into an empty success, because an empty success reads as
     "Home Assistant knows of no references" and licenses a completeness claim.
     A shape we cannot read is the opposite of evidence that nothing matched.
 
-    A future item type we do not recognise, arriving ALONGSIDE ones we do, is
-    ignored: the answer is still usable and mis-filing an unknown type into a
-    bucket whose record shape it does not fit would be worse.
+    An item type without a bucket is left out, whatever it holds.
     """
     if not isinstance(payload, dict):
         return None
@@ -241,7 +210,9 @@ def _parse_related(payload: Any) -> GraphResult | None:
         # unintelligible, not as an understood answer with nothing in it.
         if not isinstance(ids, list | set | tuple):
             continue
-        if item_type not in _KNOWN_ITEM_TYPES:
+        understood = True
+        bucket = _ITEM_TYPE_TO_BUCKET.get(item_type)
+        if bucket is None:
             continue
         entity_ids = {i for i in ids if isinstance(i, str) and i}
         if ids and not entity_ids:
@@ -255,20 +226,16 @@ def _parse_related(payload: Any) -> GraphResult | None:
                 len(ids),
             )
             return None
-        understood = True
-        if not entity_ids:
-            continue
-        if bucket := _ITEM_TYPE_TO_BUCKET.get(item_type):
+        if entity_ids:
             result.buckets[bucket] = entity_ids
-        elif item_type in _UNMODELLED_CONSUMER_TYPES:
-            result.dropped[item_type] = entity_ids
     # An empty dict is a legitimate answer (HA filters empty sets out), so it
-    # counts as understood; a populated dict naming nothing we know does not.
+    # counts as understood; a populated dict holding no list does not.
     if not understood and payload:
         return None
     return result
 
 
+@no_component_only
 async def fetch_related_buckets(client: Any, entity_id: str) -> GraphResult | None:
     """Ask HA which automations/scripts/scenes reference ``entity_id``.
 
@@ -363,6 +330,7 @@ async def fetch_related_buckets(client: Any, entity_id: str) -> GraphResult | No
 _GRAPH_HIT_SCORE = 100
 
 
+@no_component_only
 def _graph_applies(query_lower: str, search_types: list[str]) -> bool:
     """True when Home Assistant's reference graph could answer this query.
 
@@ -421,6 +389,7 @@ def _graph_record(
     return record
 
 
+@no_component_only
 def _merge_graph_hits(
     results: dict[str, list[dict[str, Any]]],
     related: GraphResult | None,
@@ -452,8 +421,7 @@ def _merge_graph_hits(
     """
     if related is None or not related.buckets:
         # Nothing to merge, so skip building a name map over the whole state
-        # machine. ``skipped`` is derived from ``buckets`` alone, and
-        # ``dropped`` is disclosed by the partial message, not by this merge.
+        # machine. ``skipped`` is derived from ``buckets`` alone.
         return set()
     skipped: set[str] = set()
     name_by_entity_id = {
@@ -484,23 +452,21 @@ def _merge_graph_hits(
     return skipped
 
 
+@no_component_only
 def _graph_partial_reasons(
     *,
     graph_consulted: bool,
-    graph_dropped: dict[str, set[str]] | None,
     graph_surfaces_skipped: set[str] | None,
     graph_unavailable: bool,
     body_scan_incomplete: bool,
 ) -> list[str]:
     """Reference-graph fragments for ``partial_reason``.
 
-    Three distinct disclosures, each of which would otherwise let a caller read
+    Two distinct disclosures, each of which would otherwise let a caller read
     a reference list as complete when it is not:
 
     - The graph could not be consulted at all on a query it applies to, so the
       answer rests on the config-body scan alone.
-    - Home Assistant named consumers this server does not model (``group`` /
-      ``person``). They break on a rename exactly like an automation does.
     - Home Assistant named references on a surface ``search_types`` excluded.
 
     The scope sentence is deliberately narrow. It claims only what the graph
@@ -527,21 +493,6 @@ def _graph_partial_reasons(
             "query, so these results come from the configuration-body scan "
             "alone; a reference inside a config that could not be read is not "
             "represented here."
-        )
-    for item_type, ids in sorted((graph_dropped or {}).items()):
-        if not ids:
-            continue
-        # Count only, never the ids. Under enforce mode the outbound scan
-        # refuses any response carrying a hidden entity_id, so naming them here
-        # would fail the whole search AND leak what that mode conceals; a
-        # collection read omits silently by design. The count still tells the
-        # caller its reference list is not the whole story.
-        reasons.append(
-            f"Home Assistant also reports {len(ids)} {item_type}(s) "
-            f"referencing this entity. ha_search does not model that surface, "
-            f"so they are counted here rather than listed as matches; they "
-            f"break on a rename like any other reference. Home Assistant's own "
-            f"Related view lists them."
         )
     if graph_surfaces_skipped:
         surfaces = ", ".join(sorted(graph_surfaces_skipped))

@@ -359,10 +359,10 @@ async def test_no_completeness_claim_when_the_graph_could_not_be_reached(
 @pytest.mark.parametrize(
     "payload",
     [
-        {"frobnicate": ["x"]},
+        {"automation": "automation.foo"},
         {"automation": [{"entity_id": "automation.foo"}]},
     ],
-    ids=["no-known-item-type", "unreadable-elements"],
+    ids=["no-list", "unreadable-elements"],
 )
 async def test_an_answer_that_cannot_be_read_is_not_treated_as_no_references(
     core_client: HomeAssistantClient,
@@ -372,9 +372,9 @@ async def test_an_answer_that_cannot_be_read_is_not_treated_as_no_references(
     """A reply whose shape we cannot parse must not become 'nothing matched'.
 
     An empty success and an unreadable answer are opposite evidence. If HA's
-    payload shape ever changes (item types we do not know, or objects where
-    ids were), collapsing the two would assert full coverage on the basis of
-    zero understood bytes.
+    payload shape ever changes (a value where the list of ids was, or objects
+    where ids were), collapsing the two would assert full coverage on the
+    basis of zero understood bytes.
     """
     graph_answers(monkeypatch, payload)
 
@@ -404,32 +404,6 @@ async def test_an_empty_graph_answer_licenses_a_scope_claim_bounded_by_visibilit
     assert SCOPE_CLAIM in scope
     assert "visibility" in scope, (
         "the scope claim does not bound itself by what the caller can see"
-    )
-
-
-async def test_consumers_ha_reports_but_we_do_not_model_are_disclosed(
-    hass: HomeAssistant, core_client: HomeAssistantClient
-) -> None:
-    """A group containing the entity breaks on rename and must be disclosed.
-
-    ha_search has no group/person match shape, but discarding them AND
-    claiming the reference list is complete turns a scoping decision into a
-    false negative. Disclosed as a COUNT, never as ids: under enforce mode
-    the outbound scan refuses any response carrying a hidden entity_id, so
-    naming them would fail the whole search and leak what that mode exists
-    to conceal.
-    """
-    await load_configuration(hass, {})
-    assert await async_setup_component(
-        hass, "group", {"group": {"downstairs": {"entities": [QUERY]}}}
-    )
-    await hass.async_block_till_done()
-
-    response = await deep_search(core_client, search_types=["automation"])
-
-    assert "1 group(s)" in reason(response)
-    assert "group.downstairs" not in reason(response), (
-        "a concealed-surface id was named in partial_reason"
     )
 
 

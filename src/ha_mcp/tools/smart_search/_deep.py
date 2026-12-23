@@ -369,7 +369,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
                 helper_unsearched=helper_unsearched,
                 dashboard_failed=dashboard_failed,
                 graph_consulted=related is not None,
-                graph_dropped=related.dropped if related else None,
                 graph_surfaces_skipped=graph_surfaces_skipped,
                 graph_unavailable=(graph_applicable and related is None),
             )
@@ -1213,7 +1212,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
         helper_unsearched: int = 0,
         dashboard_failed: int = 0,
         graph_consulted: bool = False,
-        graph_dropped: dict[str, set[str]] | None = None,
         graph_surfaces_skipped: set[str] | None = None,
         graph_unavailable: bool = False,
     ) -> dict[str, Any]:
@@ -1293,7 +1291,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
             helper_unsearched=helper_unsearched,
             dashboard_failed=dashboard_failed,
             graph_consulted=graph_consulted,
-            graph_dropped=graph_dropped,
             graph_surfaces_skipped=graph_surfaces_skipped,
             graph_unavailable=graph_unavailable,
         )
@@ -1328,7 +1325,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
         helper_unsearched: int = 0,
         dashboard_failed: int = 0,
         graph_consulted: bool = False,
-        graph_dropped: dict[str, set[str]] | None = None,
         graph_surfaces_skipped: set[str] | None = None,
         graph_unavailable: bool = False,
         scene_body_incomplete: bool = False,
@@ -1345,9 +1341,8 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
         batch-size/timeout knobs rather than at the entities, #1784).
         The ``graph_*`` parameters carry the reference-graph disclosures
         built by :func:`_graph_partial_reasons`: whether the graph answered,
-        what it named that this server does not model, what it named on a
-        surface ``search_types`` excluded, and whether it was unreachable on a
-        query it applies to.
+        what it named on a surface ``search_types`` excluded, and whether it
+        was unreachable on a query it applies to.
 
         ``helper_failed`` / ``dashboard_failed`` cover the helper- and
         dashboard-list/config backends, whose per-unit ``except`` blocks
@@ -1471,10 +1466,10 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
                     "HAMCP_INDIVIDUAL_CONFIG_TIMEOUT (or the matching fields "
                     "in the web Settings UI's Advanced section)."
                 )
+        # The component's dashboards leg calls this too, with no graph to report.
         reasons.extend(
             _graph_partial_reasons(
                 graph_consulted=graph_consulted,
-                graph_dropped=graph_dropped,
                 graph_surfaces_skipped=graph_surfaces_skipped,
                 graph_unavailable=graph_unavailable,
                 body_scan_incomplete=scene_body_incomplete
@@ -1489,6 +1484,8 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
                     or script_timeout
                 ),
             )
+            if graph_consulted or graph_surfaces_skipped or graph_unavailable
+            else ()
         )
         if helper_failed:
             reasons.append(
