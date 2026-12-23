@@ -1,7 +1,7 @@
 """Home Assistant reference-graph (``search/related``) lookups for deep search.
 
-Serves only installations without the component: ``deep_search`` is the one
-caller, from the legacy ``ha_search`` route.
+Serves only installations without the component: ``deep_search`` consults the
+graph through ``fetch_related_buckets``, from the legacy ``ha_search`` route.
 
 Discussion #2258. The legacy config-body path has two blind spots that no
 budget can close:
@@ -330,7 +330,6 @@ async def fetch_related_buckets(client: Any, entity_id: str) -> GraphResult | No
 _GRAPH_HIT_SCORE = 100
 
 
-@no_component_only
 def _graph_applies(query_lower: str, search_types: list[str]) -> bool:
     """True when Home Assistant's reference graph could answer this query.
 
@@ -389,7 +388,6 @@ def _graph_record(
     return record
 
 
-@no_component_only
 def _merge_graph_hits(
     results: dict[str, list[dict[str, Any]]],
     related: GraphResult | None,
@@ -452,7 +450,6 @@ def _merge_graph_hits(
     return skipped
 
 
-@no_component_only
 def _graph_partial_reasons(
     *,
     graph_consulted: bool,

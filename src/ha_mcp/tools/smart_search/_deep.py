@@ -1466,7 +1466,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
                     "HAMCP_INDIVIDUAL_CONFIG_TIMEOUT (or the matching fields "
                     "in the web Settings UI's Advanced section)."
                 )
-        # The component's dashboards leg calls this too, with no graph to report.
         reasons.extend(
             _graph_partial_reasons(
                 graph_consulted=graph_consulted,
@@ -1484,8 +1483,6 @@ class DeepSearchMixin(SceneSearchMixin, FlowHelperSearchMixin):
                     or script_timeout
                 ),
             )
-            if graph_consulted or graph_surfaces_skipped or graph_unavailable
-            else ()
         )
         if helper_failed:
             reasons.append(
