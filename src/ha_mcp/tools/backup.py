@@ -221,8 +221,7 @@ survives an agent's own mistakes.
             Field(
                 default=None,
                 description="(snapshot.restore) Folders in the backup to restore, from its "
-                "`folders` in the snapshot list (`share`, `addons/local`, `ssl`, `media`). "
-                "Default: none. Supervisor installs only.",
+                "`folders` in the snapshot list. Default: none. Supervisor installs only.",
             ),
         ] = None,
         include_homeassistant: Annotated[
@@ -238,7 +237,7 @@ survives an agent's own mistakes.
             Field(
                 default=None,
                 description="(snapshot.create) Custom backup: include the database "
-                "(history); needs include_homeassistant=True.",
+                "(history).",
             ),
         ] = None,
         include_addons: Annotated[
@@ -263,8 +262,9 @@ survives an agent's own mistakes.
             JSON_STRING_COERCION,
             Field(
                 default=None,
-                description="(snapshot.create) Custom backup: folders to include "
-                "(`share`, `addons/local`, `ssl`, `media`). Supervisor installs only.",
+                description="(snapshot.create) Custom backup: folders to include, "
+                "named as a backup's `folders` in the snapshot list names them. "
+                "Supervisor installs only.",
             ),
         ] = None,
         safety_backup: Annotated[
@@ -291,9 +291,8 @@ survives an agent's own mistakes.
                 default=None,
                 description="(snapshot.configure) The backup-before-update settings "
                 "to change, sent to Home Assistant as given; Home Assistant "
-                "validates them. It currently takes `core_backup_before_update` "
-                "and `add_on_backup_before_update` (true/false) and "
-                "`add_on_backup_retain_copies` (app update backups kept per app).",
+                "validates them. The snapshot list returns the settings Home "
+                "Assistant has, under their keys, as `update_backup_settings`.",
             ),
         ] = None,
         # edits scope params
