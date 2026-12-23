@@ -1,0 +1,12 @@
+name: "Z-Wave mock controller, a device joins on inclusion (dev env)"
+version: "1.0.0"
+slug: "zwave_mock"
+description: "A Z-Wave JS server on the mock controller of zwave-js, one switch node"
+arch:
+  - amd64
+  - aarch64
+init: false
+boot: manual
+startup: services
+ports:
+  3000/tcp: 3000

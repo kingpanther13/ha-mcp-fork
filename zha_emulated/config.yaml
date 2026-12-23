@@ -1,0 +1,13 @@
+name: "ZHA emulated radio, installer (dev env)"
+version: "1.0.0"
+slug: "zha_emulated"
+description: "Copies the zha_emulated integration into the config directory"
+arch:
+  - amd64
+  - aarch64
+init: false
+boot: manual
+startup: once
+map:
+  - type: homeassistant_config
+    read_only: false

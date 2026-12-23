@@ -1,0 +1,18 @@
+name: "Matter virtual light B (dev env)"
+version: "1.0.0"
+slug: "matter_device_b"
+description: "A matter.js on/off light, commissionable over IP; pairing code in the log"
+arch:
+  - amd64
+  - aarch64
+init: false
+boot: manual
+startup: services
+host_network: true
+environment:
+  DEVICE_PORT: "5551"
+  DEVICE_DISCRIMINATOR: "3584"
+  DEVICE_PASSCODE: "20202022"
+  DEVICE_NAME: "Virtual Light B"
+  DEVICE_SERIAL: "VIRTUAL-B"
+  DEVICE_STORAGE: "/data/matter-device"
