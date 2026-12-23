@@ -96,16 +96,18 @@ async def _window(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
 async def _integration_window(
     hass: HomeAssistant, domain: str, count: int, offset: int | str
 ) -> dict[str, Any]:
+    from homeassistant.components.logger.helpers import get_integration_loggers
     from homeassistant.components.system_log.const import RAW_INTEGRATION_BACKLOG_LINES
     from homeassistant.components.system_log.stream import _async_read_backlog
 
     if isinstance(offset, str):
         return {"error": "Use the offset returned for this integration."}
     try:
-        integration = await async_get_integration(hass, domain)
+        # Core's helper answers for a domain that is no integration too.
+        await async_get_integration(hass, domain)
     except IntegrationNotFound as exc:
         return {"error": str(exc), "status": 404}
-    loggers = (integration.pkg_path, *(integration.loggers or ()))
+    loggers = tuple(await get_integration_loggers(hass, domain))
     backlog = await _async_read_backlog(hass, loggers)
     end = max(0, len(backlog) - offset)
     start = max(0, end - count)
