@@ -42,7 +42,9 @@ from .._backup_snapshot_core import (
     spy_on_release,
 )
 from .._backup_snapshot_core import backup_install as backup_install
+from .._backup_snapshot_core import either_client as either_client
 from .._backup_snapshot_core import tool_sockets as tool_sockets
+from .._card_definitions_core import fresh_card_state as fresh_card_state
 from .._command_faults import received
 from .._held_command import held_command
 from .._ws_transport import abort_transport
@@ -86,27 +88,31 @@ class TestWhatIsRestored:
             pytest.param([REMOTE, "backup.local"], "backup.local", id="core-local"),
         ],
     )
+    @pytest.mark.usefixtures("fresh_card_state")
     async def test_restore_reads_from_an_agent_that_holds_the_backup(
         self,
         hass: HomeAssistant,
-        core_client: HomeAssistantClient,
+        either_client: HomeAssistantClient,
         backup_install: BackupInstall,
         agent_ids: list[str],
         expected: str,
     ) -> None:
-        """Local storage needs no download; a remote-only backup restores from there."""
+        """Local storage needs no download; a remote-only backup restores from
+        there. The component asks the installed frontend, whose restore dialog
+        makes this choice."""
         await backup_install.core(remote=True)
         await backup_install.configure(password=PASSWORD)
         target = await _core_backup(backup_install, agent_ids=agent_ids)
 
         with received(hass, "backup/restore") as seen:
-            await restore_backup(core_client, target)
+            await restore_backup(either_client, target)
 
         assert seen["backup/restore"][0]["agent_id"] == expected
         assert backup_install.restarts == 1
 
+    @pytest.mark.usefixtures("fresh_card_state")
     async def test_restore_reads_a_mount_copy_from_the_mount(
-        self, core_client: HomeAssistantClient, backup_install: BackupInstall
+        self, either_client: HomeAssistantClient, backup_install: BackupInstall
     ) -> None:
         """A backup stored on a network mount and off-site restores from the mount."""
         supervisor = await backup_install.supervisor(mounts=("nas",), remote=True)
@@ -114,7 +120,7 @@ class TestWhatIsRestored:
         target = supervisor.add_backup("old", locations=("nas",))
         backup_install.remote.hold(agent_backup(target, "old"))
 
-        await restore_backup(core_client, target)
+        await restore_backup(either_client, target)
 
         assert [r["location"] for r in supervisor.restores] == ["nas"]
 
