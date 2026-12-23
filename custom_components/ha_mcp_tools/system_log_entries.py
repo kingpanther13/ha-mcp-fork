@@ -32,17 +32,20 @@ async def integration_loggers(
     ones being looked for. With ``selected``, only that integration's prefixes
     are returned, and it not existing raises.
     """
+    from homeassistant.components.logger.helpers import get_integration_loggers
+
     loaded = set(async_get_loaded_integrations(hass))
     domains = {selected} if selected else loaded | _package_domains(names)
     prefixes: dict[str, set[str]] = {}
     for domain in domains:
         try:
-            integration = await async_get_integration(hass, domain)
+            # Core's helper answers for a domain that is no integration too.
+            await async_get_integration(hass, domain)
         except IntegrationNotFound:
             if domain == selected:
                 raise
             continue
-        for name in (integration.pkg_path, *(integration.loggers or ())):
+        for name in await get_integration_loggers(hass, domain):
             prefixes.setdefault(name, set()).add(domain)
     return prefixes
 
