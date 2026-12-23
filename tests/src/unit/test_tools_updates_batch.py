@@ -12,7 +12,7 @@ import pytest
 from homeassistant.components.hassio.entity import HassioAddonEntity, HassioCoreEntity
 from homeassistant.components.update import UpdateDeviceClass, UpdateEntityFeature
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import Unauthorized
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from ha_mcp import update_check
@@ -21,7 +21,9 @@ from ha_mcp.client.exceptions import HomeAssistantCommandNotSent
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnectionError
 from ha_mcp.tools.helpers import core_error_message
 
-from ._command_faults import before_handling
+from ._card_definitions_core import CardIndex
+from ._card_definitions_core import card_index as card_index
+from ._card_definitions_core import fresh_card_state as fresh_card_state
 from ._hassio_updates_core import (
     OTHER_APP,
     OTHER_SLUG,
@@ -30,7 +32,7 @@ from ._hassio_updates_core import (
 )
 from ._hassio_updates_core import core_versions as core_versions
 from ._hassio_updates_core import hassio_updates as hassio_updates
-from ._tool_errors import error_of
+from ._tool_errors import error_body, error_of
 from ._tools_addons_core import SLUG, Route, Supervisor, app_info
 from ._tools_addons_core import app_route as app_route
 from ._tools_addons_core import core_supervisor as core_supervisor
@@ -49,7 +51,9 @@ INSTALL = UpdateEntityFeature.INSTALL
 BACKUP = UpdateEntityFeature.BACKUP
 SPECIFIC = UpdateEntityFeature.SPECIFIC_VERSION
 CORE_TITLE = "Home Assistant Core"
-SETTINGS = "hassio/update/config/info"
+
+# With the component, the tool runs the installed frontend's own code.
+pytestmark = pytest.mark.usefixtures("fresh_card_state")
 
 
 @pytest.fixture(autouse=True)
@@ -61,42 +65,150 @@ def no_self_update_check(monkeypatch: pytest.MonkeyPatch) -> None:
 class TestBatchActions:
     """install / skip act on each target and report every outcome."""
 
-    async def test_category_install_leaves_out_an_update_core_cannot_install(
+    async def test_a_group_install_installs_what_the_group_button_installs(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:
-        installable = SoftwareUpdate("update.card_a", features=INSTALL)
-        notify_only = SoftwareUpdate("update.card_b")
-        await set_up_updates(hass, installable, notify_only)
+        """The page's button installs the group's installable updates that are
+        not installing already, and sends neither a version nor a backup."""
+        idle = SoftwareUpdate(
+            "update.card_a", features=INSTALL | SPECIFIC | BACKUP, latest="2.0.0"
+        )
+        busy = SoftwareUpdate(
+            "update.card_b",
+            features=INSTALL | UpdateEntityFeature.PROGRESS,
+            in_progress=True,
+        )
+        notify_only = SoftwareUpdate("update.card_c")
+        await set_up_updates(hass, idle, busy, notify_only)
+        [group] = (await manage_updates(component_core_client))["groups"]
 
         result = await manage_updates(
-            component_core_client, action="install", categories=["other"]
+            component_core_client, action="install", groups=[group["key"]]
         )
 
-        assert installable.installs == [(None, False)]
+        assert (idle.installs, busy.installs, notify_only.installs) == (
+            [(None, False)],
+            [],
+            [],
+        )
         assert (result["requested"], result["succeeded"], result["failed"]) == (1, 1, 0)
 
-    async def test_without_the_component_category_install_lets_core_refuse(
-        self, hass: HomeAssistant, core_client: HomeAssistantClient
+    async def test_a_group_install_with_backup_sets_each_dialog_toggle(
+        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
     ) -> None:
-        """Which update can be installed is unknown without the component, so
-        each is sent and Core's refusal is that item's error."""
-        installable = SoftwareUpdate("update.card_a", features=INSTALL)
-        notify_only = SoftwareUpdate("update.card_b")
-        await set_up_updates(hass, installable, notify_only)
+        careful = SoftwareUpdate("update.careful", features=INSTALL | BACKUP)
+        plain = SoftwareUpdate("update.plain", features=INSTALL)
+        await set_up_updates(hass, careful, plain)
+        [group] = (await manage_updates(component_core_client))["groups"]
+
+        await manage_updates(
+            component_core_client,
+            action="install",
+            groups=[group["key"]],
+            backup=True,
+        )
+
+        assert (careful.installs, plain.installs) == ([(None, True)], [(None, False)])
+
+    @pytest.mark.parametrize("core_versions", [("2026.11.1", "2026.11.2")])
+    async def test_a_group_the_page_gives_no_button_is_refused(
+        self,
+        hass: HomeAssistant,
+        hassio_updates: Supervisor,
+        component_core_client: HomeAssistantClient,
+    ) -> None:
+        """The Updates page has no button that installs Core with the rest."""
+        core = hassio_entity(hass, HassioCoreEntity).entity_id
+        listing = await manage_updates(component_core_client)
+        [system] = [g for g in listing["groups"] if core in g["entity_ids"]]
+
+        with pytest.raises(ToolError) as exc_info:
+            await manage_updates(
+                component_core_client, action="install", groups=[system["key"]]
+            )
+
+        assert core in error_body(exc_info)["entity_ids"]
+        assert ("POST", "/core/update") not in hassio_updates.requests
+
+    @pytest.mark.parametrize("core_versions", [("2026.11.1", "2026.11.2")])
+    async def test_a_buttonless_group_among_the_groups_installs_none_of_them(
+        self,
+        hass: HomeAssistant,
+        hassio_updates: Supervisor,
+        component_core_client: HomeAssistantClient,
+    ) -> None:
+        """The apps group has a button, but the call is refused whole."""
+        core = hassio_entity(hass, HassioCoreEntity).entity_id
+        app = hassio_entity(hass, HassioAddonEntity, OTHER_APP).entity_id
+        listing = await manage_updates(component_core_client)
+        keys = [
+            group["key"]
+            for group in listing["groups"]
+            if {core, app} & set(group["entity_ids"])
+        ]
+
+        with pytest.raises(ToolError):
+            await manage_updates(component_core_client, action="install", groups=keys)
+
+        assert len(keys) == 2
+        assert not any(
+            method == "POST" and path.endswith("/update")
+            for method, path in hassio_updates.requests
+        )
+
+    async def test_a_group_install_names_what_it_left_out(
+        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
+    ) -> None:
+        """A key the page has no group for and an update the button skips are
+        not failures, so nothing else would say they were left out."""
+        idle = SoftwareUpdate("update.idle", features=INSTALL)
+        busy = SoftwareUpdate(
+            "update.busy",
+            features=INSTALL | UpdateEntityFeature.PROGRESS,
+            in_progress=True,
+        )
+        await set_up_updates(hass, idle, busy)
+        [group] = (await manage_updates(component_core_client))["groups"]
 
         result = await manage_updates(
-            core_client, action="install", categories=["other"]
+            component_core_client,
+            action="install",
+            groups=[group["key"], "no_such_group"],
         )
 
-        assert installable.installs == [(None, False)]
-        assert (result["requested"], result["succeeded"], result["failed"]) == (2, 1, 1)
-        [failure] = [r for r in result["results"] if not r["success"]]
-        assert failure["entity_id"] == "update.card_b"
-        # Core's WebSocket API puts "Validation error: " before this refusal.
-        assert (
-            await core_refusal(hass, "install", entity_id="update.card_b")
-            in (failure["error"]["message"])
+        assert result["page_groups"] == [group["key"]]
+        assert result["groups_not_on_page"] == ["no_such_group"]
+        assert result["not_installed_by_button"] == ["update.busy"]
+        assert [item["entity_id"] for item in result["results"]] == ["update.idle"]
+
+    async def test_a_group_with_nothing_pending_installs_nothing(
+        self, hass: HomeAssistant, component_core_client: HomeAssistantClient
+    ) -> None:
+        """The page lists a group only while it has an installable update."""
+        current = SoftwareUpdate("update.current", features=INSTALL, latest="1.0.0")
+        await set_up_updates(hass, current)
+
+        result = await manage_updates(
+            component_core_client, action="install", groups=["test"]
         )
+
+        assert (result["success"], result["requested"]) == (True, 0)
+        assert (result["page_groups"], result["groups_not_on_page"]) == ([], ["test"])
+        assert current.installs == []
+
+    async def test_without_the_component_a_group_install_names_the_component(
+        self, hass: HomeAssistant, core_client: HomeAssistantClient
+    ) -> None:
+        """The page's groups are read from the installed frontend through the
+        component; nothing is installed on a guess."""
+        update = SoftwareUpdate("update.card_a", features=INSTALL)
+        await set_up_updates(hass, update)
+
+        with pytest.raises(ToolError) as exc_info:
+            await manage_updates(core_client, action="install", groups=["test"])
+
+        assert error_of(exc_info)["code"] == "COMPONENT_NOT_INSTALLED"
+        assert update.installs == []
 
     async def test_backup_reaches_only_updates_that_support_it(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
@@ -144,6 +256,33 @@ class TestBatchActions:
         assert update.installs == [("1.0.5", False)]
 
     @pytest.mark.parametrize(
+        "latest",
+        [pytest.param("1.1.0", id="pending"), pytest.param("1.0.0", id="current")],
+    )
+    async def test_with_the_component_a_chosen_version_replaces_the_dialogs(
+        self,
+        hass: HomeAssistant,
+        component_core_client: HomeAssistantClient,
+        latest: str,
+    ) -> None:
+        """The dialog offers the latest version of a pending update and no
+        install of a current one; a version the caller names is sent as given
+        either way, so a pinned or older version is not lost."""
+        update = SoftwareUpdate(
+            "update.thing", features=INSTALL | SPECIFIC, latest=latest
+        )
+        await set_up_updates(hass, update)
+
+        await manage_updates(
+            component_core_client,
+            action="install",
+            entity_ids=["update.thing"],
+            version="1.0.5",
+        )
+
+        assert update.installs == [("1.0.5", False)]
+
+    @pytest.mark.parametrize(
         ("features", "in_progress", "version"),
         [
             pytest.param(INSTALL, False, "1.0.5", id="no-specific-version"),
@@ -182,7 +321,7 @@ class TestBatchActions:
     @pytest.mark.parametrize(
         "batch",
         [
-            pytest.param({"categories": ["hacs"]}, id="categories"),
+            pytest.param({"groups": ["test"]}, id="groups"),
             pytest.param({"action": "skip", "entity_ids": ["update.x"]}, id="skip"),
         ],
     )
@@ -410,6 +549,29 @@ async def test_a_batch_install_sends_the_server_app_last(
     assert any(own in w for w in result["warnings"])
 
 
+async def test_a_group_install_sends_the_server_app_last(
+    hass: HomeAssistant,
+    hassio_updates: Supervisor,
+    app_route: Route,
+    component_core_client: HomeAssistantClient,
+) -> None:
+    """The apps group's button is how the server's own app gets updated with
+    the others, so a group install treats it as a named one does."""
+    hassio_updates.answer(
+        "GET", "/addons/self/info", app_info(OTHER_SLUG, name=OTHER_APP)
+    )
+    own = hassio_entity(hass, HassioAddonEntity, OTHER_APP).entity_id
+    listing = await manage_updates(component_core_client)
+    [apps] = [group for group in listing["groups"] if own in group["entity_ids"]]
+
+    result = await manage_updates(
+        component_core_client, action="install", groups=[apps["key"]]
+    )
+
+    assert ("POST", f"/store/addons/{OTHER_SLUG}/update") in hassio_updates.requests
+    assert any(own in w for w in result["warnings"])
+
+
 def set_backup_options(hass: HomeAssistant, options: dict[str, bool]) -> None:
     """Home Assistant's backup-before-update settings, stored on hassio's entry."""
     [entry] = hass.config_entries.async_entries("hassio")
@@ -505,40 +667,6 @@ class TestBackupSetting:
         assert ("POST", "/core/update") in hassio_updates.requests
         assert not any(p.startswith("/backups") for _, p in hassio_updates.requests)
 
-    @pytest.mark.parametrize("core_versions", [("2026.11.1", "2026.11.2")])
-    async def test_an_unreadable_setting_asks_for_no_backup_and_says_why(
-        self,
-        hass: HomeAssistant,
-        hassio_updates: Supervisor,
-        component_core_client: HomeAssistantClient,
-    ) -> None:
-        """Supervisor's proxy refuses the app's ``hassio/`` commands with Core's
-        own ``unauthorized``: the setting is on, but cannot be read."""
-
-        def refuse(msg: dict[str, object]) -> None:
-            raise Unauthorized
-
-        set_backup_options(hass, {"core_backup_before_update": True})
-        hassio_updates.answer("POST", "/core/update")
-        core = hassio_entity(hass, HassioCoreEntity).entity_id
-
-        with before_handling(hass, SETTINGS, refuse):
-            result = await manage_updates(
-                component_core_client, action="install", entity_ids=[core]
-            )
-            refusal = await component_core_client.send_websocket_message(
-                {"type": SETTINGS}
-            )
-
-        assert [(r["success"], r["backup"]) for r in result["results"]] == [
-            (True, False)
-        ]
-        assert ("POST", "/core/update") in hassio_updates.requests
-        assert not any(p.startswith("/backups") for _, p in hassio_updates.requests)
-        assert any(
-            core_error_message(refusal["error"]) in w for w in result["warnings"]
-        )
-
 
 class TestInstallTarget:
     """An install asks for the version the caller saw and reports what Home
@@ -583,10 +711,45 @@ class TestInstallTarget:
         )
 
         [failure] = result["results"]
-        assert failure["error"]["message"] == await core_refusal(
-            hass, "install", entity_id="update.current"
+        with pytest.raises(HomeAssistantError) as core:
+            await hass.services.async_call(
+                "update", "install", {"entity_id": "update.current"}, blocking=True
+            )
+        assert failure["error"]["message"] == str(core.value)
+        # What the frontend localizes Core's refusal from.
+        assert (
+            failure["translation_domain"],
+            failure["translation_key"],
+            failure["translation_placeholders"],
+        ) == (
+            core.value.translation_domain,
+            core.value.translation_key,
+            core.value.translation_placeholders,
         )
         assert current.installs == []
+
+    async def test_a_dialog_the_component_cannot_run_installs_nothing(
+        self,
+        hass: HomeAssistant,
+        component_core_client: HomeAssistantClient,
+        card_index: CardIndex,
+    ) -> None:
+        """A component command that fails is the error; nothing is installed
+        on what an installation without the component would send."""
+        card_index.frontend.unreadable()
+        update = SoftwareUpdate("update.thing", features=INSTALL)
+        await set_up_updates(hass, update)
+
+        with pytest.raises(ToolError) as exc_info:
+            await manage_updates(
+                component_core_client, action="install", entity_ids=["update.thing"]
+            )
+        refusal = await component_core_client.send_websocket_message(
+            {"type": "ha_mcp_tools/update_installs", "entity_ids": ["update.thing"]}
+        )
+
+        assert core_error_message(refusal["error"]) in error_of(exc_info)["message"]
+        assert update.installs == []
 
     async def test_a_skipped_version_is_still_installed_at_that_version(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
