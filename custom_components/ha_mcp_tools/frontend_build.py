@@ -36,6 +36,9 @@ _ALIAS_RE = re.compile(
 
 _ENGINE_JS = r"""
 var REG = {}, CACHE = {}, STRUCTS = {}, PURE = {}, MODS = {}, SETTLED;
+// QuickJS has no Intl. Declared, the frontend's own guards (Intl?.Collator)
+// take their fallback instead of ending in a ReferenceError.
+var Intl;
 var ANY = new Proxy(function () {}, {
   get: function (t, k) {
     if (k === Symbol.toPrimitive) return function () { return ''; };
@@ -392,10 +395,15 @@ def _closure_locals(expr: str) -> list[str]:
     return names
 
 
-def _closure_prelude(body: str, expr: str, aliases: dict[str, str]) -> list[str]:
+def _closure_prelude(
+    body: str, expr: str, aliases: dict[str, str], late: list[str]
+) -> list[str]:
+    """The module locals ``expr`` reads, after the ones in ``late``: the
+    locals a call missed, the last one missed first."""
+    named = [*late, *(name for name in _closure_locals(expr) if name not in late)]
     return [
         f"var {name}={definition};"
-        for name in _closure_locals(expr)
+        for name in named
         if name not in aliases and (definition := _local_definition(body, name))
     ]
 
@@ -465,6 +473,10 @@ class FrontendBuild:
         self._bodies: dict[str, str] = {}  # module id -> source
         self._modules: set[str] = set()
         self._expressions: set[str] = set()
+        # Each function evaluated from a module's text: its module body and
+        # its code, and the names a call of it missed.
+        self._texts: dict[str, tuple[str, str]] = {}
+        self._late: dict[str, list[str]] = {}
         self._source_files: dict[str, list[tuple[Path, int]]] | None = None
         self._located: dict[str, str | None] = {}
         self._index()
@@ -563,20 +575,54 @@ class FrontendBuild:
     def run_expression(self, module_id: str, expr: str, *args: Any) -> Any:
         """Call a pure function expression written in ``module_id``'s source,
         its imports and module locals bound, with JSON arguments. An import
-        read while it runs is taken from its own module (:meth:`_import`)."""
+        read while it runs is taken from its own module (:meth:`_import`), and
+        a name of a module's text that a call misses is bound then
+        (:meth:`_bind_late`)."""
         key = f"{module_id}:{expr}"
-        if key not in self._expressions:
-            self._evaluate("export", self._module_body(module_id), expr, key)
-            self._expressions.add(key)
+        self._texts[key] = (self._module_body(module_id), expr)
         for _ in range(40):
+            if key not in self._expressions:
+                self._evaluate_text(key)
+                self._expressions.add(key)
             out = self._js("apply", {"key": key, "args": [*args]})
             if "error" not in out:
                 return out["value"]
-            needed = out.get("export_needed")
-            if not needed:
+            if needed := out.get("export_needed"):
+                self._import(*needed)
+                continue
+            missing = missing_reference(out["error"])
+            if not missing or not self._bind_late(key, missing.group(1)):
                 raise ValueError(out["error"])
-            self._import(*needed)
         raise ValueError("unresolved references")
+
+    def _evaluate_text(self, key: str) -> None:
+        body, definition = self._texts[key]
+        self._evaluate("export", body, definition, key, late=self._late.get(key))
+
+    def _bind_late(self, called: str, name: str) -> bool:
+        """Bind ``name``, which a call missed, in a function evaluated from a
+        module's text: the one called first, then the exports it reached. A
+        function's body reads its module's imports and locals only when it
+        runs, so the ones a nested function reads are not known before.
+        False when no such function's module has the name left to bind."""
+        for key in (called, *(k for k in self._texts if k != called)):
+            body, _ = self._texts[key]
+            late = self._late.setdefault(key, [])
+            if name in late or not (
+                name in _aliases(body) or _local_definition(body, name)
+            ):
+                continue
+            late.insert(0, name)
+            try:
+                self._evaluate_text(key)
+            except ValueError:
+                # Not this function's name: its definition does not evaluate
+                # here.
+                late.remove(name)
+                self._evaluate_text(key)
+                continue
+            return True
+        return False
 
     def _import(
         self, module_id: str, exported: str, importing: tuple[str, ...] = ()
@@ -706,15 +752,23 @@ class FrontendBuild:
         )
 
     def _evaluate(
-        self, op: str, body: str, expr: str, key: str = "", depth: int = 0
+        self,
+        op: str,
+        body: str,
+        expr: str,
+        key: str = "",
+        depth: int = 0,
+        late: list[str] | None = None,
     ) -> Any:
-        """Run ``expr`` from ``body``, binding the module's imports and locals."""
+        """Run ``expr`` from ``body``, binding the module's imports and locals;
+        ``late`` names the ones a call of it missed."""
         aliases = _aliases(body)
         if depth > 10:
             raise ValueError("export dependency depth exceeded")
         # An exported function reads module locals only when called, after
         # this source is gone, so bind them now.
-        prelude = _closure_prelude(body, expr, aliases) if op == "export" else []
+        late = late or []
+        prelude = _closure_prelude(body, expr, aliases, late) if op == "export" else []
         # Functions retain their import bindings even when invoked later by a
         # different module. Only imports this expression or the locals it
         # pulls in mention are needed.
@@ -722,7 +776,7 @@ class FrontendBuild:
         bindings = {
             name: module
             for name, module in aliases.items()
-            if re.search(r"(?<![\w$.])" + re.escape(name) + r"\.", code)
+            if name in late or re.search(r"(?<![\w$.])" + re.escape(name) + r"\.", code)
         }
         for _ in range(40):
             src = "".join(prelude) + "return (" + expr + ")"
@@ -770,8 +824,10 @@ class FrontendBuild:
             else _inline_export(source, exported)
         )
         if definition:
+            key = f"{module_id}:{exported}"
+            self._texts[key] = (source, definition)
             self._evaluate(
-                "export", source, definition, f"{module_id}:{exported}", depth + 1
+                "export", source, definition, key, depth + 1, self._late.get(key)
             )
         elif inert_ok:
             # Form labels may depend on browser-only helpers; validators cannot.
