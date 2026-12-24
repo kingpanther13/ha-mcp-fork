@@ -96,31 +96,6 @@ async def search_related(
     return cast(dict[str, Any], result["result"])
 
 
-def summarize_theme_listing(raw_themes: dict[str, Any]) -> dict[str, Any]:
-    """Summarize a ``frontend/get_themes`` result into names, modes and defaults.
-
-    Returns theme NAMES and the mode names of each theme's ``modes`` block, not
-    the full per-theme CSS variable dicts (installed community themes can carry
-    hundreds of variables; listings are a discovery/verify surface, not a
-    content dump).
-    """
-    themes_value = raw_themes.get("themes")
-    if not isinstance(themes_value, dict):
-        themes_value = {}
-    theme_names = sorted(themes_value)
-    return {
-        "themes": theme_names,
-        "count": len(theme_names),
-        "modes": {
-            name: sorted(theme["modes"])
-            for name, theme in sorted(themes_value.items())
-            if "modes" in theme
-        },
-        "default_theme": raw_themes.get("default_theme"),
-        "default_dark_theme": raw_themes.get("default_dark_theme"),
-    }
-
-
 def unwrap_service_response(result: dict[str, Any]) -> dict[str, Any]:
     """Extract service_response from HA call_service result.
 
@@ -148,6 +123,8 @@ def unwrap_service_response(result: dict[str, Any]) -> dict[str, Any]:
 # alias of `remove` until 2027.9.
 BLOCKED_WS_WRITE_COMMANDS: dict[str, str] = {
     "lovelace/config/save": "ha_config_set_dashboard",
+    # Empties a dashboard with no backup and no hash check.
+    "lovelace/config/delete": "ha_config_set_dashboard",
     "ha_mcp_tools/dashboard_edit": "ha_config_set_dashboard",
     "lovelace/dashboards/create": "ha_config_set_dashboard",
     "lovelace/dashboards/delete": "ha_config_delete_dashboard",
