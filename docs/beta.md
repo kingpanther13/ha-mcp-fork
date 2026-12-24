@@ -67,7 +67,7 @@ This tool edits `configuration.yaml` and package files directly and bypasses Hom
 
 **Recovery requires filesystem access.** If an edit causes HA to enter recovery mode (e.g., a bad `!include` reference), `ha_config_set_yaml` cannot fix its own damage, because the custom component doesn't load in recovery mode. Recovery requires SSH, the File Editor app, or `docker exec`.
 
-**Per-edit backups are restorable via `ha_manage_backup`.** Per-edit auto-backups go to `.ha_mcp_tools_backups/` (at the Home Assistant config root). List, view, restore, and delete them with `ha_manage_backup(scope="edits", ...)`. Full HA snapshot tarballs are separate: create, list, and restore them with `scope="snapshot"`.
+**Per-edit backups are restorable via `ha_manage_backup`.** List, view, restore, and delete them with `ha_manage_backup(scope="edits", ...)`; the list names the folder that holds them (`backup_dir`), which the embedded server keeps at `.ha_mcp/backups/` in the Home Assistant config directory. Full HA snapshot tarballs are separate: create, list, and restore them with `scope="snapshot"`.
 
 **Recommended prerequisites:**
 - Comfort with editing `configuration.yaml` via SSH or File Editor when things go wrong
