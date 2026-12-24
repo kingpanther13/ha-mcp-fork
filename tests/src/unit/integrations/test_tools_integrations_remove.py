@@ -186,8 +186,7 @@ async def test_an_unknown_entry_id_points_the_caller_at_ha_get_integration(
 
     assert error["code"] == "RESOURCE_NOT_FOUND"
     assert "ghost_entry" in error["message"]
-    assert "May indicate" in error["message"]
-    assert "ha_get_integration" in error["message"]
+    assert "ha_get_integration" in error["suggestion"]
 
 
 async def test_a_refused_entry_delete_is_not_reported_as_a_missing_entry(
