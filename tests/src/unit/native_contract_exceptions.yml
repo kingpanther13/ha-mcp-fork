@@ -1004,11 +1004,6 @@ exceptions:
   symbol: core_related
   expr: 'warnings.append(''related unavailable: no automation entity was found for this config id'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/automation_registry_details.py
-  rule: result-prose
-  symbol: repair_validation
-  expr: 'warnings.append(f''validation status unavailable: {e}'')'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/automation_runtime.py
   rule: refusal
   symbol: run_automation_sequence
@@ -2229,6 +2224,11 @@ exceptions:
   symbol: validate_identifier_not_empty
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message or f'{param_name} must be a non-empty, non-whitespace string', suggestions=suggestions or [f'Provide a valid non-empty value for {param_name}'], context=final_context)
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/helpers.py
+  rule: result-prose
+  symbol: note_unread
+  expr: 'warnings.append(f''Could not read {what}: {reason or type(err).__name__}'' + (f'' (Core code: {code})'' if code else ''''))'
+  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/history_coverage.py
   rule: result-prose
   symbol: empty_statistics_warnings
