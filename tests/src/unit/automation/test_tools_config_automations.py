@@ -389,9 +389,7 @@ class TestFullConfigSetAutomationIdKey:
         entity_id = entity_id_of(hass, result["unique_id"])
         assert result["automation_id"] == entity_id
         assert result["entity_id"] == entity_id
-        assert all(
-            "no entity for" not in warning for warning in result.get("warnings", [])
-        )
+        assert not result.get("warnings")
 
     async def test_returned_hash_locks_the_next_write(
         self, tools: AutomationConfigTools

@@ -20,7 +20,11 @@ from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
 from annotatedyaml import SECRET_YAML
-from homeassistant.config import AUTOMATION_CONFIG_PATH, SCRIPT_CONFIG_PATH
+from homeassistant.config import (
+    AUTOMATION_CONFIG_PATH,
+    SCRIPT_CONFIG_PATH,
+    async_hass_config_yaml,
+)
 from homeassistant.const import (
     ATTR_DOMAIN,
     ATTR_SERVICE,
@@ -29,6 +33,7 @@ from homeassistant.const import (
     SERVICE_RELOAD,
 )
 from homeassistant.core import callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.start import async_at_started
 
 from .component_command import ComponentCommand
@@ -141,13 +146,14 @@ def _loaded(hass: HomeAssistant, entity_id: str) -> tuple[str, Any, Any]:
     return domain, entity, _written_config(entity)
 
 
-def scene_parts(entity: Any) -> list[Any]:
-    """The parts of a loaded scene that still know the file they came from: its
-    name and the attributes it sets. None for an integration's scene."""
-    config = getattr(entity, "scene_config", None)
-    if config is None:
-        return []
-    return [config.name, *(state.attributes for state in config.states.values())]
+async def yaml_files(hass: HomeAssistant) -> set[str]:
+    """Every file Core's loader reads for the YAML configuration; none when it
+    cannot be loaded. For scenes, which keep no trace of their file once loaded."""
+    try:
+        config = await async_hass_config_yaml(hass)
+    except HomeAssistantError, FileNotFoundError:
+        return set()
+    return set(_files(config))
 
 
 async def _secret_values(
@@ -180,12 +186,11 @@ async def _read_loaded_secrets(
     hass: HomeAssistant, _event: Event | None = None
 ) -> None:
     """Read the secrets files every loaded automation, script and scene draws on."""
-    files: set[str] = set()
-    for domain in (*_STORAGE, "scene"):
+    files = await yaml_files(hass)
+    for domain in _STORAGE:
         component = hass.data.get(domain)
         for entity in component.entities if component is not None else ():
             files.update(_files(_written_config(entity)))
-            files.update(_files(scene_parts(entity)))
     await _secret_values(hass, files)
 
 

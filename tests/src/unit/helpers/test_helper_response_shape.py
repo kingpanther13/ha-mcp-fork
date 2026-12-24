@@ -323,7 +323,7 @@ class TestUniformResponseShape:
             )
 
         _assert_uniform_shape(result)
-        assert any("has no state" in w for w in result["warnings"])
+        assert any("new_automation_setup_failed" in w for w in result["warnings"])
 
 
 async def _group_tools(

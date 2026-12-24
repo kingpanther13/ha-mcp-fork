@@ -17,17 +17,17 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .component_advice import COMPONENT_INSTALL_HINT
-from .component_api import component_absent
+from .component_api import ask_component, component_absent, core_tool_answer
 from .config_helpers.registry import validate_registry_ids
+from .frontend_text import entity_unavailable_error
 from .helpers import (
-    entity_skipped_error,
     exception_to_structured_error,
     raise_tool_error,
 )
 
 
-def scene_body_problems(
-    config: dict[str, Any], storage_key: Any, action: str
+async def scene_body_problems(
+    client: Any, config: dict[str, Any], storage_key: Any, action: str
 ) -> list[dict[str, Any]]:
     """A config Core would not store as this scene under ``storage_key``.
 
@@ -37,22 +37,16 @@ def scene_body_problems(
     Renaming is remove + create. ``id`` is optional and ``None`` means the
     same as leaving it out, but Core refuses ``None``, so it is dropped.
 
-    A ``platform`` key is refused too: Core then stores the body as a scene
-    platform, loading only the scenes its ``states`` lists, not this scene.
+    Core's scene schema judges the body through the component (``scene_check``):
+    its config API stores a ``platform`` stanza over the scene.
     """
-    problems = []
-    if "platform" in config:
-        problems.append(
-            create_error_response(
-                ErrorCode.VALIDATION_FAILED,
-                "config is one scene, not a 'platform' stanza; Core would store "
-                "it as a list of scenes under this key instead of as this scene",
-                suggestions=["Drop 'platform' and 'states'; pass name and entities"],
-                context={"action": action, "scene_id": storage_key},
-            )
-        )
     if "id" in config and config["id"] is None:
         del config["id"]
+    # A missing name gets a default when the scene is written.
+    verdict = await ask_component(client, "scene_check", config={"name": "", **config})
+    if verdict:
+        core_tool_answer(verdict)
+    problems = []
     if "id" in config and config["id"] != storage_key:
         problems.append(
             create_error_response(
@@ -208,7 +202,7 @@ async def refuse_unactivatable_scene(client: Any, entity_id: str) -> None:
         step = leftover_step(entity_id)
     else:
         step = "Retry once the integration that provides the scene is available"
-    raise_tool_error(entity_skipped_error(entity_id, step))
+    raise_tool_error(await entity_unavailable_error(client, entity_id, step))
 
 
 async def raise_scene_not_storage_error(

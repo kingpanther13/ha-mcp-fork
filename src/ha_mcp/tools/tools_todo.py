@@ -38,9 +38,9 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .component_todo import todo_call, todo_write
+from .frontend_text import entity_unavailable_error
 from .helpers import (
     clearable_value,
-    entity_skipped_error,
     exception_to_structured_error,
     get_entity_state_or_none,
     log_tool_usage,
@@ -132,8 +132,10 @@ class TodoTools:
         nothing yet answers success. Refuse a write up front."""
         if (await self._list_state(entity_id)).get("state") == "unavailable":
             raise_tool_error(
-                entity_skipped_error(
-                    entity_id, "Check the integration that provides the list"
+                await entity_unavailable_error(
+                    self._client,
+                    entity_id,
+                    "Check the integration that provides the list",
                 )
             )
 

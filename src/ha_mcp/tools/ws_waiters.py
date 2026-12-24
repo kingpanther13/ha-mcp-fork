@@ -24,6 +24,7 @@ from ..client.rest_client import (
     HomeAssistantCommandTimeout,
     HomeAssistantConnectionError,
 )
+from .frontend_text import frontend_text, note_not_set_up
 from .helpers import read_or_warn
 
 logger = logging.getLogger(__name__)
@@ -280,27 +281,28 @@ async def verify_entity_registered(
     has none. Core never adds a disabled entry's entity, and an item created again
     under a removed one's id takes over its ``disabled_by``."""
     warnings: list[str] = []
+    domain = entity_id.partition(".")[0]
     registered = await read_or_warn(
         wait_for_entity_registered(client, entity_id),
         None,
         warnings,
         f"{entity_id}'s state",
     )
+    entry = None
     if registered is False:
         entry = await read_or_warn(
-            client._registry_entry(entity_id.partition(".")[0], entity_id),
+            client._registry_entry(domain, entity_id),
             None,
             warnings,
             f"{entity_id}'s registry entry",
         )
-        disabled = (
-            " because it is disabled in the entity registry; enable it with "
-            f"ha_set_entity(entity_id='{entity_id}', enabled=True)"
-        )
-        why = disabled if entry and entry.get("disabled_by") else " yet"
-        warnings.append(f"{entity_id} has no state{why}")
+    if entry and entry.get("disabled_by"):
+        key = "ui.dialogs.entity_registry.editor.entity_disabled"
+        warnings.append(f"{entity_id}: {await frontend_text(client, key)}")
     if warnings:
         response.setdefault("warnings", []).extend(warnings)
+    elif registered is False:
+        await note_not_set_up(client, response, domain)
 
 
 async def verify_entity_removed(

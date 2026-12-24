@@ -184,32 +184,37 @@ async def test_an_option_the_tool_writes_changes_what_the_entity_does(
     assert received == case.received
 
 
-@pytest.mark.parametrize(
-    ("code", "said"), [("12", "^[0-9]{4}$"), (1234, "expected string")]
-)
 async def test_what_the_lock_says_against_a_code_is_a_warning(
-    hass: HomeAssistant, tools: EntityTools, code: str | int, said: str
+    hass: HomeAssistant, tools: EntityTools
 ) -> None:
     """Core stored it and answered success; the lock then refused to unlock."""
+    entity_id = await _add(hass, "lock")
+
+    result = await tools.ha_set_entity(
+        entity_id=entity_id, options={"lock": {"default_code": "12"}}
+    )
+
+    [warning] = result["warnings"]
+    assert "^[0-9]{4}$" in warning
+
+
+@pytest.mark.parametrize("code", ["1234", 1234])
+async def test_a_code_the_lock_takes_needs_no_note(
+    hass: HomeAssistant,
+    tools: EntityTools,
+    entity_registry: er.EntityRegistry,
+    code: str | int,
+) -> None:
+    """Core stores a number as given, and every use of the lock then failed."""
     entity_id = await _add(hass, "lock")
 
     result = await tools.ha_set_entity(
         entity_id=entity_id, options={"lock": {"default_code": code}}
     )
 
-    [warning] = result["warnings"]
-    assert said in warning
-
-
-async def test_a_code_the_lock_takes_needs_no_note(
-    hass: HomeAssistant, tools: EntityTools
-) -> None:
-    entity_id = await _add(hass, "lock")
-
-    result = await tools.ha_set_entity(
-        entity_id=entity_id, options={"lock": {"default_code": "1234"}}
-    )
-
+    assert stored_entry(entity_registry, entity_id).options["lock"] == {
+        "default_code": "1234"
+    }
     assert not {"warnings", "options_not_checked"} & result.keys()
 
 

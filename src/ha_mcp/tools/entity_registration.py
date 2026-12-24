@@ -16,9 +16,11 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .component_config_reads import fetch_entity_lookup_via_component
+from .frontend_text import note_not_set_up
 from .helpers import (
     exception_to_structured_error,
     extract_tool_error_message,
+    note_unread,
     raise_tool_error,
     step_error,
 )
@@ -254,18 +256,6 @@ async def activate_scene(
         response["activation_error"] = step_error(failed)
 
 
-def note_no_entity(
-    result: dict[str, Any], domain: str, storage_key: str, failed: str = ""
-) -> None:
-    """Warn that a saved config has no entity, so every step on it was skipped;
-    ``failed`` is why the lookup itself failed."""
-    why = f" ({failed})" if failed else ""
-    result.setdefault("warnings", []).append(
-        f"Saved, but no entity for {domain} '{storage_key}' was found{why}, so what "
-        "the call asked for beyond saving was not done"
-    )
-
-
 async def post_write_entity(
     client: Any,
     storage_key: str,
@@ -280,7 +270,8 @@ async def post_write_entity(
     """Resolve the entity for the post-write steps (wait, category, activate).
 
     With none of them requested this returns None without a lookup. When no
-    entity is found, a warning in ``result`` says so, and a requested activation is reported as ``activated: False``.
+    entity is found, a warning in ``result`` says so, and a requested activation
+    is reported as ``activated: False``.
     ``<domain>.<bare caller id>`` stands in, without a warning, only when the
     caller's id resolved to another storage key before the write: only the
     script write passes ``caller_id``, takes that key from the registry entry
@@ -292,7 +283,7 @@ async def post_write_entity(
     storage_key = storage_key.removeprefix(f"{domain}.")
     bare_id = (caller_id or storage_key).removeprefix(f"{domain}.")
     fallback = f"{domain}.{bare_id}" if bare_id != storage_key else None
-    lookup_error = ""
+    unread: Exception | None = None
     try:
         # With a wait, the lookup also gets the state wait's budget on top of
         # its own; after a hit the state wait still runs its full budget.
@@ -306,16 +297,18 @@ async def post_write_entity(
         logger.warning(
             "Post-write registry read for %s.%s failed: %r", domain, storage_key, exc
         )
-        entity_id = None
-        lookup_error = repr(exc)
+        entity_id, unread = None, exc
     except ToolError as failed:
         # The component failed the read after Core saved the config: the write
         # stands and the steps that need the entity are skipped.
-        entity_id = None
-        lookup_error = extract_tool_error_message(failed)
+        entity_id, unread = None, failed
     entity_id = entity_id or fallback
     if entity_id is None:
-        note_no_entity(result, domain, storage_key, lookup_error)
+        if unread:
+            warnings = result.setdefault("warnings", [])
+            note_unread(warnings, f"the entity of {domain} '{storage_key}'", unread)
+        else:
+            await note_not_set_up(client, result, domain)
         if activate:
             result["activated"] = False
     return entity_id

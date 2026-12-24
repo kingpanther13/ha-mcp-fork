@@ -103,7 +103,7 @@ async def test_set_automation_whose_entity_never_appears_warns_not_yet_queryable
         result = await tools.ha_config_set_automation(config=AUTOMATION)
 
     assert result["success"] is True
-    assert any("has no state" in w for w in result["warnings"]), result
+    assert any("new_automation_setup_failed" in w for w in result["warnings"]), result
 
 
 @WAITS

@@ -21,10 +21,10 @@ from .coercion import JSON_STRING_COERCION
 from .component_advice import raise_component_unusable
 from .component_api import get_component_caps
 from .core_release_analysis import core_release_analysis
+from .frontend_text import entity_unavailable_error
 from .helpers import (
     core_error_message,
     core_refusal_fields,
-    entity_skipped_error,
     exception_to_structured_error,
     extract_structured_error_reason,
     extract_tool_error_message,
@@ -479,7 +479,8 @@ class UpdateTools:
                 continue
             if now["state"] == "unavailable":
                 results.append(
-                    entity_skipped_error(
+                    await entity_unavailable_error(
+                        self._client,
                         row["entity_id"],
                         "Its integration is not loaded: check it under Settings > "
                         "Devices & services"

@@ -830,7 +830,9 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             )
 
         raise_problems(
-            scene_body_problems(transformed_config, original_id, "python_transform")
+            await scene_body_problems(
+                self._client, transformed_config, original_id, "python_transform"
+            )
             + await category_problems(self._client, category)
         )
         self._prune_scene_metadata(transformed_config, resolved_id)
@@ -997,7 +999,9 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 )
         # These input refusals (entity-form create, missing hash, body,
         # category, captures) come in one response.
-        problems += scene_body_problems(config_dict, resolved_id, "set")
+        problems += await scene_body_problems(
+            self._client, config_dict, resolved_id, "set"
+        )
         problems += await category_problems(self._client, effective_category)
         captured = await read_captures(
             self._client, capture_entities or [], capture_devices or [], problems

@@ -19,6 +19,10 @@ server uses them only when the component's version equals its own.
   ``ha_mcp_tools/lock_option_check`` — Core's assistants and stored exposure
   settings, the checks of Core's own settings tool on a sensor's options, and a
   lock's own check of a default code. See ``entity_settings.py``.
+* ``ha_mcp_tools/frontend_text`` — a text of the installed frontend by its key.
+  See ``frontend_text.py``.
+* ``ha_mcp_tools/scene_check`` — Core's scene schema run on one scene's body. See
+  ``scene_editor.py``.
 * ``ha_mcp_tools/overview`` — returns in one call the in-process reads
   ``ha_get_overview`` assembles: Core's states, the service names, and the entity and
   area registry rows, each entity with the name and area Core resolves.
@@ -369,6 +373,7 @@ from .. import (
     file_ops,
     flow_outline,
     flow_step,
+    frontend_text,
     helper_collections,
     helpers_page,
     history_page,
@@ -435,6 +440,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     file_ops,
     flow_outline,
     flow_step,
+    frontend_text,
     helper_collections,
     helpers_page,
     history_page,

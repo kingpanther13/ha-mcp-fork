@@ -446,7 +446,7 @@ async def test_describe_unknown_card_type_lists_the_real_ones(
 
     assert "VALIDATION_INVALID_PARAMETER" in str(err.value)
     assert "tile" in str(err.value)
-    assert "No definition was found" in str(err.value)
+    assert "Unknown type encountered: tyle" in str(err.value)
 
 
 async def test_describe_while_the_index_builds_says_retry(

@@ -77,7 +77,7 @@ from .config_write_helpers import (
     reject_malformed_config,
     transform_config,
 )
-from .entity_registration import note_no_entity
+from .frontend_text import note_not_set_up
 from .helpers import (
     bp_warnings_suggestion,
     exception_to_structured_error,
@@ -1103,7 +1103,7 @@ class AutomationConfigTools:
         _sync_post_write_automation_result(result, resolved_entity_id)
 
         if result.get("entity_not_verified"):
-            note_no_entity(result, "automation", config_id)
+            await note_not_set_up(self._client, result, "automation")
             result.pop("entity_not_verified", None)
 
         if wait and resolved_entity_id:

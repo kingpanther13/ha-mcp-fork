@@ -52,7 +52,7 @@ def _raise_describe_error(result: dict[str, Any], card_type: str | None) -> NoRe
         raise_tool_error(
             create_error_response(
                 ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"No definition was found for card type '{card_type}'.",
+                result.get("error_text") or f"{error}: {card_type}",
                 suggestions=[
                     f"Use one of: {', '.join(known)}"
                     if known

@@ -737,19 +737,6 @@ def note_unread(warnings: list[str], what: str, err: Exception) -> None:
     )
 
 
-def entity_skipped_error(entity_id: str, suggestion: str) -> dict[str, Any]:
-    """The refusal of a service call on an unavailable entity, to raise or to list
-    for one of several: Core's service skips it and still answers success."""
-    error = create_error_response(
-        ErrorCode.ENTITY_UNAVAILABLE,
-        f"{entity_id} is unavailable; Home Assistant's services skip an "
-        "unavailable entity, so nothing was sent",
-        context={"entity_id": entity_id},
-        suggestions=[suggestion],
-    )
-    return error
-
-
 def step_error(err: Exception) -> dict[str, Any]:
     """The error of a step beside a write that landed, for a field of its reply."""
     body = structured_error_body(err) or exception_to_structured_error(

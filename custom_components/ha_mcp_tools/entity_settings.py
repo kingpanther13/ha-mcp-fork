@@ -106,7 +106,7 @@ def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
         return {"refusal": None, "checked": []}
     try:
         lock.add_default_code({"code": code})
-    except (ServiceValidationError, TypeError) as err:  # TypeError: a number
+    except ServiceValidationError as err:
         return {"refusal": str(err), "checked": ["default_code"]}
     return {"refusal": None, "checked": ["default_code"]}
 

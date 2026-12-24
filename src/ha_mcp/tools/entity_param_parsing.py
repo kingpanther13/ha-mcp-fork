@@ -139,6 +139,11 @@ def _parse_options_param(
                     parameter="options",
                 )
             )
+        # The settings dialog sends a code as text. Core stores a number as given,
+        # and every use of the lock or alarm panel then fails on it.
+        for values in parsed_opts.values():
+            if isinstance(values, dict) and type(values.get("default_code")) is int:
+                values["default_code"] = str(values["default_code"])
         return parsed_opts
     return None
 

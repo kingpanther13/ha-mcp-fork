@@ -505,7 +505,7 @@ async def test_a_scene_created_again_under_a_disabled_ones_id_is_named_disabled(
 ) -> None:
     """Core gives a scene created again under a removed scene's id the removed
     entry's ``disabled_by`` back and never adds a disabled entry's entity: the
-    wait's warning names the step to enable it, not a moment to wait."""
+    wait's warning says it is disabled, not to wait."""
     await _disabled_scene(hass, {"input_boolean.tv": {"state": "off"}})
     tools = ConfigSceneTools(core_client)
     await tools.ha_config_remove_scene(scene_id="movie_night")
@@ -518,8 +518,7 @@ async def test_a_scene_created_again_under_a_disabled_ones_id_is_named_disabled(
     )
 
     assert result["success"] is True
-    step = "ha_set_entity(entity_id='scene.film_night', enabled=True)"
-    assert any("is disabled" in w and step in w for w in result["warnings"])
+    assert "scene.film_night: entity_disabled" in result["warnings"]
 
 
 async def _write_losing_the_state(
@@ -564,7 +563,7 @@ async def test_an_enabled_scene_late_to_get_a_state_is_not_named_disabled(
     core_client: HomeAssistantClient,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """An enabled scene whose state is not there within the wait keeps the
+    """An enabled scene whose state is not there within the wait gets the
     plain wait warning: nothing points it at a step it does not need."""
     await _scene(hass, {"input_boolean.tv": {"state": "off"}})
     _short_wait(monkeypatch)
@@ -572,7 +571,7 @@ async def test_an_enabled_scene_late_to_get_a_state_is_not_named_disabled(
     result = await _write_losing_the_state(hass, core_client, lambda: None)
 
     assert result["success"] is True
-    assert any("has no state" in w for w in result["warnings"]), result
+    assert any("new_automation_setup_failed" in w for w in result["warnings"]), result
     assert not any("is disabled" in w for w in result["warnings"])
 
 
@@ -582,7 +581,7 @@ async def test_a_registry_error_after_the_wait_keeps_the_write_and_its_warning(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Core answers the registry read that picks the warning with an error:
-    the write that landed still succeeds, with the plain wait warning."""
+    the write that landed still succeeds and names that error."""
     await _scene(hass, {"input_boolean.tv": {"state": "off"}})
     _short_wait(monkeypatch)
 
@@ -594,8 +593,7 @@ async def test_a_registry_error_after_the_wait_keeps_the_write_and_its_warning(
         )
 
     assert result["success"] is True
-    assert any("has no state" in w for w in result["warnings"]), result
-    assert not any("is disabled" in w for w in result["warnings"])
+    assert any("registry unavailable" in w for w in result["warnings"]), result
 
 
 @pytest.mark.parametrize("mode", _WRITE_MODES)

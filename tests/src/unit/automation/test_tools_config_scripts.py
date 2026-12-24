@@ -93,7 +93,7 @@ async def test_wait_follows_a_renamed_script_to_its_current_entity(
     assert result["success"] is True
     waited.assert_awaited_once_with(core_client, renamed)
     assert result["entity_id"] == renamed
-    assert not any("has no state" in w for w in result.get("warnings", []))
+    assert not result.get("warnings")
 
 
 async def test_a_write_by_a_renamed_scripts_entity_id_updates_it(
@@ -182,7 +182,7 @@ async def test_unqueryable_script_is_saved_with_a_warning(
     )
 
     assert result["success"] is True
-    assert any("has no state" in w for w in result["warnings"])
+    assert any("entity_disabled" in w for w in result["warnings"])
     assert (await stored_scripts(hass))[KEY]["sequence"] == NEW_SEQUENCE
 
 

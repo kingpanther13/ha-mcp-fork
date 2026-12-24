@@ -1777,8 +1777,8 @@ exceptions:
 - path: src/ha_mcp/tools/dashboard_card_describe.py
   rule: refusal
   symbol: _raise_describe_error
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"No definition was found for card type ''{card_type}''.", suggestions=[f"Use one of: {'', ''.join(known)}" if known else "Check the type''s spelling and that its resource loads"], context=context)'
-  reason: Refuses against the card types the installed frontend and the dashboard resources define; Core never sees a card type.
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, result.get(''error_text'') or f''{error}: {card_type}'', suggestions=[f"Use one of: {'', ''.join(known)}" if known else "Check the type''s spelling and that its resource loads"], context=context)'
+  reason: 'Refuses in the words of the frontend''s own error card for the type; Core never sees a card type.'
 - path: src/ha_mcp/tools/dashboard_edit_errors.py
   rule: result-prose
   symbol: raise_unverified_replacement
@@ -1929,11 +1929,6 @@ exceptions:
   symbol: script_entity_or_warning
   expr: 'warnings.append(f''{failure} for {script_id}: {e}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/entity_registration.py
-  rule: result-prose
-  symbol: note_no_entity
-  expr: result.setdefault('warnings', []).append(f"Saved, but no entity for {domain} '{storage_key}' was found{why}, so what the call asked for beyond saving was not done")
-  reason: Core's config write answers before the reload, so it cannot say that the item got no entity and the category, wait or activation was dropped.
 - path: src/ha_mcp/tools/entity_registry_reads.py
   rule: result-prose
   symbol: resolve_by_unique_id
@@ -2259,11 +2254,6 @@ exceptions:
   symbol: note_unread
   expr: 'warnings.append(f''Could not read {what}: {reason or type(err).__name__}'' + (f'' (Core code: {code})'' if code else ''''))'
   reason: Names the read that failed and passes on Home Assistant's error and code; the one text for every read an answer does without.
-- path: src/ha_mcp/tools/helpers.py
-  rule: result-prose
-  symbol: entity_skipped_error
-  expr: 'create_error_response(ErrorCode.ENTITY_UNAVAILABLE, f"{entity_id} is unavailable; Home Assistant''s services skip an unavailable entity, so nothing was sent", context={''entity_id'': entity_id}, suggestions=[suggestion])'
-  reason: Core's services skip an unavailable entity and still answer success (#3176), so there is no refusal to pass on.
 - path: src/ha_mcp/tools/history_coverage.py
   rule: result-prose
   symbol: empty_statistics_warnings
@@ -2819,11 +2809,6 @@ exceptions:
   symbol: raise_scene_not_storage_error
   expr: 'create_error_response(ErrorCode.CONFIG_NOT_FOUND, f"{_lead(core)}Scene ''{entity_id}'' {status} has no editable Home Assistant storage configuration.{platform_note}", suggestions=suggestions, context={''scene_id'': scene_id, ''platform'': platform})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/scene_checks.py
-  rule: refusal
-  symbol: scene_body_problems
-  expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, "config is one scene, not a ''platform'' stanza; Core would store it as a list of scenes under this key instead of as this scene", suggestions=["Drop ''platform'' and ''states''; pass name and entities"], context={''action'': action, ''scene_id'': storage_key})'
-  reason: 'HA-MCP write safeguard: Core stores a body with a platform key over the scene and then loads no scene under its key.'
 - path: src/ha_mcp/tools/script_sequence_run.py
   rule: refusal
   symbol: _guard_actions
@@ -5684,11 +5669,6 @@ exceptions:
   symbol: <module>
   expr: _FIELDS_IN_CONFIG_TOOLS = frozenset({'ha_config_set_helper'})
   reason: HA-MCP's own tool names.
-- path: src/ha_mcp/tools/ws_waiters.py
-  rule: result-prose
-  symbol: verify_entity_registered
-  expr: warnings.append(f'{entity_id} has no state{why}')
-  reason: Reports the state HA-MCP waited for after a write; Core answers the write before the reload that adds the entity.
 - path: src/ha_mcp/tools/zone_home.py
   rule: result-prose
   symbol: set_home_zone

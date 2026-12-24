@@ -19,7 +19,7 @@ from ..client.rest_client import (
     HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
-from .entity_registration import note_no_entity
+from .frontend_text import frontend_text, note_not_set_up
 from .helpers import (
     exception_to_structured_error,
     note_unread,
@@ -151,7 +151,12 @@ async def apply_runtime_state(
             response["enabled_applied"] = False
         if run_actions:
             response["actions_triggered"] = False
-        note_no_entity(response, "automation", target or str(response.get("unique_id")))
+        if response.get("action") in _STANDALONE_RUNTIME_ACTIONS:
+            key = "ui.panel.lovelace.warning.entity_not_found"
+            missing = await frontend_text(client, key, entity=str(target))
+            response.setdefault("warnings", []).append(missing)
+        else:
+            await note_not_set_up(client, response, "automation")
         return None
     if enabled is not None:
         await _apply_enabled_state(

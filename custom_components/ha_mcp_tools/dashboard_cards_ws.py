@@ -26,6 +26,16 @@ def _no_definitions() -> dict[str, Any]:
     return {"success": False, "error": error}
 
 
+async def _frontend_error(hass: HomeAssistant, card_type: str) -> str | None:
+    """What the frontend's own error card says of a card of this type."""
+    config = {"views": [{"cards": [{"type": card_type}]}]}
+    for warning in await cd.async_card_warnings(hass, config):
+        _, shown, text = warning.partition(f"({card_type}): ")
+        if shown:
+            return text
+    return None
+
+
 async def _describe(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     definitions = await cd.async_get_definitions(hass, timeout=cd.CARD_WORK_SECONDS)
     if definitions is None:
@@ -62,11 +72,13 @@ async def _describe(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
             return {
                 "success": False,
                 "error": "custom_card_not_inspected",
+                "error_text": await _frontend_error(hass, card_type),
                 "custom_status": status,
             }
         return {
             "success": False,
             "error": "unknown_card_type",
+            "error_text": await _frontend_error(hass, card_type),
             "card_types": [c["type"] for c in card_types],
         }
     return {"success": True, **described}

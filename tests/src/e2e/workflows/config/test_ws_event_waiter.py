@@ -6,7 +6,7 @@ for entity registration after their write. On a slow HA instance the poll
 sometimes timed out before the entity hydrated, surfacing a soft-failure
 warning in the tool response:
 
-    "input_number.foo has no state yet"
+    "input_number.foo timed out yet"
 
 The fix routes ``ws_waiters.wait_for_entity_registered`` (and siblings)
 through a WebSocket ``state_changed`` / ``entity_registry_updated``
@@ -46,7 +46,7 @@ class TestWsEventWaiter:
         self, mcp_client, cleanup_tracker
     ):
         """A successful create on the test HA must not surface the
-        "has no state" warning. That warning was the failure mode
+        "timed out" warning. That warning was the failure mode
         that motivated #1152 — its presence here would mean the WS waiter
         timed out."""
         create_result = await mcp_client.call_tool(
@@ -64,11 +64,11 @@ class TestWsEventWaiter:
         cleanup_tracker.track("input_number", entity_id)
 
         warnings = data.get("warnings") or []
-        # "has no state" is the exact substring the helper tools
+        # "timed out" is the exact substring the helper tools
         # (config_helpers/create.py, config_helpers/update.py) emit when the inline wait_for_entity_registered call timed out
-        # (search the source for "has no state" to find the emit sites).
+        # (search the source for "timed out" to find the emit sites).
         # Its presence here means the WS waiter timed out.
-        offending = [w for w in warnings if "has no state" in str(w)]
+        offending = [w for w in warnings if "timed out" in str(w)]
         assert not offending, (
             f"WS-event waiter regression: helper create surfaced "
             f"soft-failure warnings: {offending} (full response: {data})"
@@ -103,7 +103,7 @@ class TestWsEventWaiter:
             cleanup_tracker.track("input_boolean", entity_id)
             created.append(entity_id)
             warnings = data.get("warnings") or []
-            offending = [w for w in warnings if "has no state" in str(w)]
+            offending = [w for w in warnings if "timed out" in str(w)]
             assert not offending, (
                 f"Soft-failure warning on iteration {i} for {entity_id}: {offending}"
             )

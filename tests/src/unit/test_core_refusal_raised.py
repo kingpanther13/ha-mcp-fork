@@ -399,7 +399,7 @@ async def test_an_event_core_refuses_keeps_its_code(
     assert body["ha_error_code"] == refused.value.code
 
 
-async def test_a_raw_render_without_a_verdict_does_not_blame_the_connection(
+async def test_a_raw_render_reports_its_error_with_report_errors_off(
     core_client: HomeAssistantClient,
 ) -> None:
     body = await rejected_call_body(
@@ -409,7 +409,4 @@ async def test_a_raw_render_without_a_verdict_does_not_blame_the_connection(
         )
     )
 
-    assert body["error"]["code"] == "TIMEOUT_OPERATION"
-    assert "report_errors=true" in body["error"]["message"]
-    assert "timeout_seconds" not in body
-    assert "connection" not in str(body["error"]).lower()
+    assert "ZeroDivisionError" in body["error"]["message"]

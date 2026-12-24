@@ -402,9 +402,9 @@ class TestSceneLifecycle:
             )
         assert create_data.get("success") is True, f"Scene create failed: {create_data}"
         # No skipped-steps warning means the resolver found the real entity_id;
-        # no 'has no state' warning means wait=True saw it queryable.
+        # no 'timed out' warning means wait=True saw it queryable.
         assert not any(
-            "has no state" in w.lower() or "skipped" in w.lower()
+            "timed out" in w.lower() or "skipped" in w.lower()
             for w in create_data.get("warnings", [])
         ), f"No queryable entity for {scene_id}; create_data={create_data}"
 
@@ -445,7 +445,7 @@ class TestSceneLifecycle:
             f"Transform failed: {transform_data}"
         )
         assert not any(
-            "has no state" in w.lower() or "skipped" in w.lower()
+            "timed out" in w.lower() or "skipped" in w.lower()
             for w in transform_data.get("warnings", [])
         ), f"No queryable entity on transform path; transform_data={transform_data}"
 
