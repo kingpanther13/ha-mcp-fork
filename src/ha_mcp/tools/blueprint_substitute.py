@@ -1,11 +1,10 @@
 """Rendering a blueprint plus its inputs into a standalone config.
 
-``blueprint/substitute`` is the single core command behind two user-facing
-shapes: ``ha_manage_blueprints(action="substitute")``, which returns the
-rendered config and writes nothing, and ``ha_config_set_automation(
-take_control_of_blueprint=True)``, which renders an existing blueprint
-automation and saves the result over itself. Both go through here so the
-frame and the failure classification stay identical.
+``ha_manage_blueprints(action="substitute")`` returns Core's
+``blueprint/substitute`` answer and writes nothing.
+``take_control_of_blueprint=True`` of the automation and script set tools
+renders an existing item as Core runs it, through the component, and saves the
+result over it. Both classify Core's failures here.
 """
 
 from __future__ import annotations
@@ -16,7 +15,10 @@ from typing import Any, NamedTuple, NoReturn
 from ..error_wording import blueprint_missing_input, blueprint_not_loaded
 from ..errors import ErrorCode, create_error_response
 from .blueprint_write import error_code, error_text
+from .component_advice import COMPONENT_INSTALL_HINT
+from .component_api import ask_component, component_absent
 from .helpers import raise_tool_error
+from .no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -35,10 +37,11 @@ class TakenControl(NamedTuple):
 
 
 def raise_substitute_failure(
-    domain: str, path: str, response: dict[str, Any]
+    domain: str, path: str, response: dict[str, Any], kind: str = ""
 ) -> NoReturn:
-    """Map a failed ``blueprint/substitute`` onto a structured error.
+    """Map Core's failure to render a blueprint onto a structured error.
 
+    ``kind`` is Core's exception, which the component names. Over WebSocket
     Core answers a blueprint it cannot render with ``unknown_error`` whatever
     the cause, so under that code the wording tells the causes apart
     (``error_wording``). ``invalid_format`` is Core refusing the request
@@ -51,7 +54,7 @@ def raise_substitute_failure(
     if core_code == "invalid_format":
         code = ErrorCode.VALIDATION_INVALID_PARAMETER
         suggestions: list[str] = []
-    elif blueprint_missing_input(lowered):
+    elif kind == "MissingInput" or blueprint_missing_input(lowered):
         code = ErrorCode.VALIDATION_FAILED
         suggestions = [
             (
@@ -60,7 +63,7 @@ def raise_substitute_failure(
             ),
             "Pass every required input in the input dict",
         ]
-    elif blueprint_not_loaded(lowered):
+    elif kind == "FailedToLoad" or blueprint_not_loaded(lowered):
         code = ErrorCode.RESOURCE_NOT_FOUND
         suggestions = [
             (
@@ -138,20 +141,16 @@ def _blueprint_reference(config: dict[str, Any]) -> tuple[str, dict[str, Any]] |
     return path, blueprint_input if isinstance(blueprint_input, dict) else {}
 
 
-async def take_control_config(
+async def without_blueprint(
     client: Any, domain: str, identifier: str, current_config: dict[str, Any]
 ) -> tuple[dict[str, Any], str]:
     """Render a blueprint-backed config into the standalone config that replaces it.
 
     Returns ``(config, blueprint_path)`` -- the caller reports the path as what
     the config no longer references, so it is read here rather than by each
-    tool re-deriving it.
-
-    Mirrors the frontend's "Take control" (``ha-automation-editor``'s
-    ``_takeControl``): the substituted config wins every key except ``id``,
-    ``alias`` and ``description``, which carry over from the original so the
-    entity keeps its identity and name. ``mode`` deliberately does NOT carry
-    over -- it belongs to the blueprint's own rendered output.
+    tool re-deriving it. Through the component the config is the one Core runs
+    for the item, so the keys it sets beside ``use_blueprint`` (``mode``,
+    ``trace``, ...) stay.
     """
     # The two set tools name their target differently; a suggestion naming the
     # wrong one cannot be run as written, which is exactly when the caller
@@ -176,19 +175,48 @@ async def take_control_config(
             )
         )
     path, blueprint_input = reference
+    rendered = await ask_component(
+        client, "blueprint_render", domain=domain, config=current_config
+    )
+    if rendered is None:
+        taken = await take_control_config(
+            client, domain, path, blueprint_input, current_config
+        )
+    elif "error" in rendered:
+        raise_substitute_failure(domain, path, rendered, rendered["error_type"])
+    else:
+        taken = rendered["config"]
+    logger.debug("took control of %s %s from blueprint %s", domain, identifier, path)
+    return taken, path
 
-    substituted = await substitute_blueprint(client, domain, path, blueprint_input)
 
-    # The substituted config is authoritative for the logic; identity and the
-    # human-facing labels come from the config being replaced.
-    taken: dict[str, Any] = dict(substituted)
+@no_component_only
+async def take_control_config(
+    client: Any,
+    domain: str,
+    path: str,
+    blueprint_input: dict[str, Any],
+    current_config: dict[str, Any],
+) -> dict[str, Any]:
+    """What the frontend's "Take control" keeps: Core's rendering of the
+    blueprint, with the item's own identity and labels."""
+    taken = dict(await substitute_blueprint(client, domain, path, blueprint_input))
     taken.pop("use_blueprint", None)
     for key in ("id", "alias", "description"):
         value = current_config.get(key)
         if value is not None:
             taken[key] = value
-    logger.debug("took control of %s %s from blueprint %s", domain, identifier, path)
-    return taken, path
+    return taken
+
+
+def report_taken_control(client: Any, response: dict[str, Any], path: str) -> None:
+    """Name the blueprint a config was detached from, and what needs the component."""
+    response["took_control_of_blueprint"] = path
+    if component_absent(client):
+        response.setdefault("warnings", []).append(
+            "Settings it had beside the blueprint, such as its mode, are kept only "
+            f"with the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}"
+        )
 
 
 def validate_write_modes(

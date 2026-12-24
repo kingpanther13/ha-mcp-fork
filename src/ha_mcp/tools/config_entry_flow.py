@@ -25,13 +25,13 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from ..redaction import placeholder_option_keys
 from .component_flow import flow_outline, steps_after
+from .config_entry_flow_errors import _parse_flow_api_error
 from .config_entry_flow_form import MISSING, _rejected_on_submit, shown_value
 from .config_entry_flow_introspect import (
     _FlowType,
     abort_failed_flow_type_only,
 )
 from .helpers import raise_tool_error
-from .ignored_entries import refuse_ignored_entry
 
 logger = logging.getLogger(__name__)
 
@@ -53,22 +53,6 @@ _RESTORE_REASON_MESSAGES: dict[OptionsRestoreReason, str] = {
     "validation_failed": "Home Assistant rejected the restored options as invalid",
     "flow_aborted": "Home Assistant aborted the options restore",
 }
-# These are diagnostic labels, not an allowlist of restorable fields. Arbitrary
-# snapshot keys and HA error payloads may contain values and must not be echoed.
-_SAFE_RESTORE_FIELD_NAMES = frozenset(
-    {
-        "additional_options",
-        "availability",
-        "availability_template",
-        "device_class",
-        "icon",
-        "name",
-        "state",
-        "state_class",
-        "template_type",
-        "unit_of_measurement",
-    }
-)
 
 
 class OptionsFlowError(HomeAssistantError):
@@ -89,15 +73,9 @@ class OptionsFlowError(HomeAssistantError):
         fields: tuple[str, ...] = (),
     ) -> None:
         self.reason = reason
-        self.fields = tuple(
-            sorted(
-                field
-                for field in set(fields)
-                if all(
-                    segment in _SAFE_RESTORE_FIELD_NAMES for segment in field.split(".")
-                )
-            )
-        )
+        # Option names, from the snapshot or Core's form errors; never a value.
+        # Core files an error of the whole form under "base".
+        self.fields = tuple(sorted(set(fields) - {"base"}))
         if reason is not None:
             message = self.reason_messages[reason]
             if self.fields:
@@ -182,6 +160,7 @@ class _OptionsFlowProgress:
                 # without applying it; say so rather than refusing nameless.
                 self.apply_status = "not_applied"
                 self.reason = "validation_failed"
+                self.fields = tuple(_parse_flow_api_error(err)["field_errors"])
             raise
         self.record_reply(result)
         return result
@@ -398,15 +377,16 @@ async def _menu_branch_from_snapshot(
 def _snapshot_answers(step: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """The snapshot's values for the fields a form declares.
 
-    A field the snapshot does not hold is left out, which is how a form
-    clears it; a required one goes back as the form shows it.
+    A field the snapshot does not hold, or holds as null (threshold stores an
+    unset limit so), is left out, which is how a form clears it; a required one
+    goes back as the form shows it.
     """
     answers: dict[str, Any] = {}
     for declared in step.get("data_schema") or []:
         name = declared.get("name") if isinstance(declared, dict) else None
         if not isinstance(name, str):
             continue
-        if name in config:
+        if config.get(name) is not None:
             answers[name] = config[name]
         elif not declared.get("required"):
             continue
@@ -710,27 +690,11 @@ async def _restore_config_entry_options(
     refuse_component_entry(
         actual_domain, action="change the options of", entry_id=entry_id
     )
-    refuse_ignored_entry(
-        config_entry, action="change the options of", entry_id=entry_id
-    )
 
     flow_result = await client.start_options_flow(entry_id)
-    flow_id = flow_result.get("flow_id")
-    progress.flow_id = flow_id
+    progress.flow_id = flow_id = flow_result["flow_id"]
     if flow_result.get("type") == _FlowType.CREATE_ENTRY:
         progress.apply_status = "applied"
-
-    if not flow_id:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.SERVICE_CALL_FAILED,
-                "Failed to start options flow",
-                suggestions=[
-                    "Check that the entry supports options (supports_options=true)"
-                ],
-                context={"entry_id": entry_id, "details": flow_result},
-            )
-        )
 
     try:
         progress.start(flow_result)

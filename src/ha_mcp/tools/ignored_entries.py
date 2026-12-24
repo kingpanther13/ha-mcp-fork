@@ -5,16 +5,19 @@ Core's ``supports_options`` and ``supports_reconfigure`` ask only the domain's
 flow handler, never ``source``. The frontend lists ignored entries apart, with
 only a stop-ignoring action. ``ha_get_integration`` returns Core's row as it is;
 ``ha_search`` opens no options flow of an ignored entry. Core's own flow tools
-refuse to start either flow; its REST endpoints do not, so the writes that use
-those refuse it here.
+refuse to start either flow; its REST endpoints, which start one without the
+component, do not, so it is refused here. An options restore opens no flow for
+one: Core never lets its options change from the empty ones its snapshot holds.
 """
 
 from typing import Any
 
 from ..errors import ErrorCode, create_error_response
 from .helpers import raise_tool_error
+from .no_component import no_component_only
 
 
+@no_component_only
 def normalize_ignored_entry(entry: dict[str, Any]) -> None:
     """Report an ignored entry as having no options or reconfigure flow."""
     if entry.get("source") == "ignore":
@@ -22,6 +25,7 @@ def normalize_ignored_entry(entry: dict[str, Any]) -> None:
         entry["supports_reconfigure"] = False
 
 
+@no_component_only
 def refuse_ignored_entry(entry: dict[str, Any], *, action: str, entry_id: str) -> None:
     """Refuse ``action``, which starts a flow, on an ignored entry."""
     if entry.get("source") != "ignore":

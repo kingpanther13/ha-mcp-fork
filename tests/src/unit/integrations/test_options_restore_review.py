@@ -45,7 +45,7 @@ FORM = probatio.Schema(
         probatio.Optional("additional_options"): section(
             probatio.Schema({}), {"collapsed": True}
         ),
-        probatio.Optional("secret_marker_section"): section(probatio.Schema({})),
+        probatio.Optional("other_section"): section(probatio.Schema({})),
     }
 )
 
@@ -72,8 +72,8 @@ class _ReviewOptionsFlow(OptionsFlow):
             if scenario == "validation":
                 errors = {
                     "additional_options.availability": "secret-marker-error",
-                    "additional_options.secret_marker_leaf": "secret-marker-error",
-                    "secret_marker_section.availability": "secret-marker-error",
+                    "additional_options.leaf": "secret-marker-error",
+                    "other_section.availability": "secret-marker-error",
                 }
             return self.async_show_form(
                 step_id="init", data_schema=FORM, errors=errors, last_step=True
@@ -142,7 +142,7 @@ async def _cancel_during_submit(client: HomeAssistantClient, entry_id: str) -> N
 
 
 @pytest.mark.parametrize("scenario", ["unsupported", "validation"])
-async def test_nested_restore_fields_preserve_only_fully_safe_paths(
+async def test_a_refused_field_in_a_section_is_named_without_its_value(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
     review_integration: None,
@@ -155,9 +155,9 @@ async def test_nested_restore_fields_preserve_only_fully_safe_paths(
         config.update(
             additional_options={
                 "availability": "secret-marker-template",
-                "secret_marker_leaf": "secret-marker-value",
+                "leaf": "secret-marker-value",
             },
-            secret_marker_section={"availability": "secret-marker-template"},
+            other_section={"availability": "secret-marker-template"},
         )
 
     with (
@@ -174,9 +174,12 @@ async def test_nested_restore_fields_preserve_only_fully_safe_paths(
     ):
         await _restore(core_client, entry.entry_id, config)
 
-    assert caught.value.fields == ("additional_options.availability",)
-    assert "additional_options.availability" in str(caught.value)
-    assert "secret_marker" not in str(caught.value) + caplog.text
+    assert caught.value.fields == (
+        "additional_options.availability",
+        "additional_options.leaf",
+        "other_section.availability",
+    )
+    assert ", ".join(caught.value.fields) in str(caught.value)
     assert "secret-marker" not in str(caught.value) + caplog.text
     submit.assert_not_awaited()
     assert len(opened) == 1

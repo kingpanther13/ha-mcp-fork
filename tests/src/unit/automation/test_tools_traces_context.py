@@ -15,6 +15,8 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from homeassistant.components.trace.websocket_api import TRACE_DOMAINS
+from homeassistant.components.websocket_api import ERR_INVALID_FORMAT
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -159,7 +161,10 @@ class TestTraceSelectorValidation:
             ),
             pytest.param({"run_id": "r1"}, id="run-without-target"),
             pytest.param({}, id="no-selector"),
-            pytest.param({"entity_id": "sensor.test"}, id="invalid-entity-prefix"),
+            pytest.param(
+                {"entity_id": "script.test", "domain": "automation"},
+                id="domain-of-another-entity",
+            ),
         ],
     )
     async def test_a_rejected_selector_never_reaches_the_client(
@@ -181,6 +186,20 @@ class TestTraceSelectorValidation:
 
         error = json.loads(str(exc_info.value))
         assert error["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
+
+
+async def test_core_says_which_domains_keep_traces(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    """The domains with traces are Core's to name, also a new one."""
+    assert await async_setup_component(hass, "trace", {})
+
+    with pytest.raises(ToolError) as exc_info:
+        await TraceTools(core_client).ha_get_automation_traces(entity_id="sensor.test")
+
+    error = json.loads(str(exc_info.value))
+    assert error["ha_error_code"] == ERR_INVALID_FORMAT
+    assert all(domain in error["error"]["message"] for domain in TRACE_DOMAINS)
 
 
 class TestDetailLogbook:

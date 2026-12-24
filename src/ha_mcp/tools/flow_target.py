@@ -10,9 +10,6 @@ from typing import Any, Literal, Protocol
 
 FlowKind = Literal["config", "options", "reconfigure", "reauth", "subentry", "repair"]
 
-# Core's step types after which its flow manager no longer holds the flow.
-_ENDED_STEP_TYPES = ("create_entry", "abort")
-
 
 @dataclass(frozen=True)
 class FlowTarget:
@@ -41,8 +38,9 @@ class FlowTarget:
 
 @dataclass
 class FlowOutcome:
-    """Where a flow stands after a call: Core's ``step``, and ``flow_id``
-    while the flow is open. Once a flow of an existing entry has ended,
+    """Where a flow stands after a call: Core's ``step``, ``flow_id`` while
+    the flow is open, and ``aborted`` when that step is an abort. Once a flow
+    of an existing entry has ended,
     ``entry_state`` is the entry's state after the reload Core ran and
     ``entry_updated`` whether the flow changed it. ``new_flows`` are Core's
     records of the flows Core opened during the call beside this one (the
@@ -50,6 +48,7 @@ class FlowOutcome:
 
     flow_id: str | None
     step: dict[str, Any]
+    aborted: bool = False
     unsent: int = 0
     entry_id: str | None = None
     subentry_id: str | None = None
@@ -64,10 +63,6 @@ class FlowOutcome:
         return self.flow_id is not None
 
 
-def flow_ended(step: dict[str, Any]) -> bool:
-    return step.get("type") in _ENDED_STEP_TYPES
-
-
 def ends_in_error(target: FlowTarget, outcome: FlowOutcome) -> bool:
     """Whether the outcome is an abort that failed the call. A reconfigure,
     reauth or subentry reconfigure flow ends in an abort when it succeeds
@@ -76,7 +71,7 @@ def ends_in_error(target: FlowTarget, outcome: FlowOutcome) -> bool:
     REST route and the flow Core opened (``new_flows``) on the component's,
     whose formatter drops ``next_flow``."""
     step = outcome.step
-    if step.get("type") != "abort" or target.kind in ("reconfigure", "reauth"):
+    if not outcome.aborted or target.kind in ("reconfigure", "reauth"):
         return False
     if target.kind == "subentry":
         return target.subentry_id is None
@@ -87,7 +82,8 @@ def ends_in_error(target: FlowTarget, outcome: FlowOutcome) -> bool:
 def record_matches(target: FlowTarget, record: dict[str, Any] | None) -> bool:
     """Whether Core's record of a flow (``manager``, ``handler``, ``source``,
     ``entry_id``, ``subentry_id``, ``issue_id``) is the target's flow. Core's
-    ``SOURCE_REAUTH`` and ``SOURCE_RECONFIGURE`` are the kinds' names."""
+    ``SOURCE_REAUTH`` and ``SOURCE_RECONFIGURE`` are the kinds' names, and
+    those flows name the entry they are for."""
     if not record:
         return False
     manager, handler = record.get("manager"), record.get("handler")
@@ -96,7 +92,7 @@ def record_matches(target: FlowTarget, record: dict[str, Any] | None) -> bool:
         return (
             manager == "config"
             and handler == target.domain
-            and (source not in ("reauth", "reconfigure"))
+            and not record.get("entry_id")
         )
     if target.kind in ("reconfigure", "reauth"):
         return (

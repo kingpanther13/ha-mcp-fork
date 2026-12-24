@@ -54,8 +54,9 @@ from .best_practice_checker import (
 )
 from .blueprint_substitute import (
     TakenControl,
-    take_control_config,
+    report_taken_control,
     validate_write_modes,
+    without_blueprint,
 )
 from .coercion import JSON_STRING_COERCION, parse_json_param
 from .component_automation import automation_lookup, automation_validate
@@ -67,7 +68,6 @@ from .config_replace_guard import (
 )
 from .config_write_errors import (
     reject_enabled_in_config,
-    reject_sequence_misroute,
 )
 from .config_write_helpers import (
     apply_entity_category,
@@ -453,9 +453,9 @@ class AutomationConfigTools:
                 description="Convert a blueprint-backed automation into an editable "
                 'standalone one -- the UI\'s "Take control". Renders the blueprint '
                 "with its current inputs and saves the result over the same "
-                "automation, which keeps its entity_id, alias and description and "
-                "then has its own triggers/conditions/actions and no "
-                "'use_blueprint'. Requires entity_id; mutually exclusive with "
+                "automation, which keeps its entity_id and the settings it has "
+                "beside the blueprint, and then has its own "
+                "triggers/conditions/actions and no 'use_blueprint'. Requires entity_id; mutually exclusive with "
                 "config and python_transform.",
                 default=False,
             ),
@@ -587,8 +587,8 @@ class AutomationConfigTools:
         the converted automation as a user, so deleting that blueprint stays
         refused until the automation is removed (an automation reload does not
         clear it). The response names the blueprint in
-        `took_control_of_blueprint`. To preview the rendering without writing
-        anything, use ha_manage_blueprints(action="substitute", path=..., input=...).
+        `took_control_of_blueprint`. To preview what the blueprint and its inputs
+        render to, use ha_manage_blueprints(action="substitute", path=..., input=...).
         """
         bp_warnings: BestPracticeCheckResult = BestPracticeCheckResult()
         try:
@@ -870,7 +870,7 @@ class AutomationConfigTools:
             entity_id
         )
 
-        taken, blueprint_path = await take_control_config(
+        taken, blueprint_path = await without_blueprint(
             self._client, "automation", entity_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
@@ -1015,9 +1015,7 @@ class AutomationConfigTools:
         transform_category = transformed_config.pop("category", None)
         effective_category = category if category is not None else transform_category
 
-        self._check_input_guards(
-            transformed_config, entity_id, source="python_transform"
-        )
+        self._check_input_guards(transformed_config, entity_id)
         bp_warnings = _check_best_practices(transformed_config)
         references = await ref_check(self._client, transformed_config, "automation")
         await self._check_before_write(
@@ -1136,10 +1134,8 @@ class AutomationConfigTools:
         if result.get("entity_not_verified"):
             result.setdefault("warnings", []).append(
                 f"{NOT_VERIFIED_WARNING_PREFIX} "
-                "after polling. The automation may still have been created -- check Home "
-                "Assistant logs and try reloading automations. Common causes: "
-                "automations.yaml vs automation.yaml filename mismatch, invalid config "
-                "that HA accepted but failed to load, or slow hardware."
+                "after polling. The automation may still have been created: check Home "
+                "Assistant's log (ha_get_logs) and read it again."
             )
             result.pop("entity_not_verified", None)
 
@@ -1191,7 +1187,7 @@ class AutomationConfigTools:
             **_strip_redundant_identifier_echo(result),
         }
         if detached_blueprint:
-            response["took_control_of_blueprint"] = detached_blueprint
+            report_taken_control(self._client, response, detached_blueprint)
         merge_validation_meta(response, references)
         # Last, so skill_content_hint leads the response (BAT: small models miss it).
         attach_skill_content(
@@ -1299,14 +1295,11 @@ class AutomationConfigTools:
         return stored, compute_config_hash(stored), target
 
     @staticmethod
-    def _check_input_guards(
-        config_dict: dict[str, Any], entity_id: str | None, source: str = "config"
-    ) -> None:
+    def _check_input_guards(config_dict: dict[str, Any], entity_id: str | None) -> None:
         """Reject the misroutes and duplicate creation HA-MCP guards against.
 
         Core validates the automation itself; these are HA-MCP's own checks.
         """
-        reject_sequence_misroute(config_dict, entity_id, source)
         reject_enabled_in_config(config_dict)
 
         # Prevent duplicate creation when config contains an existing automation id

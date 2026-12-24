@@ -6,11 +6,12 @@ response fields. HA-MCP owns tool orchestration and safety policies.
 
 Native covers Core, the frontend, Supervisor and the hassio proxy alike. Build
 a tool on the native path that serves it best; the transport, parameters and
-response shape the tool has today are not constraints. When more than one native path exists (Core REST vs WebSocket,
-Supervisor vs Core), compare what each accepts and returns (error text and
-codes, contexts, fields) and build on the one that does more, keeping the other
-only for a capability the first lacks. Every capability an agent has today
-stays reachable; how the old tool reached it does not have to.
+response shape the tool has today are not constraints. When more than one
+native path exists (Core REST vs WebSocket, Supervisor vs Core), compare what
+each accepts and returns (error text and codes, contexts, fields) and build on
+the one that does more, keeping the other only for a capability the first
+lacks. Every capability an agent has today stays reachable; how the old tool
+reached it does not have to.
 
 Fix a bug in a path that keeps a copy of Core's rules by moving that path to
 what Home Assistant serves, not by correcting the copy.

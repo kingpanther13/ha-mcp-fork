@@ -979,9 +979,9 @@ class EntityTools:
                     "Per-domain entity registry options (e.g. sensor 'display_precision', "
                     "weather 'temperature_unit'). Pass a dict mapping domain to a sub-dict, "
                     'e.g. {"sensor": {"display_precision": 2}}. A sensor or '
-                    "number 'unit_of_measurement' and a weather unit must be one Home "
-                    "Assistant offers for the entity; others are refused with the units it "
-                    "offers. "
+                    "number 'unit_of_measurement', a weather unit and a lock "
+                    "'default_code' the entity cannot use are refused. A domain set to "
+                    "null loses its options. "
                     "For 'Show As' use device_class; for "
                     "voice-assistant exposure use expose_to, not "
                     "options.<assistant>.should_expose."

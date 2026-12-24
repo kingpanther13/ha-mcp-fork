@@ -56,7 +56,6 @@ from .flow_target import (
     FlowRoute,
     FlowTarget,
     ends_in_error,
-    flow_ended,
     record_matches,
 )
 from .helpers import raise_tool_error, tool_error_from_response
@@ -200,8 +199,10 @@ def _outcome(reply: dict[str, Any]) -> FlowOutcome:
     entry = entry if isinstance(entry, dict) else {}
     warnings = [_RELOAD_PENDING] if entry.get("reload_pending") else []
     return FlowOutcome(
-        flow_id=None if flow_ended(step) or not isinstance(flow_id, str) else flow_id,
+        # The reply holds Core's record of the flow only while it is open.
+        flow_id=flow_id if reply.get("flow") and isinstance(flow_id, str) else None,
         step=step,
+        aborted=reply.get("aborted") is True,
         entry_id=reply.get("entry_id"),
         subentry_id=reply.get("subentry_id"),
         entry_state=entry.get("state"),
@@ -290,8 +291,7 @@ def _raise_with_progress(
         f"The first {applied} of this call's answers were applied; the refused "
         f"one was sent to step {step.get('step_id')!r}."
     )
-    ended = body.get("step")
-    if not (isinstance(ended, dict) and flow_ended(ended)):
+    if body.get("flow_id"):
         progress += " With flow_id, send only the answers from that one on."
     error = body["error"]
     error["suggestions"] = [

@@ -9,7 +9,9 @@ delete; ``search/related`` has none for template blueprints.
 stores for, which its WebSocket API does not list. ``ha_mcp_tools/blueprint_yaml``
 returns a blueprint as Core has loaded it, as Core's own
 ``blueprint__get_blueprint`` LLM tool does; its WebSocket API returns no
-installed blueprint's body.
+installed blueprint's body. ``ha_mcp_tools/blueprint_render`` turns a config
+built on a blueprint into the one Core runs for it: ``blueprint/substitute``
+takes the inputs only, not the keys the config sets beside them.
 """
 
 from __future__ import annotations
@@ -92,6 +94,25 @@ async def blueprint_yaml(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, 
     return {"yaml": value.yaml() if isinstance(value, Blueprint) else None}
 
 
+async def blueprint_render(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    """``msg["config"]`` as Core loads it, or why Core cannot render it."""
+    from homeassistant.components.blueprint.const import DOMAIN
+    from homeassistant.exceptions import HomeAssistantError
+
+    config = msg["config"]
+    if msg["domain"] == "automation":
+        # Core renames the older singular keys before it reads the inputs.
+        from homeassistant.components.automation.config import _backward_compat_schema
+
+        config = _backward_compat_schema(config)
+    try:
+        store = hass.data[DOMAIN][msg["domain"]]
+        inputs = await store.async_inputs_from_config(config)
+    except HomeAssistantError as err:
+        return {"error": str(err), "error_type": type(err).__name__}
+    return {"config": inputs.async_substitute()}
+
+
 COMMANDS: tuple[ComponentCommand, ...] = (
     ComponentCommand(
         name="blueprint_validate",
@@ -121,5 +142,13 @@ COMMANDS: tuple[ComponentCommand, ...] = (
             vol.Required("path"): str,
         },
         handler=blueprint_yaml,
+    ),
+    ComponentCommand(
+        name="blueprint_render",
+        schema={
+            vol.Required("domain"): str,
+            vol.Required("config"): dict,
+        },
+        handler=blueprint_render,
     ),
 )

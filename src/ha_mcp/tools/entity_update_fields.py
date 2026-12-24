@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from typing import Any, NoReturn
 
 from ..errors import ErrorCode, create_entity_not_found_error, create_error_response
+from .component_advice import COMPONENT_INSTALL_HINT
 from .component_api import ask_component
 from .entity_registry_reads import NotInRegistry
 from .helpers import (
@@ -69,8 +70,8 @@ async def reject_unusable_options(
     entity then ignores it. A sensor's options are judged by the check of Core's
     own settings tool and a lock's code by the lock, both through the
     component; a number's and a weather entity's units by the lists Core gives
-    the entity settings dialog. Returns a warning for each list Core refuses to
-    give, whose option goes unchecked.
+    the entity settings dialog. Returns a warning for each option that went
+    unchecked.
     """
     options = options or {}
     warnings: list[str | None] = []
@@ -86,12 +87,21 @@ async def reject_unusable_options(
             )
         else:
             _refuse_as_core_does(verdict, entity_id, {"sensor": sensor})
-    lock_code = (options.get("lock") or {}).get("default_code")
-    if isinstance(lock_code, str) and lock_code:
+    if lock_code := (options.get("lock") or {}).get("default_code"):
         verdict = await ask_component(
             client, "lock_option_check", entity_id=entity_id, default_code=lock_code
         )
         _refuse_as_core_does(verdict or {}, entity_id, {"lock": ["default_code"]})
+        if verdict is None:
+            warnings.append(
+                "The lock's default code was not checked against its code format: "
+                f"that needs the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}"
+            )
+        elif not verdict["checked"]:
+            warnings.append(
+                "The lock did not check the default code: it is not loaded, or has "
+                "no code format and then uses no default code."
+            )
     if number := options.get("number"):
         warnings.append(
             await _check_number_unit(client, entity_id, number, fetch_entity)

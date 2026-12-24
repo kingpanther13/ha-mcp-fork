@@ -699,6 +699,11 @@ exceptions:
   symbol: _scene_ignored_domains
   expr: HomeAssistantError("The installed frontend holds no single list of the scene editor's ignored domains")
   reason: Reports that the installed frontend could not be read; nothing of it is restated.
+- path: custom_components/ha_mcp_tools/scene_editor.py
+  rule: result-prose
+  symbol: _scene_config
+  expr: HomeAssistantError('secrets.yaml could not be read to redact its values from the scene')
+  reason: 'HA-MCP safeguard: a scene is not returned while its secrets cannot be redacted.'
 - path: custom_components/ha_mcp_tools/search_locations.py
   rule: result-prose
   symbol: SearchLocation.add_unavailable
@@ -833,7 +838,7 @@ exceptions:
   rule: result-prose
   symbol: _branches
   expr: HomeAssistantError('Unsupported Core logbook statement shape for paging')
-  reason: HA-MCP's own bound on a read's workload or response size (native-core-contracts.md).
+  reason: Reports a Core query this version cannot page; nothing of it is restated.
 - path: custom_components/ha_mcp_tools/websocket_api/logbook_page.py
   rule: result-prose
   symbol: _hydrate_rows
@@ -1123,7 +1128,7 @@ exceptions:
   rule: result-prose
   symbol: note_unstored_options
   expr: 'response.setdefault(''warnings'', []).append(f"Supervisor did not store {'', ''.join(ignored)}: the options it reports after the save leave {(''it'' if len(ignored) == 1 else ''them'')} out.")'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+  reason: Reports which options Supervisor's own readback lacks.
 - path: src/ha_mcp/tools/app_supervisor_calls.py
   rule: refusal
   symbol: _raise_supervisor_api_failure
@@ -1507,7 +1512,7 @@ exceptions:
 - path: src/ha_mcp/tools/backup_snapshot.py
   rule: result-prose
   symbol: create_backup
-  expr: note += ". It holds no apps (add-ons); Home Assistant's automatic-backup settings choose the apps of a full backup. Back up an app with include_addons"
+  expr: 'note += ''. It holds no apps (add-ons): back up an app with include_addons'''
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/backup_snapshot_restore.py
   rule: refusal
@@ -1571,9 +1576,14 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/blueprint_substitute.py
   rule: refusal
-  symbol: taken_control_config
+  symbol: without_blueprint
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"''{identifier}'' is not built from a blueprint, so there is nothing to take control of.", context={id_param: identifier, ''domain'': domain}, suggestions=[f''''''Inspect it with ha_config_get_{domain}({id_param}="{identifier}") -- a blueprint-backed config has a ''use_blueprint'' key'''''', ''Edit a standalone config directly with config or python_transform''])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/blueprint_substitute.py
+  rule: result-prose
+  symbol: report_taken_control
+  expr: response.setdefault('warnings', []).append(f'Settings it had beside the blueprint, such as its mode, are kept only with the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}')
+  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/blueprint_write.py
   rule: refusal
   symbol: _raise_incompatible
@@ -1593,12 +1603,12 @@ exceptions:
   rule: result-prose
   symbol: write_blueprint
   expr: '{''message'': ''Blueprint saved over the existing file. Everything built on it was reloaded.'' if overrides_existing else ''Blueprint saved.''}'
-  reason: Reports Core's own overrides_existing answer.
+  reason: Reports from Core's overrides_existing answer; Core reloads what uses a blueprint it replaces.
 - path: src/ha_mcp/tools/blueprint_write.py
   rule: result-prose
   symbol: import_blueprint
   expr: '{''message'': ''Blueprint re-imported successfully. Everything built on it was reloaded.'' if overrides_existing else ''Blueprint imported successfully. Use ha_manage_blueprints(action="list") to see all installed blueprints.''}'
-  reason: Reports Core's own overrides_existing answer.
+  reason: Reports from Core's overrides_existing answer; Core reloads what uses a blueprint it replaces.
 - path: src/ha_mcp/tools/bug_report_config.py
   rule: string-list
   symbol: <module>
@@ -2440,6 +2450,16 @@ exceptions:
   expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''{what}: not in the entity registry'', context=context, suggestions=[''Use ha_search() to find valid entity IDs''])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/entity_update_fields.py
+  rule: result-prose
+  symbol: reject_unusable_options
+  expr: 'warnings.append(f"The lock''s default code was not checked against its code format: that needs the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}")'
+  reason: Discloses that the lock's code went unchecked.
+- path: src/ha_mcp/tools/entity_update_fields.py
+  rule: result-prose
+  symbol: reject_unusable_options
+  expr: 'warnings.append(''The lock did not check the default code: it is not loaded, or has no code format and then uses no default code.'')'
+  reason: Discloses that the lock's code went unchecked.
+- path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
   symbol: _refuse_as_core_does
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, refusal, context={''entity_id'': entity_id, ''options'': options})'
@@ -2823,7 +2843,7 @@ exceptions:
   rule: result-prose
   symbol: format_history_response
   expr: metadata.update(home_assistant_timezone=name, timestamp_format=f'ISO 8601 ({name})', note=f"History event times use {name}. When Core omits lc, last_changed falls back to last_updated; it may not be the actual state-change time with significant_changes_only or a window-start snapshot. Attributes, unknown fields and query bounds are unchanged. UTC is used if HA's timezone is unavailable.")
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+  reason: Explains Core's compact history format, which the reply passes on.
 - path: src/ha_mcp/tools/integration_entry_extras.py
   rule: result-prose
   symbol: _ws_result
@@ -2887,8 +2907,8 @@ exceptions:
 - path: src/ha_mcp/tools/integration_entry_state.py
   rule: result-prose
   symbol: set_log_level
-  expr: '{''note'': ''Override cleared: the integration now logs at the inherited default level; a level set for it in configuration.yaml returns after the next restart.'' if log_level == ''DEFAULT'' else _PERSISTENCE_NOTES.get(persistence, ''Applies now.'')}'
-  reason: Says what the persistence sent to Core's logger command means.
+  expr: '{''note'': ''Override cleared: the integration now logs at the inherited default level.'' if log_level == ''DEFAULT'' else _PERSISTENCE_NOTES.get(persistence, ''Applies now.'')}'
+  reason: HA-MCP's own report of what the tool did.
 - path: src/ha_mcp/tools/integration_flow_steps.py
   rule: result-prose
   symbol: _ComponentRoute._call
@@ -3386,6 +3406,11 @@ exceptions:
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/scene_checks.py
   rule: refusal
+  symbol: scene_body_problems
+  expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, "config is one scene, not a ''platform'' stanza; Core would store it as a list of scenes under this key instead of as this scene", suggestions=["Drop ''platform'' and ''states''; pass name and entities"], context={''action'': action, ''scene_id'': storage_key})'
+  reason: 'HA-MCP write safeguard: Core stores a body with a platform key over the scene and then loads no scene under its key.'
+- path: src/ha_mcp/tools/scene_checks.py
+  rule: refusal
   symbol: raise_problems
   expr: 'create_error_response(ErrorCode.VALIDATION_FAILED, ''; ''.join((e[''message''] for e in errors)), suggestions=[s for e in errors for s in e.get(''suggestions'') or [e.get(''suggestion'')] if s], context={''problems'': [{''code'': p[''error''][''code''], ''message'': p[''error''][''message''], ''context'': {k: v for k, v in p.items() if k not in (''success'', ''error'')}} for p in problems]})'
   reason: Joins the problems the tool's own checks found.
@@ -3734,6 +3759,21 @@ exceptions:
   symbol: EntitySearchMixin._resolve_area_query
   expr: warnings.append(f"'{area_query}' matches both an area and a floor; the exact area match was used.")
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/smart_search/graph.py
+  rule: core-value
+  symbol: <module>
+  expr: frozenset({'group', 'person'})
+  reason: HA-MCP's own scope of the search/related item types it lists or counts, on the frozen no-component search route.
+- path: src/ha_mcp/tools/smart_search/graph.py
+  rule: string-list
+  symbol: <module>
+  expr: '_UNMODELLED_CONSUMER_TYPES: frozenset[str] = frozenset({''group'', ''person''})'
+  reason: HA-MCP's own scope of the search/related item types it lists or counts, on the frozen no-component search route.
+- path: src/ha_mcp/tools/smart_search/graph.py
+  rule: string-list
+  symbol: <module>
+  expr: '_UP_RELATION_TYPES: frozenset[str] = frozenset({''area'', ''device'', ''floor'', ''label'', ''config_entry'', ''integration'', ''entity''})'
+  reason: HA-MCP's own scope of the search/related item types it lists or counts, on the frozen no-component search route.
 - path: src/ha_mcp/tools/statistics_calendar.py
   rule: string-list
   symbol: <module>
@@ -5008,7 +5048,7 @@ exceptions:
   rule: result-prose
   symbol: ConfigSceneTools._run_scene_config_replace
   expr: result.setdefault('warnings', []).append(f"Stored as a new scene under key '{resolved_id}'. Without an up-to-date ha_mcp_tools component the server cannot check whether a scene defined in YAML outside scenes.yaml already has this id; if one does, Home Assistant now loads only one of the two. " + component_remedy())
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+  reason: Discloses what the server could not check without the component, and what then follows.
 - path: src/ha_mcp/tools/tools_config_scripts.py
   rule: refusal
   symbol: ConfigScriptTools._prepare_script_transform

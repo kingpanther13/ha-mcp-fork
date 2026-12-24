@@ -22,6 +22,7 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.backup_manager import get_backup_manager
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.config import get_global_settings, reset_global_settings
+from ha_mcp.tools.component_advice import COMPONENT_INSTALL_HINT
 from ha_mcp.tools.tools_config_automations import AutomationConfigTools
 
 from .._config_dir_yaml import setup_from_configuration, write_config_files
@@ -134,14 +135,55 @@ async def test_identity_and_labels_survive_the_conversion(
     assert stored["description"] == "written by a human, must survive"
 
 
+async def test_with_the_component_the_automation_keeps_every_setting_it_had(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    """Core runs the keys set beside ``use_blueprint`` over the blueprint's own;
+    the UI's rendering drops them, so the automation came back in the
+    blueprint's mode, started enabled and kept the default trace count."""
+    own = {"mode": "queued", "initial_state": False, "trace": {"stored_traces": 9}}
+    # A key YAML written by hand still has; Core renames it as it loads it.
+    condition = {"condition": "state", "entity_id": "sun.sun", "state": "on"}
+    await _automations(hass, {**_BLUEPRINT_AUTOMATION, **own, "condition": condition})
+
+    await AutomationConfigTools(component_core_client).ha_config_set_automation(
+        entity_id=_ID, take_control_of_blueprint=True, wait=False
+    )
+
+    stored = await _stored(component_core_client)
+    assert "use_blueprint" not in stored
+    assert {key: stored[key] for key in own} == own
+    assert stored["conditions"] == condition
+    assert stored["alias"] == _BLUEPRINT_AUTOMATION["alias"]
+    assert stored["triggers"][0]["entity_id"] == _INPUT["motion_entity"]
+
+
+async def test_with_the_component_a_missing_input_is_cores_refusal(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    unfilled = {"path": _PATH, "input": {"light": "light.kitchen"}}
+    await _automations(hass, {**_BLUEPRINT_AUTOMATION, "use_blueprint": unfilled})
+
+    with _spy_upsert(component_core_client) as upsert, pytest.raises(ToolError) as exc:
+        await AutomationConfigTools(component_core_client).ha_config_set_automation(
+            entity_id=_ID, take_control_of_blueprint=True, wait=False
+        )
+
+    assert error_of(exc)["code"] == "VALIDATION_FAILED"
+    assert "motion_entity" in error_of(exc)["message"]
+    upsert.assert_not_awaited()
+
+
 async def test_response_names_the_blueprint_it_detached_from(
     tools: AutomationConfigTools,
 ) -> None:
+    """Without the component it also says what was not kept."""
     result = await tools.ha_config_set_automation(
         entity_id=_ID, take_control_of_blueprint=True, wait=False
     )
 
     assert result["took_control_of_blueprint"] == _PATH
+    assert any(COMPONENT_INSTALL_HINT in w for w in result["warnings"])
 
 
 async def test_refuses_an_automation_that_uses_no_blueprint(

@@ -572,9 +572,7 @@ async def create_backup(
                 )
             if is_supervised and not entry.get("addons"):
                 note += (
-                    ". It holds no apps (add-ons); Home Assistant's automatic-backup "
-                    "settings choose the apps of a full backup. Back up an app with "
-                    "include_addons"
+                    ". It holds no apps (add-ons): back up an app with include_addons"
                 )
         result = {
             **entry,

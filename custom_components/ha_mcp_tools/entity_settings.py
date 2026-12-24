@@ -95,20 +95,21 @@ def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
 
 
 def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """``{refusal: <Core's text> | None}`` for ``default_code``, from the check
-    the lock runs on a code it is called with."""
+    """``{refusal: <Core's text> | None, checked}`` for ``default_code``, from
+    the check the lock runs on a code it is called with. A lock that is not
+    loaded or has no code format checks none."""
     from homeassistant.components.lock.const import DATA_COMPONENT
     from homeassistant.exceptions import ServiceValidationError
 
     component = hass.data.get(DATA_COMPONENT)
     lock = component and component.get_entity(msg["entity_id"].lower())
-    if not lock:
-        return {"refusal": None}
+    if not lock or lock.code_format is None:
+        return {"refusal": None, "checked": False}
     try:
         lock.add_default_code({"code": msg["default_code"]})
-    except ServiceValidationError as err:
-        return {"refusal": str(err)}
-    return {"refusal": None}
+    except (ServiceValidationError, TypeError) as err:  # TypeError: a number
+        return {"refusal": str(err), "checked": True}
+    return {"refusal": None, "checked": True}
 
 
 async def _exposure_settings(
@@ -149,7 +150,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
         name="lock_option_check",
         schema={
             vol.Required("entity_id"): str,
-            vol.Required("default_code"): str,
+            vol.Required("default_code"): object,
         },
         handler=_lock_option_check,
     ),

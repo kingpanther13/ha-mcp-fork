@@ -1,5 +1,8 @@
 """Home Assistant reference-graph (``search/related``) lookups for deep search.
 
+Serves only installations without the component: ``deep_search`` consults the
+graph through ``fetch_related_buckets``, from the legacy ``ha_search`` route.
+
 Discussion #2258. The legacy config-body path has two blind spots that no
 budget can close:
 
@@ -34,6 +37,7 @@ from typing import Any
 
 from ...errors import get_error_code
 from ..component_api import UNKNOWN_COMMAND_CODE
+from ..no_component import no_component_only
 
 logger = logging.getLogger(__name__)
 
@@ -269,6 +273,7 @@ def _parse_related(payload: Any) -> GraphResult | None:
     return result
 
 
+@no_component_only
 async def fetch_related_buckets(client: Any, entity_id: str) -> GraphResult | None:
     """Ask HA which automations/scripts/scenes reference ``entity_id``.
 

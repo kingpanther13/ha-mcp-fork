@@ -74,9 +74,7 @@ async def set_log_level(
         "domain": domain,
         "log_level": log_level,
         "note": (
-            "Override cleared: the integration now logs at the inherited "
-            "default level; a level set for it in configuration.yaml returns "
-            "after the next restart."
+            "Override cleared: the integration now logs at the inherited default level."
             if log_level == "DEFAULT"
             else _PERSISTENCE_NOTES.get(persistence, "Applies now.")
         ),

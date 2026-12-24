@@ -15,9 +15,10 @@ server uses them only when the component's version equals its own.
   windows beyond the advisory limit.
 * ``ha_mcp_tools/hidden_entities`` — the entity_ids a visibility filter hides,
   resolved as the search does, for the reads the server filters itself.
-* ``ha_mcp_tools/exposure_settings`` and ``ha_mcp_tools/sensor_option_check`` —
-  Core's assistants and stored exposure settings, and the checks of Core's own
-  settings tool on a sensor's options. See ``entity_settings.py``.
+* ``ha_mcp_tools/exposure_settings``, ``ha_mcp_tools/sensor_option_check`` and
+  ``ha_mcp_tools/lock_option_check`` — Core's assistants and stored exposure
+  settings, the checks of Core's own settings tool on a sensor's options, and a
+  lock's own check of a default code. See ``entity_settings.py``.
 * ``ha_mcp_tools/overview`` — returns in one call the in-process reads
   ``ha_get_overview`` assembles: Core's states, the service names, and the entity and
   area registry rows, each entity with the name and area Core resolves.
@@ -43,11 +44,12 @@ server uses them only when the component's version equals its own.
   ``!include`` / …) is neutralized to ``None`` at load time, so no resolved
   secret plaintext can ever reach the body.
 * ``ha_mcp_tools/blueprint_validate``, ``ha_mcp_tools/blueprint_consumers``,
-  ``ha_mcp_tools/blueprint_domains`` and ``ha_mcp_tools/blueprint_yaml`` — Core's
+  ``ha_mcp_tools/blueprint_domains``, ``ha_mcp_tools/blueprint_render`` and
+  ``ha_mcp_tools/blueprint_yaml`` — Core's
   compatibility check of a blueprint before ``blueprint/save``, which skips it,
   the entities built on a blueprint, which ``search/related`` cannot list for a
-  template blueprint, the domains Core keeps blueprint stores for, and a
-  blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
+  template blueprint, the domains Core keeps blueprint stores for, the config
+  Core runs for an item built on a blueprint, and a blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
   already resolved, unlike ``blueprint_get``). See ``blueprint_checks.py``.
 * ``ha_mcp_tools/device_get`` — one device registry entry by id
   (``{device: <DeviceEntry.dict_repr> | None}``), so a single-device lookup no
@@ -156,6 +158,9 @@ server uses them only when the component's version equals its own.
   state, and whether it records an entity, which Core's API does not serve;
   with ``wait``, held until the recorder has finished its work. See
   ``recorder_status.py``.
+* ``ha_mcp_tools/scene_config`` — a loaded scene's config from Core's own
+  ``scene__get_config`` tool, secrets redacted: Core's config API reads only the
+  scenes stored in ``scenes.yaml``. See ``scene_editor.py``.
 * ``ha_mcp_tools/scene_ignored_domains`` — the domains the scene editor leaves
   out of a picked device's entities, read from the installed frontend build,
   the only place the list exists. See ``scene_editor.py``.

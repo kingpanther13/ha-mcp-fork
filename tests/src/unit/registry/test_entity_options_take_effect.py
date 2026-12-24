@@ -1,4 +1,4 @@
-"""Every entity option Core reads, written with ha_set_entity on a real ``hass``.
+"""An option of each domain, written with ha_set_entity on a real ``hass``.
 
 ``config/entity_registry/update`` stores whatever it is sent, so a stored option
 proves nothing: the entity has to act on it, or the tool has to refuse it.
@@ -26,6 +26,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import setup_test_component_platform
 
 from ha_mcp.client.rest_client import HomeAssistantClient
+from ha_mcp.tools.component_advice import COMPONENT_INSTALL_HINT
 from ha_mcp.tools.tools_entities import EntityTools
 
 from .._core_setup import add_test_entry
@@ -56,10 +57,14 @@ class _Phone(BaseScannerEntity):
 
 class _Lock(LockEntity):
     _attr_unique_id = "one"
-    _attr_code_format = "^[0-9]{4}$"
+    _attr_code_format: str | None = "^[0-9]{4}$"
 
     async def async_unlock(self, **kwargs: Any) -> None:
         received.append(kwargs.get("code"))
+
+
+class _LockWithoutCode(_Lock):
+    _attr_code_format = None
 
 
 class _Number(NumberEntity):
@@ -118,7 +123,7 @@ CASES = {
     "number": _Case(_Number, {"unit_of_measurement": "°F"}, state="68.0"),
     "sensor": _Case(
         _Sensor,
-        {"unit_of_measurement": "°F", "display_precision": 1},
+        {"unit_of_measurement": "°F"},
         state="68.0",
         attributes={"unit_of_measurement": "°F"},
     ),
@@ -130,18 +135,22 @@ CASES = {
         received=["s1"],
     ),
     "weather": _Case(
-        _Weather, {"temperature_unit": "°F"}, attributes={"temperature": 68}
+        _Weather,
+        {"temperature_unit": "°F", "wind_speed_unit": "mph"},
+        attributes={"temperature": 68, "wind_speed_unit": "mph"},
     ),
 }
 
 
-async def _add(hass: HomeAssistant, domain: str) -> str:
+async def _add(
+    hass: HomeAssistant, domain: str, entity_class: type[Entity] | None = None
+) -> str:
     """The case's entity, on a platform of a made-up integration."""
     received.clear()
     assert await async_setup_component(
         hass, "zone", {"zone": {"name": "Office", "latitude": 1, "longitude": 2}}
     )
-    entity = CASES[domain].entity()
+    entity = (entity_class or CASES[domain].entity)()
     setup_test_component_platform(hass, domain, [entity], from_config_entry=True)
     assert await async_setup_component(hass, domain, {})
     component = hass.data[DATA_INSTANCES][domain]
@@ -177,8 +186,15 @@ async def test_an_option_the_tool_writes_changes_what_the_entity_does(
     assert received == case.received
 
 
+@pytest.mark.parametrize(
+    ("code", "said"), [("12", "^[0-9]{4}$"), (1234, "expected string")]
+)
 async def test_a_code_the_lock_would_ignore_is_refused_in_its_own_words(
-    hass: HomeAssistant, tools: EntityTools, entity_registry: er.EntityRegistry
+    hass: HomeAssistant,
+    tools: EntityTools,
+    entity_registry: er.EntityRegistry,
+    code: str | int,
+    said: str,
 ) -> None:
     """Core stored it and answered success; the lock then refused to unlock."""
     entity_id = await _add(hass, "lock")
@@ -187,15 +203,44 @@ async def test_a_code_the_lock_would_ignore_is_refused_in_its_own_words(
         tools.ha_set_entity(
             entity_id=entity_id,
             name="Renamed",
-            options={"lock": {"default_code": "12"}},
+            options={"lock": {"default_code": code}},
         )
     )
 
     assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
-    assert "^[0-9]{4}$" in body["error"]["message"]
+    assert said in body["error"]["message"]
     stored = stored_entry(entity_registry, entity_id)
     assert "lock" not in stored.options
     assert stored.name is None
+
+
+async def test_a_code_nothing_checked_is_stored_with_a_warning(
+    hass: HomeAssistant,
+    core_registries: None,
+    component_core_client: HomeAssistantClient,
+) -> None:
+    """A lock without a code format uses no code, so it has none to check."""
+    entity_id = await _add(hass, "lock", _LockWithoutCode)
+
+    result = await EntityTools(component_core_client).ha_set_entity(
+        entity_id=entity_id, options={"lock": {"default_code": "12"}}
+    )
+
+    [warning] = result["warnings"]
+    assert "did not check" in warning
+
+
+async def test_without_the_component_a_lock_code_goes_in_with_a_warning(
+    hass: HomeAssistant, core_registries: None, core_client: HomeAssistantClient
+) -> None:
+    entity_id = await _add(hass, "lock")
+
+    result = await EntityTools(core_client).ha_set_entity(
+        entity_id=entity_id, options={"lock": {"default_code": "12"}}
+    )
+
+    [warning] = result["warnings"]
+    assert COMPONENT_INSTALL_HINT in warning
 
 
 async def test_null_takes_a_domains_options_off_the_entity(

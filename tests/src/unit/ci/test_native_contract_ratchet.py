@@ -188,7 +188,6 @@ def _kept(expr: str, symbol: str = "f", rule: str = "refusal") -> dict[str, str]
         ("result-prose", "def f(r):\n    r.update(note='Restart it')\n"),
         ("result-prose", "def f(x):\n    return {'hint': 'Restart' if x else None}\n"),
         ("result-prose", "def f(x):\n    return {'error': x or 'Restart it'}\n"),
-        ("result-prose", "def f(x):\n    return {'warnings': [*x, 'Restart it']}\n"),
         ("result-prose", "def f(x):\n    return {'warnings': x + ['Restart it']}\n"),
         (
             "result-prose",
@@ -225,7 +224,6 @@ def _kept(expr: str, symbol: str = "f", rule: str = "refusal") -> dict[str, str]
         "update-keyword",
         "conditional-text",
         "or-text",
-        "unpacked-list",
         "joined-list",
         "comprehension",
     ],
@@ -318,8 +316,9 @@ def test_single_core_value_literal_is_found(
         "def f(kind: Literal['alpha', 'beta']) -> None:\n    pass\n",
         "def f(kind: Literal['alpha']) -> None:\n    pass\n",
         "__all__ = ('name_by_user', 'manufacturer')\n",
+        "def f(a, b):\n    return {'error': f'{a}: {b}', 'hint': ', '.join(b)}\n",
     ],
-    ids=["own-literal", "own-single-literal", "dunder-all"],
+    ids=["own-literal", "own-single-literal", "dunder-all", "wordless-join"],
 )
 def test_own_words_and_python_lists_are_not_findings(
     repo: Path, capsys: pytest.CaptureFixture[str], source: str

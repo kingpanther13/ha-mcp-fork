@@ -74,35 +74,19 @@ async def test_config_core_accepts_is_written_without_an_alias(
     assert stored["triggers"] == [_TRIGGER]
 
 
-async def test_sequence_in_config_hints_at_set_script(
+async def test_a_script_sent_as_an_automation_gets_cores_refusal_and_the_script_tool(
     tools: AutomationConfigTools,
 ) -> None:
-    """A config with 'sequence' and no actions hints at ha_config_set_script."""
+    """Core refuses 'sequence' itself; its reason leads and the hint names the
+    tool a script goes to."""
     exc_info = await _rejected(
         tools, {"alias": "Goodnight", "sequence": [{"action": "light.turn_off"}]}
     )
 
-    error = error_of(exc_info)
-    assert error["code"] == "CONFIG_MISSING_REQUIRED_FIELDS"
-    # Primary suggestion must name the correct tool.
-    assert "ha_config_set_script" in error.get("suggestion", "")
-    all_text = json.dumps(error)
-    assert "sequence" in all_text
-    assert "add 'triggers'" in all_text
-
-
-async def test_sequence_with_trigger_but_no_action_still_hints(
-    tools: AutomationConfigTools,
-) -> None:
-    """Sequence + triggers but no actions still gives the script hint, without asking for triggers."""
-    exc_info = await _rejected(
-        tools,
-        {"alias": "x", "triggers": [], "sequence": [{"action": "light.turn_off"}]},
-    )
-
-    error = error_of(exc_info)
-    assert "ha_config_set_script" in error.get("suggestion", "")
-    assert "add 'triggers'" not in json.dumps(error)
+    body = error_body(exc_info)
+    assert "sequence" in body["error"]["message"]
+    assert ["sequence"] in [e["path"] for e in body["errors"]]
+    assert "ha_config_set_script" in body["error"]["suggestion"]
 
 
 @pytest.mark.parametrize("actions_key", ["actions", "action"])
@@ -123,57 +107,6 @@ async def test_sequence_beside_actions_is_left_to_core(
     error = error_of(exc_info)
     assert "ha_config_set_script" not in json.dumps(error)
     assert "sequence" in error["message"]
-
-
-async def test_sequence_and_enabled_report_together(
-    tools: AutomationConfigTools,
-) -> None:
-    """A script-shaped config that also misplaces 'enabled' reports both violations in one rejection."""
-    exc_info = await _rejected(
-        tools, {"sequence": [{"action": "light.turn_on"}], "enabled": True}
-    )
-
-    body = error_body(exc_info)
-    assert body["invalid_key"] == "enabled"
-    error = body["error"]
-    all_text = json.dumps(error)
-    assert "ha_config_set_script" in all_text
-    assert "runtime-only" in all_text
-    # The two guidance sentences are separated, not run together.
-    assert ". 'enabled'" in error["message"]
-    suggestions = error.get("suggestions", [])
-    assert any("Remove 'enabled' from config" in s for s in suggestions)
-    assert "Use enabled=None to leave the current runtime state unchanged" in (
-        suggestions
-    )
-
-
-async def test_sequence_misroute_on_transform_points_at_transform(
-    tools: AutomationConfigTools, core_client: HomeAssistantClient
-) -> None:
-    """A transform producing 'sequence' gets transform-expression guidance, not config={...} (which write modes would reject)."""
-    created = await tools.ha_config_set_automation(
-        config={"alias": "Night", "triggers": [_TRIGGER], "actions": []},
-        MandatoryBPS=False,
-    )
-    current = await tools.ha_config_get_automation(entity_id=created["entity_id"])
-
-    with pytest.raises(ToolError) as exc_info:
-        await tools.ha_config_set_automation(
-            entity_id=created["entity_id"],
-            config_hash=current["config_hash"],
-            python_transform=(
-                "del config['actions']; "
-                "config['sequence'] = [{'action': 'light.turn_off'}]"
-            ),
-            MandatoryBPS=False,
-        )
-
-    error = error_of(exc_info)
-    assert error["code"] == "CONFIG_MISSING_REQUIRED_FIELDS"
-    all_text = json.dumps(error)
-    assert "python_transform expression" in all_text
-    assert "config={" not in all_text
 
 
 async def test_enabled_in_config_alone_still_rejected(

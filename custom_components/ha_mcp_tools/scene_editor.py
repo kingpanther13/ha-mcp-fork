@@ -1,4 +1,8 @@
-"""The scene editor's ignored domains, for ``ha_mcp_tools/scene_ignored_domains``.
+"""Scene reads Core's API does not serve.
+
+``ha_mcp_tools/scene_config`` returns what Core's own ``scene__get_config`` tool
+answers for a loaded scene, with ``secrets.yaml`` values redacted.
+``ha_mcp_tools/scene_ignored_domains`` returns the scene editor's ignored domains.
 
 The scene editor leaves entities of these domains out of a picked device's
 entities and out of its entity picker. The list exists only in the frontend
@@ -12,10 +16,15 @@ from __future__ import annotations
 import asyncio
 from typing import TYPE_CHECKING, Any
 
+import voluptuous as vol
 from homeassistant.exceptions import HomeAssistantError
 
 from . import card_definitions as cd
 from .component_command import ComponentCommand
+from .config_file_items import _files
+from .core_tool import call_core_tool
+from .loaded_config import _secret_values
+from .websocket_api.secrets import _scrub_secret_values
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -54,7 +63,36 @@ async def _scene_ignored_domains(
     return {"domains": domains}
 
 
+async def _scene_config(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    """``{config}``, or ``{refusal}`` in Core's words."""
+    from homeassistant.components.scene import DATA_COMPONENT
+
+    ok, answer = await call_core_tool(
+        hass,
+        msg["ha_mcp_context"],
+        "scene__get_config",
+        {"entity_id": msg["entity_id"]},
+    )
+    if not ok:
+        return {"refusal": answer.get("error_text") or answer["error"]}
+    # Core resolves a !secret from the secrets.yaml nearest the file naming it;
+    # the attributes of the loaded states still know theirs.
+    scene: Any = hass.data[DATA_COMPONENT].get_entity(answer["entity_id"])
+    loaded = [state.attributes for state in scene.scene_config.states.values()]
+    secrets, unread = await _secret_values(hass, _files(loaded))
+    if unread:
+        raise HomeAssistantError(
+            "secrets.yaml could not be read to redact its values from the scene"
+        )
+    return {"config": _scrub_secret_values(answer["config"], secrets)}
+
+
 COMMANDS: tuple[ComponentCommand, ...] = (
+    ComponentCommand(
+        name="scene_config",
+        schema={vol.Required("entity_id"): str},
+        handler=_scene_config,
+    ),
     ComponentCommand(
         name="scene_ignored_domains",
         schema={},

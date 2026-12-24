@@ -229,6 +229,20 @@ def text_suggestions(core_text: str, config: dict[str, Any]) -> list[str]:
     return suggestions
 
 
+def _script_shaped(domain: str, errors: list[Any]) -> list[str]:
+    """The hint for an automation whose ``sequence`` Core refused while it
+    missed ``actions``."""
+    paths = [e.get("path") for e in errors if isinstance(e, dict)]
+    if domain == "script" or ["sequence"] not in paths or ["actions"] not in paths:
+        return []
+    return [
+        (
+            "Did you mean ha_config_set_script? A script's steps go under "
+            "'sequence', an automation's under 'actions'"
+        )
+    ]
+
+
 async def raise_core_rejection(
     client: Any,
     core_text: str,
@@ -272,7 +286,7 @@ async def raise_core_rejection(
             f"Home Assistant has no {kind} '{key}'. Registered {kind}s "
             f"closest to it: {', '.join(matches)}."
         )
-    suggestions[:0] = hints
+    suggestions[:0] = _script_shaped(domain, context.get("errors", [])) + hints
     if failed_section == "blueprint":
         suggestions.append(
             f"Use ha_manage_blueprints(action='list', domain='{domain}') to list "

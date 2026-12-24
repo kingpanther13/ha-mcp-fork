@@ -78,6 +78,7 @@ from .scene_checks import (
 )
 from .scene_discovery import discover_scenes
 from .scene_entity_resolution import SceneEntityResolutionMixin
+from .scene_loaded_config import read_unstored_scene
 from .scene_users import read_scene_users, report_scene_users
 from .tool_hints import read_only_hints, write_hints
 from .ws_waiters import verify_entity_removed, wait_for_entity_registered
@@ -142,9 +143,8 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 description="Scene storage ID from listing (e.g. 'movie_night') "
                 "or the scene's entity_id (e.g. 'scene.movie_night'). A bare id "
                 "names the scene stored under that key, else, with the "
-                "ha_mcp_tools component, the YAML scene with that id (answered "
-                "as CONFIG_NOT_FOUND, with no config), else the scene whose "
-                "entity is 'scene.<id>'; 'scene.<x>' is an entity_id, resolved "
+                "ha_mcp_tools component, the YAML scene with that id, else the "
+                "scene whose entity is 'scene.<id>'; 'scene.<x>' is an entity_id, resolved "
                 "to its storage key."
             ),
         ] = None,
@@ -168,6 +168,10 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         scene discovery, use this tool and pass a returned scene_id back to retrieve
         the complete entities dict and config_hash for editing (pass that hash to
         ha_config_set_scene for python_transform updates).
+
+        With the ha_mcp_tools component, a scene defined in YAML or made by
+        scene.create is returned as Home Assistant loaded it, with
+        ``source.editable`` false and no config_hash.
 
         Listing returns compact metadata. Integration-managed scenes have no editable
         storage config or scene_id. Partial content-search results explicitly
@@ -205,29 +209,19 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 ],
                 context={"scene_id": scene_id},
             )
-            # The config body always comes from Core's REST config API, unlike
-            # the automation/script gets (a bare id's resolution may still ask
-            # the component's entity_lookup). Scenes do not
-            # retain their raw storage body in memory: HomeAssistantScene's
-            # ``scene_config.states`` holds runtime State OBJECTS built at
-            # setup, not the storage ``entities`` dict, so a component-served
-            # body can neither match the REST body byte-for-byte nor produce
-            # a stable ``config_hash`` — and the get -> surgical-edit -> set
-            # round-trip depends on both (caught live by the scene lifecycle
-            # e2e suite). automation/script expose ``raw_config`` (the exact
-            # storage dict), which is why their gets DO route.
+            # A stored scene's body always comes from Core's REST config API:
+            # a loaded scene holds State objects, not the stored ``entities``
+            # dict, so it gives neither the body nor the ``config_hash`` the
+            # get -> edit -> set round-trip needs.
             return await self._legacy_get_scene(scene_id)
         except ToolError:
             raise
         except SceneIdNotAnEntityError as e:
             raise_scene_id_refusal(e.identifier, e.storage_key)
         except SceneStorageConfigNotFoundError as e:
-            # The entity resolved but scenes.yaml has no config for it - a Hue/
-            # vendor or raw-YAML scene. Surface CONFIG_NOT_FOUND, not the
-            # ENTITY_NOT_FOUND the generic handler below would emit (#1971).
-            await raise_scene_not_storage_error(
-                self._client, e.scene_id, e.platform, disabled=e.disabled
-            )
+            # The entity resolved but scenes.yaml has no config for it: never
+            # the ENTITY_NOT_FOUND the generic handler below would emit (#1971).
+            return await read_unstored_scene(self._client, e)
         except Exception as e:
             # Pass `entity_id` so a 404 from rest_client surfaces as
             # ENTITY_NOT_FOUND (not the generic RESOURCE_NOT_FOUND fallback).
@@ -260,11 +254,9 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
 
         The multi-fetch path: id resolution (component lookup or registry WS,
         sometimes a config GET) + per-id config REST + ``_resolve_scene_entity_id``
-        WS when the resolution named no entity + ``fetch_entity_category`` WS. This is
-        the ONLY scene-get path — see ``ha_config_get_scene`` for why scenes
-        never route through the component's ``config_get`` (their in-memory
-        ``scene_config.states`` is runtime State objects, not the storage
-        ``entities`` dict).
+        WS when the resolution named no entity + ``fetch_entity_category`` WS. The
+        only path for a stored scene (see ``ha_config_get_scene``); any other goes
+        to ``read_unstored_scene``.
         """
         # Issue #1168 R3 blockers 3 + 6: unwrap the rest-client envelope
         # so the response carries the scene body directly (no nested

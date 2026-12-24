@@ -17,6 +17,8 @@ from ..client.rest_client import (
     HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
+from .component_advice import COMPONENT_INSTALL_HINT
+from .component_api import component_absent
 from .config_helpers.registry import validate_registry_ids
 from .helpers import raise_tool_error
 
@@ -275,6 +277,7 @@ async def raise_scene_not_storage_error(
     remove: bool = False,
     core: str = "",
     disabled: bool = False,
+    read: bool = False,
 ) -> NoReturn:
     """Raise ``CONFIG_NOT_FOUND`` for a scene that exists but has no editable config.
 
@@ -284,14 +287,14 @@ async def raise_scene_not_storage_error(
     no entry for it. That is the not-a-storage-scene case (a Hue/vendor scene, a
     scene defined directly in YAML, or one made by ``scene.create``): the entity
     EXISTS, so ``ENTITY_NOT_FOUND`` would be wrong (issue #1971). ``platform``
-    names the owning integration when the registry exposed it; the message stays
-    generic otherwise. With ``remove`` and a bare ``scene_id`` on that generic
-    branch, unless the entry is disabled or only restored, the first suggestion
-    names the entity_id form, by which a
+    is the registry's, when it has an entry. With ``remove`` and a bare
+    ``scene_id``, unless the entry is disabled or only restored, the first
+    suggestion names the entity_id form, by which a
     ``scene.create`` scene is deleted. ``core`` is Core's refusal, which then
     leads the message. A ``disabled`` entry has no state and one whose state Core
     only restored (a removed scene, or one its integration has yet to
-    load) no scene to activate, so neither gets an activation hint.
+    load) no scene to activate, so neither gets an activation hint. ``read``: the
+    call asked for the config, which the component can return.
     """
     entity_id = f"scene.{scene_id.removeprefix('scene.')}"
     leftover = not disabled and await _restored(client, entity_id)
@@ -312,30 +315,23 @@ async def raise_scene_not_storage_error(
         suggestions = [
             f"Activate it with ha_config_set_scene(scene_id='{entity_id}', activate=True).",
         ]
-    if platform and platform != "homeassistant":
-        platform_note = (
-            f" It is provided by the '{platform}' integration, which manages its "
-            "own scenes outside Home Assistant's editable scene storage."
-        )
+    platform_note = f" Its platform is '{platform}'." if platform else ""
+    suggestions.append(
+        "ha_config_set_scene only edits scenes made in the UI (Settings > "
+        "Automations & Scenes > Scenes). Edit this one where it comes from: its "
+        "YAML file, the scene.create call that made it, or its integration."
+    )
+    if read and component_absent(client):
         suggestions.append(
-            f"Edit this scene in the '{platform}' integration or its companion app; "
-            "ha_config_get_scene / ha_config_set_scene only edit Home Assistant "
-            "UI/storage scenes."
+            "With the ha_mcp_tools component, ha_config_get_scene returns a YAML "
+            f"or scene.create scene. {COMPONENT_INSTALL_HINT}"
         )
-    else:
-        platform_note = ""
-        suggestions.append(
-            "ha_config_get_scene / ha_config_set_scene only read and edit Home "
-            "Assistant UI/storage scenes (Settings > Automations & Scenes > Scenes). "
-            "Scenes defined directly in YAML or made by scene.create are not "
-            "editable through this API."
+    if remove and not (disabled or leftover or scene_id.startswith("scene.")):
+        suggestions.insert(
+            0,
+            f"Pass '{entity_id}' to delete it if scene.create made it; a bare "
+            "id names a storage key only.",
         )
-        if remove and not (disabled or leftover or scene_id.startswith("scene.")):
-            suggestions.insert(
-                0,
-                f"Pass '{entity_id}' to delete it if scene.create made it; a bare "
-                "id names a storage key only.",
-            )
     raise_tool_error(
         create_error_response(
             ErrorCode.CONFIG_NOT_FOUND,

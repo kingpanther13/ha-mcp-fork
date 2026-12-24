@@ -8,13 +8,13 @@ calls them in process as the connection's user, so the step, its texts and
 every refusal are Core's. It takes full flow, entry and subentry ids (or the
 short ones Core hands out) and gives the ids it adds in full, and adds what
 Core's formatter does not present: a step's submit label, menu option
-descriptions, and the labels of translated selects and object selector
-fields. Beside the step the reply carries Core's record of the open flow
-(``flow``), the flows that appeared during the call (``new_flows``), the
-entry or subentry a finished flow created, and, for a finished flow of an
-existing entry, the entry's state once its reload has run (waited on for up
-to ``RELOAD_WAIT_S``). It needs no ``mcp_server`` entry and no conversation
-agent.
+descriptions, and the labels of translated selects and object selector fields.
+Beside the step the reply carries Core's record of the open flow (``flow``),
+whether the step is an abort (``aborted``), the flows that appeared during the
+call (``new_flows``), the entry or subentry a finished flow created, and, for a
+finished flow of an existing entry, the entry's state once its reload has run
+(waited on for up to ``RELOAD_WAIT_S``). It needs no ``mcp_server`` entry and
+no conversation agent.
 """
 
 from __future__ import annotations
@@ -350,7 +350,12 @@ async def _step_reply(
     flow_id: str | None,
     managers: tuple[str, ...],
 ) -> dict[str, Any]:
-    reply: dict[str, Any] = {"supported": True, "ok": True, "step": step}
+    reply: dict[str, Any] = {
+        "supported": True,
+        "ok": True,
+        "step": step,
+        "aborted": step.get("type") == FlowResultType.ABORT,
+    }
     held = _open_flow(hass, flow_id, managers)
     if held is not None:
         manager, record = held

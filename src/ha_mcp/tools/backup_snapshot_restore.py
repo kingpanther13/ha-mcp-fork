@@ -43,7 +43,8 @@ _NOT_SELECTED = (
 # Core's ``backup/restore`` code for a password that does not open the backup.
 _WRONG_KEY_CODE = "password_incorrect"
 _OTHER_KEY = (
-    "The backup was made with another encryption key: pass that key as restore_password"
+    "The backup was made with another encryption key than the one sent: "
+    "restore_password takes the key it was made with"
 )
 
 
@@ -303,7 +304,7 @@ async def restore_backup(
                 "restore_addons": addons,
                 "restore_folders": folders,
             }
-            # Home Assistant checks a given password against the backup.
+            # Only an encrypted backup takes a key; Home Assistant checks it.
             if password and _backup_protected(target):
                 restore_params["password"] = password
 

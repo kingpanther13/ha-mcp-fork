@@ -816,9 +816,8 @@ class BlueprintTools:
     ) -> dict[str, Any]:
         """Render a blueprint plus inputs into a standalone config.
 
-        The same rendering ``ha_config_set_automation(
-        take_control_of_blueprint=True)`` performs, minus the write: this
-        returns the config for inspection and leaves the automation alone.
+        Of the blueprint and inputs only: ``take_control_of_blueprint=True`` of
+        the automation and script set tools also keeps the item's own settings.
         """
         config = await substitute_blueprint(self._client, domain, path, blueprint_input)
         return {

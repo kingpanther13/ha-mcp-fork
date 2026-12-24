@@ -25,6 +25,7 @@ from ha_mcp.errors import ErrorCode
 from ha_mcp.tools import backup_snapshot_restore
 from ha_mcp.tools.backup_snapshot_restore import restore_backup
 
+from .._backup_core import manage_backup
 from .._backup_snapshot_core import (
     PASSWORD,
     REMOTE,
@@ -471,8 +472,12 @@ class TestNoBackupBeforehand:
         await backup_install.configure(password=PASSWORD)
         target = await _core_backup(backup_install, password="an-older-password")
 
-        result = await restore_backup(
-            core_client, target, restore_password="an-older-password"
+        result = await manage_backup(
+            core_client,
+            scope="snapshot",
+            action="restore",
+            backup_id=target,
+            restore_password="an-older-password",
         )
 
         assert result["success"] is True

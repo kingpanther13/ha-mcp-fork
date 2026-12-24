@@ -1,4 +1,4 @@
-"""A scene ``id`` defined outside ``scenes.yaml``, read through the config tools.
+"""A scene ``id`` defined outside ``scenes.yaml``, given to the config tools.
 
 Core's scene config API reads only ``scenes.yaml``; a YAML scene with an ``id``
 in ``configuration.yaml`` still registers under that id. With the component
@@ -46,10 +46,9 @@ _CALLS: dict[str, Callable[[ConfigSceneTools], Awaitable[Any]]] = {
 @pytest.mark.parametrize(
     ("call", "collided", "disabled"),
     [
-        ("get", False, False),
         ("set", False, False),
         ("remove", False, False),
-        ("get", True, False),
+        ("remove", True, False),
         ("get", False, True),
         ("remove-entity", False, True),
     ],

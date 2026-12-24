@@ -38,8 +38,9 @@ from .best_practice_checker import (
 )
 from .blueprint_substitute import (
     TakenControl,
-    take_control_config,
+    report_taken_control,
     validate_write_modes,
+    without_blueprint,
 )
 from .coercion import JSON_STRING_COERCION, parse_json_param
 from .component_automation import automation_lookup
@@ -508,8 +509,8 @@ class ConfigScriptTools:
                 description="Convert a blueprint-backed script into an editable "
                 'standalone one -- the UI\'s "Take control". Renders the blueprint '
                 "with its current inputs and saves the result over the same script, "
-                "which keeps its script_id, alias and description and then has its "
-                "own sequence and no 'use_blueprint'. Mutually exclusive with config "
+                "which keeps its script_id and the settings it has beside the "
+                "blueprint, and then has its own sequence and no 'use_blueprint'. Mutually exclusive with config "
                 "and python_transform.",
                 default=False,
             ),
@@ -617,7 +618,7 @@ class ConfigScriptTools:
         to change an input value, update 'use_blueprint.input' instead. It does
         NOT free the blueprint — Home Assistant keeps counting the converted
         script as a user, so deleting that blueprint stays refused until the
-        script is removed. To preview the rendering without writing anything,
+        script is removed. To preview what the blueprint and its inputs render to,
         use ha_manage_blueprints(action="substitute", domain="script", path=..., input=...).
         """
         bp_warnings: BestPracticeCheckResult = BestPracticeCheckResult()
@@ -985,16 +986,14 @@ class ConfigScriptTools:
     async def _take_control_config(self, script_id: str) -> TakenControl:
         """Render a blueprint script into the config that replaces it.
 
-        The hash is of the config this read saw, so the write locks against it. Produces a
-        config for the ordinary replacement path rather than
-        writing it here, so the rendering goes through the same validation,
-        best-practice checks and skill-content attachment as every other
-        script write.
+        The hash is of the config this read saw, for the write to lock against.
+        The rendering goes through the ordinary write path, so it gets the same
+        validation, best-practice checks and skill content as every other write.
         """
         current_config, fetched_hash, _ = await self._get_script_config_internal(
             script_id
         )
-        taken, blueprint_path = await take_control_config(
+        taken, blueprint_path = await without_blueprint(
             self._client, "script", script_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
@@ -1029,7 +1028,7 @@ class ConfigScriptTools:
 
         response = {"success": True, "operation": operation, **result}
         if detached_blueprint:
-            response["took_control_of_blueprint"] = detached_blueprint
+            report_taken_control(self._client, response, detached_blueprint)
         # attach AFTER the outer dict is built so hint lands at
         # position 0 of the FINAL response (see BAT history in
         # config_write_helpers._SKILL_CONTENT_OPTOUT_HINT).

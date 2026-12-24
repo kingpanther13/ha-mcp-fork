@@ -36,7 +36,7 @@ from .config_entry_flow_errors import (
     raise_not_opened,
 )
 from .config_flows_in_progress import read_flows_in_progress
-from .flow_target import FlowOutcome, FlowTarget, flow_ended, record_matches
+from .flow_target import FlowOutcome, FlowTarget, record_matches
 from .no_component import no_component_only
 
 NO_COMPONENT_FLOW_WARNING = (
@@ -127,8 +127,10 @@ def _outcome(step: Any) -> FlowOutcome:
     result = step.get("result")
     created = result.get("entry_id") if isinstance(result, dict) else None
     return FlowOutcome(
-        flow_id=None if flow_ended(step) or not isinstance(flow_id, str) else flow_id,
+        # Every step a flow can be at names its step_id; a finished one has none.
+        flow_id=flow_id if "step_id" in step and isinstance(flow_id, str) else None,
         step=step,
+        aborted="reason" in step,
         entry_id=created if step.get("type") == "create_entry" else None,
     )
 

@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 def _validate_trace_request(
     entity_id: str | None,
-    domain: Literal["automation", "script"] | None,
+    domain: str | None,
     item_id: str | None,
     context_id: str | None,
     run_id: str | None,
@@ -130,26 +130,10 @@ def _validate_trace_request(
         )
 
 
-def _entity_domain(entity_id: str) -> Literal["automation", "script"]:
-    if entity_id.startswith("automation."):
-        return "automation"
-    if entity_id.startswith("script."):
-        return "script"
-    raise_tool_error(
-        create_error_response(
-            ErrorCode.VALIDATION_INVALID_PARAMETER,
-            f"Invalid entity_id format: {entity_id}",
-            details="Entity ID must start with 'automation.' or 'script.'",
-            context={"entity_id": entity_id},
-        )
-    )
-    raise AssertionError("unreachable")
-
-
 async def _resolve_trace_target(
     client: Any,
     entity_id: str | None,
-    domain: Literal["automation", "script"] | None,
+    domain: str | None,
     item_id: str | None,
     context_id: str | None,
     run_id: str | None,
@@ -159,9 +143,10 @@ async def _resolve_trace_target(
     context_match: ContextTraceMatch | None = None
     resolved_run_id = run_id
     resolved_item_id: str | None = item_id
-    domain_name: str = domain or "automation"
+    domain_name = domain or ""
     if entity_id is not None:
-        entity_domain = _entity_domain(entity_id)
+        # Core's trace commands refuse a domain that keeps no traces.
+        entity_domain, _, object_id = entity_id.partition(".")
         if domain is not None and domain != entity_domain:
             raise_tool_error(
                 create_error_response(
@@ -171,7 +156,6 @@ async def _resolve_trace_target(
                 )
             )
         domain_name = entity_domain
-        object_id = entity_id.split(".", 1)[1]
         resolved_item_id = await _resolve_trace_item_id(client, entity_id, object_id)
         if context_id is not None:
             context_match = await resolve_context_trace(
@@ -216,11 +200,11 @@ class TraceTools:
             ),
         ] = None,
         domain: Annotated[
-            Literal["automation", "script"] | None,
+            str | None,
             Field(
                 description=(
-                    "List recent traces across every automation or script when "
-                    "entity_id is omitted. Required with item_id."
+                    "'automation' or 'script': list recent traces across all of "
+                    "them when entity_id is omitted. Required with item_id."
                 ),
                 default=None,
             ),
