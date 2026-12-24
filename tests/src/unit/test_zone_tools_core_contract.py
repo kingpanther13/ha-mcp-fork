@@ -285,7 +285,7 @@ class TestRemoveWait:
         result = await ZoneTools(office_client).ha_remove_zone(zone_id="office")
 
         assert "office" not in _stored(hass)
-        assert result["warnings"][0].startswith("zone.office's state: ")
+        assert result["warnings"][0].startswith("Could not read zone.office's state: ")
 
     @WAITS
     async def test_a_zone_without_an_entity_is_removed_without_a_guessed_one(

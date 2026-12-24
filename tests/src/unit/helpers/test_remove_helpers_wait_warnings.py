@@ -87,7 +87,7 @@ class TestRemovalCheckAfterSuccessfulDelete:
                 wait=True,
             )
         assert result["success"] is True
-        assert result["warnings"] == [("sensor.energy_offpeak's state: down")]
+        assert result["warnings"] == [("Could not read sensor.energy_offpeak's state: down")]
         assert mock_wait.await_count == 2
 
     @pytest.mark.parametrize(
@@ -122,7 +122,7 @@ class TestRemovalCheckAfterSuccessfulDelete:
             )
         assert result["success"] is True
         assert result["warnings"] == [
-            (f"{my_button}'s state: network down during poll")
+            (f"Could not read {my_button}'s state: network down during poll")
         ]
 
     async def test_simple_path_wait_true_lets_cancellation_propagate(

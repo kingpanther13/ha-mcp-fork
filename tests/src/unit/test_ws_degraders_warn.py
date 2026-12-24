@@ -249,7 +249,8 @@ class TestEmptyResultVersusUnaskedQuestion:
             )
 
         assert "notification_count" not in result
-        assert [w.split(":")[0] for w in result["warnings"]] == ["notifications"]
+        [warning] = result["warnings"]
+        assert warning.startswith("Could not read notifications: ")
 
 
 class TestEnrichmentAbsenceIsNotAnAnswer:
