@@ -108,7 +108,7 @@ class _ProbeConfigFlow(ConfigFlow):
                 last_step=True,
                 errors={
                     "additional_options.availability": "private-value",
-                    "other_key.state": "private-value",
+                    "private_key.state": "private-value",
                 },
             )
         if scenario == "server_error":
@@ -229,10 +229,7 @@ async def test_complete_recreation_reports_native_outcomes_without_retry(
     )
     assert caught.value.entry_id == expected_identity
     if scenario == "form_validation":
-        assert caught.value.fields == (
-            "additional_options.availability",
-            "other_key.state",
-        )
+        assert caught.value.fields == ("additional_options.availability",)
 
 
 @pytest.mark.parametrize("during_start", [False, True])

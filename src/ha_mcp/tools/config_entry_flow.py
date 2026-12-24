@@ -393,15 +393,16 @@ async def _menu_branch_from_snapshot(
 def _snapshot_answers(step: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     """The snapshot's values for the fields a form declares.
 
-    A field the snapshot does not hold is left out, which is how a form
-    clears it; a required one goes back as the form shows it.
+    A field the snapshot does not hold, or holds as null (threshold stores an
+    unset limit so), is left out, which is how a form clears it; a required one
+    goes back as the form shows it.
     """
     answers: dict[str, Any] = {}
     for declared in step.get("data_schema") or []:
         name = declared.get("name") if isinstance(declared, dict) else None
         if not isinstance(name, str):
             continue
-        if name in config:
+        if config.get(name) is not None:
             answers[name] = config[name]
         elif not declared.get("required"):
             continue

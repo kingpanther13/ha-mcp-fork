@@ -20,7 +20,8 @@ from ..errors import (
     create_error_response,
 )
 from ..policy.service_calls import hides_what_it_holds
-from .component_api import ask_component, core_tool_answer
+from .component_advice import COMPONENT_INSTALL_HINT
+from .component_api import ask_component, component_absent, core_tool_answer
 from .config_helpers.registry import validate_registry_ids
 from .frontend_text import entity_unavailable_error
 from .helpers import exception_to_structured_error, raise_tool_error
@@ -349,6 +350,11 @@ async def raise_scene_not_storage_error(
         "Edit any other scene where it is defined: in its integration or that "
         "integration's app, or in YAML. One made by scene.create cannot be edited."
     )
+    if read and component_absent(client):
+        suggestions.append(
+            "With the ha_mcp_tools component, ha_config_get_scene returns a YAML "
+            f"or scene.create scene. {COMPONENT_INSTALL_HINT}"
+        )
     # A scene.create scene has no registry entry, so no integration is known.
     if remove and not (
         platform or disabled or leftover or scene_id.startswith("scene.")

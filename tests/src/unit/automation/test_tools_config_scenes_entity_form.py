@@ -113,12 +113,11 @@ class TestEntityIdForm:
             config={"name": "RV Movie Night", "id": "other"},
         )
 
-        problems = [body, *body["other_problems"]]
-        assert [p["error"]["code"] for p in problems] == ["VALIDATION_FAILED"] * 2
+        assert [p["code"] for p in body["problems"]] == ["VALIDATION_FAILED"] * 2
         assert await stored_scenes(hass) == before
         # The usage log masks a door code under "code", not these.
         logged = json.loads(get_recent_logs(1)[0]["error_message"])
-        assert logged["other_problems"] == body["other_problems"]
+        assert logged["problems"] == body["problems"]
 
     async def test_a_scene_created_by_key_refuses_the_entity_form_of_the_key(
         self, hass: HomeAssistant, orphaned_key: ConfigSceneTools

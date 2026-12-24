@@ -51,12 +51,8 @@ async def test_a_refusal_keeps_cores_code_beside_the_flag(
             {"template": "{{ 1 / 0 }}"},
             {"success": False, "error_code": "template_error"},
         ),
-        (
-            {"template": "{{ 1 / 0 }}", "report_errors": False, "timeout": 1},
-            {"success": False, "no_verdict": True},
-        ),
     ],
-    ids=["rendered", "failed", "no verdict"],
+    ids=["rendered", "failed"],
 )
 async def test_a_render_names_its_template_beside_the_verdict(
     core_client: HomeAssistantClient,

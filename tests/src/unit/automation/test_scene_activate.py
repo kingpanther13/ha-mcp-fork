@@ -363,7 +363,7 @@ async def test_an_unreachable_scene_is_not_reported_as_activated(
     error = await _refusal(component_core_client, "scene.far")
 
     assert error["code"] == "ENTITY_UNAVAILABLE"
-    assert "nothing was activated" in error["message"]
+    assert "unavailable" in error["message"]
     assert "Retry once the integration" in error["suggestions"][0]
     assert not scene.ran
 
@@ -431,7 +431,7 @@ async def test_a_write_of_a_disabled_scene_stands_beside_its_refused_activation(
     )
 
     assert (result["success"], result["activated"]) == (True, False)
-    assert any("could not be activated" in w for w in result["warnings"])
+    assert result["activation_error"]["message"]
 
 
 async def test_with_the_component_a_non_admin_token_activates_nothing(

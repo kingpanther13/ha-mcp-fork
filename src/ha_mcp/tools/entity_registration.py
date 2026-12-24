@@ -21,10 +21,10 @@ from .core_refusals import later_write_warning
 from .frontend_text import note_not_set_up
 from .helpers import (
     exception_to_structured_error,
-    extract_structured_error_reason,
     extract_tool_error_message,
     note_unread,
     raise_tool_error,
+    step_error,
 )
 from .integration_ws_commands import raise_unanswered
 from .no_component import no_component_only
@@ -233,17 +233,18 @@ async def scene_entity_to_activate(client: Any, scene_id: str) -> str:
 async def activate_scene(
     client: Any, response: dict[str, Any], entity_id: str, *, standalone: bool
 ) -> None:
-    """Turn the scene on; raise when standalone, warn after a config write.
-    ``activated`` is None when the call got no answer and may have run."""
+    """Turn the scene on; raise when standalone, and after a config write put
+    the error in ``activation_error``. ``activated`` is None when the call got
+    no answer and may have run."""
     activated: bool | None = False
+    warnings: list[str] = []
     try:
         warnings = await turn_on_scene(client, entity_id)
         activated = True
     except ToolError as exc:
         if standalone:
             raise
-        reason = extract_structured_error_reason(exc) or str(exc)
-        warnings = [_not_activated(reason)]
+        response["activation_error"] = step_error(exc)
     except LOOKUP_ERRORS as exc:
         unanswered = isinstance(exc, HomeAssistantConnectionError) and not isinstance(
             exc, HomeAssistantCommandNotSent
@@ -266,14 +267,10 @@ async def activate_scene(
                 later_write_warning("The scene was saved", "its activation", exc)
             ]
         else:
-            warnings = [_not_activated(str(exc))]
+            response["activation_error"] = step_error(exc)
     response["activated"] = activated
     if warnings:
         response.setdefault("warnings", []).extend(warnings)
-
-
-def _not_activated(reason: str) -> str:
-    return f"Scene config was written, but the scene could not be activated: {reason}"
 
 
 async def post_write_entity(

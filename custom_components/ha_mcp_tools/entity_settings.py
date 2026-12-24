@@ -317,7 +317,7 @@ async def _ui_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
     except ValueError as err:
         raise HomeAssistantError(str(err)) from err
     if unread:
-        raise unread[0]
+        raise HomeAssistantError(str(unread[0])) from unread[0]
     offered = ui["offered"] if ui["domain"] == domain else {}
     checked = [key for key in given if key in offered]
     read, warning = _lock_says(hass, msg)
