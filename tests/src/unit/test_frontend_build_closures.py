@@ -38,3 +38,23 @@ def test_a_name_only_a_called_local_reads_is_bound_when_the_call_misses_it(
     definition = build.export_definitions(module)[pick]
 
     assert build.run_expression(module, definition, agents) == preferred
+
+
+def test_names_a_function_destructures_are_its_own(build: FrontendBuild) -> None:
+    """The frontend's test for a network backup location declares
+    ``const[domain,name]=…``. Taken for module locals, unrelated code of the
+    module was bound under those names and failed before the call."""
+    module = build.module_at("src/data/backup.ts")
+    assert module is not None
+    is_network = build.export_where(
+        module, lambda code: '"hassio"===' in code and '"local"!==' in code
+    )
+    assert is_network is not None
+    definition = build.export_definitions(module)[is_network]
+
+    answers = [
+        build.run_expression(module, definition, agent)
+        for agent in ("hassio.nas", "hassio.local", "cloud.cloud")
+    ]
+
+    assert answers == [True, False, False]

@@ -356,24 +356,56 @@ def _local_definition(body: str, name: str) -> str | None:
 
 
 # Names the expression binds itself: parameters of its arrows (a default value
-# included, ``(t,r={})=>``) and its own declarations, ``const a=1,b=2``.
+# included, ``(t,r={})=>``) and its own declarations, ``const a=1,b=2``; either
+# may destructure, ``([t,n])=>`` or ``const{a,b:c,...d}=e``.
 _BOUND_RE = re.compile(r"(?<![\w$.])([\w$]+)=>|\(([^()]*)\)=>")
-_DECLARATION_RE = re.compile(r"(?<![\w$.])(?:const|let|var)\s+")
+_DECLARATION_RE = re.compile(r"(?<![\w$.])(?:const|let|var)(?:\s+|(?=[\[{]))")
 _DECLARED_RE = re.compile(r"([\w$]+)(=(?![=>]))?")
+_NAME_RE = re.compile(r"(?<![\w$.])[A-Za-z_$][\w$]*")
+
+
+def _pattern_names(pattern: str) -> set[str]:
+    """Names a parameter list or a destructuring pattern binds: not a default's
+    value (``name=value``) and not a key (``{key:name}``)."""
+    names: set[str] = set()
+    pattern = pattern.replace("...", " ")
+    at = 0
+    while at < len(pattern):
+        default = pattern.find("=", at)
+        end = len(pattern) if default < 0 else default
+        names.update(
+            m.group()
+            for m in _NAME_RE.finditer(pattern, at, end)
+            if pattern[m.end() : m.end() + 1] != ":"
+        )
+        if default < 0:
+            break
+        at = _expr_end(pattern, default + 1)
+    return names
 
 
 def _bound_names(code: str) -> set[str]:
     names: set[str] = set()
     for single, params in _BOUND_RE.findall(code):
         names.add(single)
-        names.update(part.split("=")[0].strip() for part in params.split(","))
+        names.update(_pattern_names(params))
     for keyword in _DECLARATION_RE.finditer(code):
         at = keyword.end()
-        while declared := _DECLARED_RE.match(code, at):
-            names.add(declared.group(1))
-            end = (
-                _expr_end(code, declared.end()) if declared.group(2) else declared.end()
-            )
+        while at < len(code):
+            if code[at] in "[{":
+                end = _balanced_end(code, at)
+                if end < 0:
+                    break
+                names.update(_pattern_names(code[at:end]))
+                assigned = code[end : end + 1] == "="
+            elif declared := _DECLARED_RE.match(code, at):
+                names.add(declared.group(1))
+                assigned = bool(declared.group(2))
+                end = declared.end() - 1 if assigned else declared.end()
+            else:
+                break
+            if assigned:
+                end = _expr_end(code, end + 1)
             if code[end : end + 1] != ",":
                 break
             at = end + 1
