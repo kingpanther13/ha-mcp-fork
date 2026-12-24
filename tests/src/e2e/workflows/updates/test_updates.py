@@ -609,14 +609,9 @@ class TestManageUpdates:
                 current["installed_version"],
             ), installed
 
-    async def test_install_requires_exactly_one_scope(self, mcp_client):
-        """install must reject entity_ids+groups together, and neither."""
+    async def test_groups_are_not_combined_with_entity_ids(self, mcp_client):
+        """Which of the two names the updates would be a guess."""
         async with MCPAssertions(mcp_client) as mcp:
-            await mcp.call_tool_failure(
-                "ha_manage_updates",
-                {"action": "install"},
-                expected_error="exactly one",
-            )
             await mcp.call_tool_failure(
                 "ha_manage_updates",
                 {
@@ -624,16 +619,7 @@ class TestManageUpdates:
                     "entity_ids": ["update.some_update"],
                     "groups": ["demo"],
                 },
-                expected_error="exactly one",
-            )
-
-    async def test_skip_requires_entity_ids(self, mcp_client):
-        """skip/clear_skipped act on explicit entities only."""
-        async with MCPAssertions(mcp_client) as mcp:
-            await mcp.call_tool_failure(
-                "ha_manage_updates",
-                {"action": "skip"},
-                expected_error="requires entity_ids",
+                expected_error="not combined with entity_ids",
             )
 
     async def test_non_update_entity_rejected(self, mcp_client):

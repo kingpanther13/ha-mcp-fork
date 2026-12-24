@@ -5917,22 +5917,12 @@ exceptions:
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
   symbol: UpdateTools._validate_batch
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "'install' requires exactly one of entity_ids or groups.")
+  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'groups is install-only and is not combined with entity_ids.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
   symbol: UpdateTools._validate_batch
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "entity_ids must be ''update.'' entities.", context={''invalid_entity_ids'': invalid})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: refusal
-  symbol: UpdateTools._validate_batch
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, ''version is install-only and needs entity_ids, not groups.'', context={''version'': version})'
-  reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/tools_updates.py
-  rule: refusal
-  symbol: UpdateTools._validate_batch
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"'{action}' requires entity_ids; groups is install-only.")
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/tools_updates.py
   rule: refusal
@@ -6154,11 +6144,6 @@ exceptions:
   symbol: _raise_not_found
   expr: 'create_error_response(ErrorCode.ENTITY_NOT_FOUND, f''Update entity not found: {entity_id}'', context={''entity_id'': entity_id}, suggestions=[''Use ha_manage_updates() without entity_ids to see all available updates''])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/update_page.py
-  rule: refusal
-  symbol: group_targets
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"The Updates page gives no update button to {'', ''.join((repr(g.get(''title'') or g[''key'']) for g in buttonless))}: install those one at a time with entity_ids.", context={''groups'': [g[''key''] for g in buttonless], ''entity_ids'': [e for g in buttonless for e in g[''entity_ids'']]})'
-  reason: Passes on the rejection Core, Supervisor or the installed frontend gave, or refuses against a list read from them.
 - path: src/ha_mcp/tools/update_release_notes.py
   rule: string-list
   symbol: <module>

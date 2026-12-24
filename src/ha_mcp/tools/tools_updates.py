@@ -328,32 +328,17 @@ class UpdateTools:
         action: str,
         entity_ids: list[str] | str | None,
         groups: list[str] | str | None,
-        version: str | None,
     ) -> tuple[list[str], list[str]]:
-        """Validate the batch parameters; returns the (entity_ids, groups)."""
+        """Validate the batch parameters; returns the (entity_ids, groups).
+        Core refuses a call that names no update, and a version it cannot use."""
         ids = [entity_ids] if isinstance(entity_ids, str) else list(entity_ids or [])
         keys = [groups] if isinstance(groups, str) else list(groups or [])
 
-        if action != "install" and (not ids or keys):
+        if keys and (ids or action != "install"):
             raise_tool_error(
                 create_error_response(
                     ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    f"'{action}' requires entity_ids; groups is install-only.",
-                )
-            )
-        if action == "install" and bool(ids) == bool(keys):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    "'install' requires exactly one of entity_ids or groups.",
-                )
-            )
-        if version is not None and (action != "install" or keys):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    "version is install-only and needs entity_ids, not groups.",
-                    context={"version": version},
+                    "groups is install-only and is not combined with entity_ids.",
                 )
             )
 
@@ -418,14 +403,14 @@ class UpdateTools:
         return {entity_id: _dialog_sends(dialogs[entity_id]) for entity_id in ids}
 
     async def _send_update_call(
-        self, action: str, row: dict[str, Any], data: dict[str, Any]
+        self, action: str, target: dict[str, Any], data: dict[str, Any]
     ) -> dict[str, Any]:
         reply: dict[str, Any] = await self._client.send_websocket_message(
             {
                 "type": "call_service",
                 "domain": "update",
                 "service": action,
-                "target": {"entity_id": row["entity_id"]},
+                "target": target,
                 "service_data": data,
                 # Core answers an install once it has finished, so it gets
                 # the client's request timeout rather than a fast command's.
@@ -474,11 +459,14 @@ class UpdateTools:
                     )
                 )
                 continue
-            data: dict[str, Any] = {}
+            # Core refuses a version on the actions that take none.
+            data: dict[str, Any] = {} if version is None else {"version": version}
             if action == "install":
                 item, data = _install_request(row, sends[row["entity_id"]], version)
             try:
-                reply = await self._send_update_call(action, row, data)
+                reply = await self._send_update_call(
+                    action, {"entity_id": row["entity_id"]}, data
+                )
             except HomeAssistantCommandNotSent:
                 raise
             except HomeAssistantConnectionError as e:
@@ -507,7 +495,11 @@ class UpdateTools:
         version: str | None,
     ) -> dict[str, Any]:
         """Resolve targets, apply the update service, and build the batch response."""
-        ids, keys = self._validate_batch(action, entity_ids, groups, version)
+        ids, keys = self._validate_batch(action, entity_ids, groups)
+        if not ids and not keys:
+            reply = await self._send_update_call(action, {}, {})
+            if not reply.get("success"):
+                raise_core_refusal(f"update.{action}", reply)
         warnings: list[str] = []
         results: list[dict[str, Any]] = []
         groups_report: dict[str, list[str]] = {}
@@ -678,11 +670,10 @@ class UpdateTools:
             JSON_STRING_COERCION,
             Field(
                 description="For install: the key of each Updates page group "
-                "to update, taken from 'list' (groups[].key). Installs what "
-                "the group's update button installs; a group the page gives "
-                "no button (show_update_button false) is refused, and a key "
-                "the page has no group for comes back in groups_not_on_page. "
-                "Needs the HA-MCP component.",
+                "to update, taken from 'list' (groups[].key). Installs the "
+                "group's updates that are not installing already, as the "
+                "page's update button does; a key the page has no group for "
+                "comes back in groups_not_on_page. Needs the HA-MCP component.",
                 default=None,
             ),
         ] = None,
@@ -723,9 +714,10 @@ class UpdateTools:
         version: Annotated[
             str | None,
             Field(
-                description="For install with entity_ids: the version to install "
-                "instead of latest_version. Home Assistant refuses it for an "
-                "update without the 'specific_version' feature. Omitted, the "
+                description="For install: the version to install instead of "
+                "latest_version, asked of every update the call installs. Home "
+                "Assistant refuses it for an update without the "
+                "'specific_version' feature. Omitted, the "
                 "install asks for what the update dialog asks for.",
                 default=None,
             ),

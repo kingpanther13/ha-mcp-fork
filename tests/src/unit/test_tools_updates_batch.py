@@ -32,7 +32,7 @@ from ._hassio_updates_core import (
 )
 from ._hassio_updates_core import core_versions as core_versions
 from ._hassio_updates_core import hassio_updates as hassio_updates
-from ._tool_errors import error_body, error_of
+from ._tool_errors import error_of
 from ._tools_addons_core import SLUG, Route, Supervisor, app_info
 from ._tools_addons_core import app_route as app_route
 from ._tools_addons_core import core_supervisor as core_supervisor
@@ -111,50 +111,27 @@ class TestBatchActions:
         assert (careful.installs, plain.installs) == ([(None, True)], [(None, False)])
 
     @pytest.mark.parametrize("core_versions", [("2026.11.1", "2026.11.2")])
-    async def test_a_group_the_page_gives_no_button_is_refused(
+    async def test_a_group_without_a_button_is_left_to_home_assistant(
         self,
         hass: HomeAssistant,
         hassio_updates: Supervisor,
         component_core_client: HomeAssistantClient,
     ) -> None:
-        """The Updates page has no button that installs Core with the rest."""
+        """The page shows no button for Home Assistant's own updates, but Core
+        and Supervisor take them together, so the tool refuses nothing."""
+        hassio_updates.answer("POST", "/core/update")
         core = hassio_entity(hass, HassioCoreEntity).entity_id
         listing = await manage_updates(component_core_client)
         [system] = [g for g in listing["groups"] if core in g["entity_ids"]]
 
-        with pytest.raises(ToolError) as exc_info:
-            await manage_updates(
-                component_core_client, action="install", groups=[system["key"]]
-            )
-
-        assert core in error_body(exc_info)["entity_ids"]
-        assert ("POST", "/core/update") not in hassio_updates.requests
-
-    @pytest.mark.parametrize("core_versions", [("2026.11.1", "2026.11.2")])
-    async def test_a_buttonless_group_among_the_groups_installs_none_of_them(
-        self,
-        hass: HomeAssistant,
-        hassio_updates: Supervisor,
-        component_core_client: HomeAssistantClient,
-    ) -> None:
-        """The apps group has a button, but the call is refused whole."""
-        core = hassio_entity(hass, HassioCoreEntity).entity_id
-        app = hassio_entity(hass, HassioAddonEntity, OTHER_APP).entity_id
-        listing = await manage_updates(component_core_client)
-        keys = [
-            group["key"]
-            for group in listing["groups"]
-            if {core, app} & set(group["entity_ids"])
-        ]
-
-        with pytest.raises(ToolError):
-            await manage_updates(component_core_client, action="install", groups=keys)
-
-        assert len(keys) == 2
-        assert not any(
-            method == "POST" and path.endswith("/update")
-            for method, path in hassio_updates.requests
+        result = await manage_updates(
+            component_core_client, action="install", groups=[system["key"]]
         )
+
+        assert system["show_update_button"] is False
+        assert {r["entity_id"] for r in result["results"]} == set(system["entity_ids"])
+        assert result["failed"] == 0
+        assert ("POST", "/core/update") in hassio_updates.requests
 
     async def test_a_group_install_names_what_it_left_out(
         self, hass: HomeAssistant, component_core_client: HomeAssistantClient
@@ -321,22 +298,41 @@ class TestBatchActions:
     @pytest.mark.parametrize(
         "batch",
         [
-            pytest.param({"groups": ["test"]}, id="groups"),
-            pytest.param({"action": "skip", "entity_ids": ["update.x"]}, id="skip"),
+            pytest.param({"action": "install"}, id="install"),
+            pytest.param({"action": "skip"}, id="skip"),
         ],
     )
-    async def test_version_goes_only_with_an_install_of_named_updates(
+    async def test_a_call_that_names_no_update_is_refused_by_core(
         self,
         hass: HomeAssistant,
         core_client: HomeAssistantClient,
-        batch: dict[str, object],
+        batch: dict[str, str],
     ) -> None:
-        with pytest.raises(ToolError) as exc_info:
-            await manage_updates(
-                core_client, **{"action": "install", **batch}, version="1.0.5"
-            )
+        await set_up_updates(hass, SoftwareUpdate("update.thing", features=INSTALL))
+        core = await core_client.send_websocket_message(
+            {"type": "call_service", "domain": "update", "service": batch["action"]}
+        )
 
-        assert error_of(exc_info)["code"] == "VALIDATION_INVALID_PARAMETER"
+        with pytest.raises(ToolError) as exc_info:
+            await manage_updates(core_client, **batch)
+
+        assert core_error_message(core["error"]) in error_of(exc_info)["message"]
+
+    async def test_a_version_on_a_skip_is_refused_by_core(
+        self, hass: HomeAssistant, core_client: HomeAssistantClient
+    ) -> None:
+        """``update.skip`` takes no version; left out, the caller would think
+        that version was the one skipped."""
+        await set_up_updates(hass, SoftwareUpdate("update.thing"))
+
+        result = await manage_updates(
+            core_client, action="skip", entity_ids=["update.thing"], version="1.0.5"
+        )
+
+        [failure] = result["results"]
+        assert failure["ha_error_code"] == "invalid_format"
+        state = hass.states.get("update.thing")
+        assert state is not None and state.attributes["skipped_version"] is None
 
     async def test_skip_reports_a_missing_entity_and_skips_the_rest(
         self, hass: HomeAssistant, core_client: HomeAssistantClient

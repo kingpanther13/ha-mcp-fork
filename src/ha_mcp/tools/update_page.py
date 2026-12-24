@@ -4,9 +4,6 @@ the lists and groups the component ran from the installed frontend
 
 from typing import Any
 
-from ..errors import ErrorCode, create_error_response
-from .helpers import raise_tool_error
-
 
 def available_ids(page: dict[str, Any]) -> set[str]:
     """The updates the page lists as available: its groups' and its
@@ -55,25 +52,11 @@ def page_listing(
 def group_targets(
     rows: list[dict[str, Any]], page: dict[str, Any], keys: list[str]
 ) -> list[dict[str, Any]]:
-    """The rows the buttons of the page's groups ``keys`` install. A key the
-    page has no group for has nothing pending; a group the page gives no
-    button is refused."""
+    """The rows of the page's groups ``keys`` that an update button installs:
+    the ones not installing already. A key the page has no group for has
+    nothing pending."""
     groups = {group["key"]: group for group in page["groups"]}
     chosen = [groups[key] for key in keys if key in groups]
-    buttonless = [g for g in chosen if not g.get("show_update_button")]
-    if buttonless:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "The Updates page gives no update button to "
-                f"{', '.join(repr(g.get('title') or g['key']) for g in buttonless)}: "
-                "install those one at a time with entity_ids.",
-                context={
-                    "groups": [g["key"] for g in buttonless],
-                    "entity_ids": [e for g in buttonless for e in g["entity_ids"]],
-                },
-            )
-        )
     by_id = {row["entity_id"]: row for row in rows}
     return [
         by_id[eid]
