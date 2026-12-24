@@ -32,9 +32,14 @@ REFERENCES_OMITTED_WITHOUT_COMPONENT = (
 )
 
 
-def references_not_loaded(domain: str) -> str:
+def references_not_loaded(domain: str, blueprint_only: bool = False) -> str:
+    what = (
+        "references hold only the blueprint"
+        if blueprint_only
+        else "references unavailable"
+    )
     return (
-        f"references unavailable: Home Assistant has not loaded this {domain} "
+        f"{what}: Home Assistant has not loaded this {domain} "
         "(disabled, or it failed to load)"
     )
 
@@ -56,12 +61,8 @@ async def registry_details(
     """
     if lookup is not None:
         references = lookup.get("references")
-        if (
-            references is None
-            and lookup.get("loaded") is False
-            and lookup.get("found") is not False
-        ):
-            warnings.append(references_not_loaded(domain))
+        if lookup.get("loaded") is False and lookup.get("found") is not False:
+            warnings.append(references_not_loaded(domain, references is not None))
         return lookup.get("entity"), lookup.get("validation"), references
     warnings.append(
         REFERENCES_NEED_COMPONENT
