@@ -207,7 +207,8 @@ async def test_runtime_change_for_an_automation_core_never_loads_says_it_was_not
     assert result["enabled_requested"] is False
     assert result["enabled_applied"] is False
     assert result["actions_triggered"] is False
-    assert any(CONFIG_ID in w for w in result["warnings"]), result
+    [warning] = result["warnings"]
+    assert "new_automation_setup_failed" in warning
     assert runs == []
 
 

@@ -349,7 +349,8 @@ class TestFullConfigSetAutomationIdKey:
         assert result["automation_id"] == result["unique_id"]
         stored = await core_client.get_automation_config(result["unique_id"])
         assert stored["alias"] == "Never Loaded"
-        assert any(result["unique_id"] in w for w in result["warnings"])
+        [warning] = result["warnings"]
+        assert "new_automation_setup_failed" in warning
 
     async def test_a_lost_entity_check_is_not_blamed_on_the_config(
         self,

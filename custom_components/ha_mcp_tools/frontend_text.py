@@ -28,7 +28,8 @@ def frontend_strings(root: Path, language: str, fragment: str = "") -> dict[str,
     return strings
 
 
-def _text(language: str, key: str, values: dict[str, str]) -> str | None:
+def read_text(language: str, key: str, values: dict[str, str]) -> str | None:
+    """The text for ``key`` with ``values`` filled in; reads files."""
     import hass_frontend
 
     panel = re.match(r"ui\.panel\.(\w+)\.", key)
@@ -41,9 +42,16 @@ def _text(language: str, key: str, values: dict[str, str]) -> str | None:
     return text
 
 
+async def async_disabled_note(hass: HomeAssistant, entity_id: str) -> str:
+    """What the entity's dialog says of a disabled entity."""
+    key = "ui.dialogs.entity_registry.editor.entity_disabled"
+    text = await hass.async_add_executor_job(read_text, hass.config.language, key, {})
+    return f"{entity_id}: {text or 'entity_disabled'}"
+
+
 async def _frontend_text(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     text = await hass.async_add_executor_job(
-        _text, hass.config.language, msg["key"], msg["values"]
+        read_text, hass.config.language, msg["key"], msg["values"]
     )
     return {"text": text}
 

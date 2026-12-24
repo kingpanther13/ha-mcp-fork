@@ -46,6 +46,26 @@ async def test_a_tag_created_without_an_id_gets_the_id_core_generates(
     assert str(uuid.UUID(tag.unique_id)) == tag.unique_id
 
 
+async def test_a_helper_made_again_under_a_disabled_ones_id_is_named_disabled(
+    hass: HomeAssistant, tools: HelperConfigTools, component_core_client: Any
+) -> None:
+    """Core gives it the removed entry's ``disabled_by`` back, so it gets no state;
+    the reply said only that it was created."""
+    boolean = {"helper_type": "input_boolean", "name": "Again"}
+    made = await tools.ha_config_set_helper(**boolean)
+    er.async_get(hass).async_update_entity(
+        made["entity_id"], disabled_by=er.RegistryEntryDisabler.USER
+    )
+    await component_core_client.run_ws_command(
+        {"type": "input_boolean/delete", "input_boolean_id": made["data"]["id"]}
+    )
+
+    again = await tools.ha_config_set_helper(**boolean)
+
+    assert hass.states.get(again["entity_id"]) is None
+    assert again["warnings"] == ["input_boolean.again: This entity is disabled."]
+
+
 async def test_core_decides_which_helper_needs_a_name(
     hass: HomeAssistant, tools: HelperConfigTools
 ) -> None:

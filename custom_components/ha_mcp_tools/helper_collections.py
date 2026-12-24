@@ -23,6 +23,7 @@ from homeassistant.setup import async_get_loaded_integrations
 from probatio import to_field_list
 
 from .component_command import ComponentCommand
+from .frontend_text import async_disabled_note
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -370,7 +371,13 @@ async def _helper_item(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, An
 async def _helper_write(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
     if msg["action"] == "update" and not msg.get("item_id"):
         return _failure("invalid", "item_id is required for update")
-    return await async_write_item(hass, er.async_get(hass), msg)
+    registry = er.async_get(hass)
+    result = await async_write_item(hass, registry, msg)
+    # A helper made again under a removed one's id is disabled if that one was.
+    entry = registry.async_get(result.get("entity_id") or "")
+    if entry and entry.disabled_by:
+        result["warnings"].append(await async_disabled_note(hass, entry.entity_id))
+    return result
 
 
 _REGISTRY_FIELDS = {
