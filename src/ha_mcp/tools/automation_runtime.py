@@ -14,6 +14,7 @@ from typing import Any
 from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
+    HomeAssistantCommandError,
     HomeAssistantConnectionError,
     HomeAssistantError,
 )
@@ -176,6 +177,7 @@ async def _apply_enabled_state(
     except (
         HomeAssistantAPIError,
         HomeAssistantAuthError,
+        HomeAssistantCommandError,
         HomeAssistantConnectionError,
     ) as exc:
         if response.get("action") in _STANDALONE_RUNTIME_ACTIONS:
@@ -216,6 +218,7 @@ async def _run_automation_actions(
     except (
         HomeAssistantAPIError,
         HomeAssistantAuthError,
+        HomeAssistantCommandError,
         HomeAssistantConnectionError,
     ) as exc:
         # Core answers once the run has ended, so a run that outlasts the

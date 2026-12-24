@@ -115,6 +115,45 @@ async def test_a_scene_is_readable_and_redacted_after_secrets_yaml_breaks(
     assert "471147" not in str(result)
 
 
+async def test_a_secret_state_is_not_returned_from_a_folder_of_its_own(
+    hass: HomeAssistant, tools: ConfigSceneTools
+) -> None:
+    """Such a scene sets no attribute, which named the file it came from."""
+    await write_config_files(
+        hass,
+        {
+            "rooms/secrets.yaml": "sky: hunter2-sky\n",
+            "rooms/sky.yaml": "- name: Sky\n  entities:\n    sun.sun: !secret sky\n",
+            "configuration.yaml": "scene: !include rooms/sky.yaml\n",
+        },
+    )
+    await hass.services.async_call("scene", "reload", blocking=True)
+
+    result = await tools.ha_config_get_scene(scene_id="scene.sky")
+
+    assert "hunter2" not in str(result)
+
+
+async def test_a_secrets_file_core_can_read_is_read(
+    hass: HomeAssistant, tools: ConfigSceneTools
+) -> None:
+    """An ``!env_var`` in it made every YAML scene unreadable."""
+    await write_config_files(
+        hass,
+        {
+            "secrets.yaml": "sky: hunter2-sky\nshell_path: !env_var PATH\n",
+            "configuration.yaml": (
+                "scene:\n  - name: Sky\n    entities:\n      sun.sun: !secret sky\n"
+            ),
+        },
+    )
+    await hass.services.async_call("scene", "reload", blocking=True)
+
+    result = await tools.ha_config_get_scene(scene_id="scene.sky")
+
+    assert "hunter2" not in str(result)
+
+
 async def test_without_the_component_the_refusal_names_it(
     hass: HomeAssistant, core_client: HomeAssistantClient
 ) -> None:

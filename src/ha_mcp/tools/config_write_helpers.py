@@ -19,8 +19,6 @@ from pydantic import ValidationError
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 
 from ..client.rest_client import (
-    HomeAssistantAPIError,
-    HomeAssistantAuthError,
     HomeAssistantConnectionError,
     HomeAssistantError,
 )
@@ -30,12 +28,12 @@ from ..utils.python_sandbox import safe_execute
 from ..utils.skill_loader import (
     BEST_PRACTICES_SKILL_NAME as _HA_BEST_PRACTICES_SKILL_NAME,
 )
+from .core_refusals import failure_warning, later_write_warning
 from .helpers import (
     extract_tool_error_message,
     raise_tool_error,
     read_or_warn,
     reject_malformed_list_fields,
-    step_error,
 )
 from .ws_waiters import _get_waiter_ws_client, _ws_cleanup, _ws_subscribe_all
 
@@ -145,34 +143,17 @@ async def fetch_registry_entry(
     entity without the field it wanted (#1947).
     """
     try:
-        result = await client.send_websocket_message(
+        entry: dict[str, Any] = await client.run_ws_command(
             {"type": "config/entity_registry/get", "entity_id": entity_id}
         )
-        if isinstance(result, dict) and result.get("success"):
-            entry = result.get("result")
-            # The registry entry is a dict; anything else (a list, None) is a
-            # malformed read rather than an entry without the field.
-            return entry if isinstance(entry, dict) else None
-        # Shape-guarded rather than relying on a broad except: a non-dict
-        # payload is a malformed read, not a missing field.
-        reason = (
-            (result.get("error") or "request failed")
-            if isinstance(result, dict)
-            else f"unexpected response type: {type(result).__name__}"
-        )
-        if warnings is not None:
-            warnings.append(f"{purpose} unavailable for {entity_id}: {reason}")
-    except (
-        HomeAssistantConnectionError,
-        HomeAssistantAPIError,
-        HomeAssistantAuthError,
-        TimeoutError,
-        OSError,
-    ) as e:
+    except HomeAssistantError as e:
         logger.warning(f"Failed to fetch {purpose} for {entity_id}: {e}")
         if warnings is not None:
-            warnings.append(f"{purpose} unavailable for {entity_id}: {e}")
-    return None
+            warnings.append(
+                failure_warning(f"{purpose} unavailable for {entity_id}", e)
+            )
+        return None
+    return entry
 
 
 def entry_category(entry: dict[str, Any] | None, scope: str) -> str | None:
@@ -209,7 +190,7 @@ async def apply_entity_category(
 ) -> None:
     """Assign a category the caller validated; empty clears the scope.
 
-    The config is already saved, so a failure is ``category_error`` in ``result``.
+    The config is already saved, so a failure is a warning in ``result``.
     """
     try:
         await client.run_ws_command(
@@ -221,7 +202,9 @@ async def apply_entity_category(
         )
     except HomeAssistantError as e:
         logger.warning(f"Failed to set category for {entity_id}: {e}")
-        result["category_error"] = step_error(e)
+        result.setdefault("warnings", []).append(
+            later_write_warning("Saved", "setting its category", e)
+        )
         return
     result["category"] = category or None
 

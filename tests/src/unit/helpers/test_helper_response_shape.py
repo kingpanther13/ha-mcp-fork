@@ -264,7 +264,7 @@ class TestUniformResponseShape:
         assert any("Entity not found" in w for w in result["warnings"])
         assert "area_id" not in result["data"]
 
-    async def test_create_failed_category_is_named_in_the_data(
+    async def test_create_failed_category_is_a_warning(
         self,
         hass: HomeAssistant,
         entity_registry: er.EntityRegistry,
@@ -279,11 +279,10 @@ class TestUniformResponseShape:
             )
 
         _assert_uniform_shape(result)
-        assert "category_warning" not in result["data"]
         assert "category" not in result["data"]
-        assert result["data"]["category_error"]["message"]
+        assert any("setting its category failed" in w for w in result["warnings"])
 
-    async def test_update_failed_category_is_named_in_the_data(
+    async def test_update_failed_category_is_a_warning(
         self,
         hass: HomeAssistant,
         core_client: HomeAssistantClient,
@@ -303,9 +302,8 @@ class TestUniformResponseShape:
             )
 
         _assert_uniform_shape(result)
-        assert "category_warning" not in result["data"]
         assert "category" not in result["data"]
-        assert result["data"]["category_error"]["message"]
+        assert any("setting its category failed" in w for w in result["warnings"])
 
     async def test_unqueryable_entity_is_a_warnings_entry_not_a_warning_key(
         self, hass: HomeAssistant, helpers: HelperConfigTools

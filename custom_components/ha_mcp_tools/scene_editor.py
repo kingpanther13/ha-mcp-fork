@@ -23,7 +23,7 @@ from .component_command import ComponentCommand
 from .config_file_items import _files
 from .core_tool import call_core_tool
 from .frontend_build import unreadable
-from .loaded_config import _secret_values, scene_attributes
+from .loaded_config import _secret_values, scene_parts
 from .websocket_api.secrets import _scrub_secret_values
 
 if TYPE_CHECKING:
@@ -69,7 +69,7 @@ async def _scene_config(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, A
     # Includes the values read when Core loaded the scene, so they stay redacted
     # when secrets.yaml can no longer be read.
     scene = hass.data[DATA_COMPONENT].get_entity(answer["entity_id"])
-    secrets, _ = await _secret_values(hass, _files(scene_attributes(scene)))
+    secrets, _ = await _secret_values(hass, _files(scene_parts(scene)))
     return {"config": _scrub_secret_values(answer["config"], secrets)}
 
 

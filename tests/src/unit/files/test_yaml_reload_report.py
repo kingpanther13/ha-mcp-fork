@@ -83,11 +83,8 @@ async def test_the_reload_report_is_cores_rows(
 
     assert result["reload_service"] == "template.reload"
     assert "repair_domains" not in result
-    reply = await component_core_client.send_websocket_message(
-        {"type": "repairs/list_issues"}
-    )
-    assert reply["success"] is True, reply
-    listed = reply["result"]["issues"]
+    reply = await component_core_client.run_ws_command({"type": "repairs/list_issues"})
+    listed = reply["issues"]
     assert result["repair_issues"] == [
         row
         for row in listed

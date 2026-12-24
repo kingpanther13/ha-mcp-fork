@@ -7,9 +7,8 @@ and no Core command lists the assistants. ``ha_mcp_tools/sensor_option_check``
 runs the checks of Core's ``config__update_entity_settings`` LLM tool without
 writing: the tool writes in the same call and merges the options, while
 ``config/entity_registry/update`` replaces them and checks none.
-``ha_mcp_tools/lock_option_check`` asks the lock whether it takes a
-``default_code``: Core stores any, and the lock then ignores one that does not
-fit its code format.
+``ha_mcp_tools/lock_option_check`` asks the lock about a default code in the
+same way.
 """
 
 from __future__ import annotations
@@ -66,20 +65,10 @@ def _do_exposure_settings(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     }
 
 
-_ACCEPTED: dict[str, Any] = {"ok": True, "answer": {}}
-
-
-def _refused(err: Exception) -> dict[str, Any]:
-    return {
-        "ok": False,
-        "error": {"error": type(err).__name__, "error_text": str(err)},
-    }
-
-
 def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """Core's judgement (``{ok, answer | error}``, as ``core_tool`` gives one) of
-    the ``sensor`` options its tool takes; it has no opinion on any other key, nor on an entity without a
-    registry entry, whose update Core refuses."""
+    """``{refusal: <Core's text> | None, checked: [keys]}`` for the ``sensor``
+    options Core's tool takes; it has no opinion on any other key, nor on an
+    entity without a registry entry, whose update Core refuses."""
     import probatio
     from homeassistant.components.config.llm import (
         _SENSOR_OPTIONS,
@@ -95,31 +84,31 @@ def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
     # Core's update command lowercases the id it is sent.
     entry = er.async_get(hass).async_get(msg["entity_id"].lower())
     if not given or entry is None:
-        return _ACCEPTED
+        return {"refusal": None, "checked": []}
     try:
         UpdateEntitySettingsTool.parameters({"entity_id": entry.entity_id, **given})
         _check_sensor_options(hass, entry, given)
     except (HomeAssistantError, probatio.Invalid) as err:
-        return _refused(err)
-    return _ACCEPTED
+        return {"refusal": str(err), "checked": list(given)}
+    return {"refusal": None, "checked": list(given)}
 
 
 def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """The judgement of ``default_code``, with ``checked`` in its answer, by
-    the check the lock runs on a code it is called with. A lock that is not
-    loaded or has no code format checks none."""
+    """As :func:`_do_sensor_option_check`, from the check a lock runs on the code
+    of a call. A lock that is not loaded or takes no code checks none."""
     from homeassistant.components.lock.const import DATA_COMPONENT
     from homeassistant.exceptions import ServiceValidationError
 
+    code = msg["options"].get("default_code")
     component = hass.data.get(DATA_COMPONENT)
     lock = component and component.get_entity(msg["entity_id"].lower())
-    if not lock or lock.code_format is None:
-        return {"ok": True, "answer": {"checked": False}}
+    if code is None or not lock or lock.code_format is None:
+        return {"refusal": None, "checked": []}
     try:
-        lock.add_default_code({"code": msg["default_code"]})
+        lock.add_default_code({"code": code})
     except (ServiceValidationError, TypeError) as err:  # TypeError: a number
-        return _refused(err)
-    return {"ok": True, "answer": {"checked": True}}
+        return {"refusal": str(err), "checked": ["default_code"]}
+    return {"refusal": None, "checked": ["default_code"]}
 
 
 async def _exposure_settings(
@@ -160,7 +149,7 @@ COMMANDS: tuple[ComponentCommand, ...] = (
         name="lock_option_check",
         schema={
             vol.Required("entity_id"): str,
-            vol.Required("default_code"): object,
+            vol.Required("options"): dict,
         },
         handler=_lock_option_check,
     ),

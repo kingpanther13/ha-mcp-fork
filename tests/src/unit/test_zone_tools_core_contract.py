@@ -414,7 +414,7 @@ class TestZoneWrites:
     ) -> None:
         monkeypatch.setattr(
             office_client,
-            "send_websocket_message",
+            "run_ws_command",
             AsyncMock(side_effect=HomeAssistantCommandNotSent("not connected")),
         )
 

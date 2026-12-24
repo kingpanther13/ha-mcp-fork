@@ -141,11 +141,13 @@ def _loaded(hass: HomeAssistant, entity_id: str) -> tuple[str, Any, Any]:
     return domain, entity, _written_config(entity)
 
 
-def scene_attributes(entity: Any) -> list[Any]:
-    """The attributes a scene sets, which still know the file they came from; none
-    for an integration's scene."""
+def scene_parts(entity: Any) -> list[Any]:
+    """The parts of a loaded scene that still know the file they came from: its
+    name and the attributes it sets. None for an integration's scene."""
     config = getattr(entity, "scene_config", None)
-    return [state.attributes for state in config.states.values()] if config else []
+    if config is None:
+        return []
+    return [config.name, *(state.attributes for state in config.states.values())]
 
 
 async def _secret_values(
@@ -183,7 +185,7 @@ async def _read_loaded_secrets(
         component = hass.data.get(domain)
         for entity in component.entities if component is not None else ():
             files.update(_files(_written_config(entity)))
-            files.update(_files(scene_attributes(entity)))
+            files.update(_files(scene_parts(entity)))
     await _secret_values(hass, files)
 
 
