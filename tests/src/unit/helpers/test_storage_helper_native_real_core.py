@@ -47,7 +47,9 @@ async def test_a_tag_created_without_an_id_gets_the_id_core_generates(
 
 
 async def test_a_helper_made_again_under_a_disabled_ones_id_is_named_disabled(
-    hass: HomeAssistant, tools: HelperConfigTools, component_core_client: Any
+    hass: HomeAssistant,
+    tools: HelperConfigTools,
+    component_core_client: HomeAssistantClient,
 ) -> None:
     """Core gives it the removed entry's ``disabled_by`` back, so it gets no state;
     the reply said only that it was created."""
