@@ -88,4 +88,7 @@ the config outcome is unknown. Read the dashboard before retrying either part.
 
 A successful API save does not guarantee durable disk storage: Core logs
 some persistence errors.
-YAML dashboards and conversion away from a strategy dashboard remain protected.
+YAML dashboards remain protected. An edit that drops a strategy dashboard's
+strategy is Home Assistant's "Take control": the first call is refused with the
+notice Home Assistant shows for it, and `take_control=True` confirms it once
+the user accepts. It needs the `ha_mcp_tools` component.
