@@ -150,6 +150,7 @@ async def _full_backup(
     create: dict[str, Any],
     is_supervised: bool,
     name: str,
+    locations: list[str] | None = None,
 ) -> tuple[dict[str, Any], int, list[str]]:
     """A full backup, routed the way Home Assistant routes its own before a Core update.
 
@@ -159,9 +160,10 @@ async def _full_backup(
     default agent, as ``backup_core_before_update`` in hassio/backup.py does.
     Unlike Home Assistant's, it keeps the contents of the automatic-backup
     settings and the default password, so a full backup holds the same
-    either way.
+    either way. ``locations`` chosen by the caller make it that manual backup,
+    on those agents.
     """
-    if create.get("agent_ids"):
+    if create.get("agent_ids") and not locations:
         return await _generate_backup(
             ws_client, ctx, name=None, command="backup/generate_with_automatic_settings"
         )
@@ -170,7 +172,7 @@ async def _full_backup(
         ctx,
         name=name,
         password=_require_password(create),
-        agent_ids=[await _default_agent(client, is_supervised)],
+        agent_ids=locations or [await _default_agent(client, is_supervised)],
         **_backup_contents(create, include_homeassistant=True),
     )
 
@@ -232,10 +234,8 @@ async def _default_agent_without_component(
     return f"hassio.{mounts.get('default_backup_mount') or 'local'}"
 
 
-def _require_idle(
-    queue: asyncio.Queue[dict[str, Any]], context: dict[str, Any] | None = None
-) -> None:
-    """Refuse unless the backup manager is idle; ``context`` goes into the error.
+def _require_idle(queue: asyncio.Queue[dict[str, Any]]) -> None:
+    """Refuse unless the backup manager is idle.
 
     Core sends the manager's last event before acknowledging the subscription;
     anything but idle is another operation whose events would be read as this
@@ -248,7 +248,6 @@ def _require_idle(
                 ErrorCode.SERVICE_CALL_FAILED,
                 "Home Assistant's backup manager is busy "
                 f"({last.get('manager_state')}); wait for it to finish",
-                context=context,
             )
         )
 
@@ -458,11 +457,13 @@ async def create_backup(
     include_addons: list[str] | None = None,
     include_all_addons: bool | None = None,
     include_folders: list[str] | None = None,
+    locations: list[str] | None = None,
 ) -> dict[str, Any]:
     """Create a full backup, or a custom one when any ``include_*`` is given.
 
     A full backup is made by ``_full_backup``. A custom backup holds only the
-    parts given (an unset part is left out) and goes to the default agent.
+    parts given (an unset part is left out) and goes to ``locations`` (backup
+    agent ids, which Core checks), the default agent without them.
 
     Args:
         client: Home Assistant REST client
@@ -495,7 +496,8 @@ async def create_backup(
                     ctx,
                     name=name,
                     password=password,
-                    agent_ids=[await _default_agent(client, is_supervised)],
+                    agent_ids=locations
+                    or [await _default_agent(client, is_supervised)],
                     **_backup_contents(
                         parts, include_homeassistant=bool(include_homeassistant)
                     ),
@@ -508,6 +510,7 @@ async def create_backup(
                     create=create,
                     is_supervised=is_supervised,
                     name=name,
+                    locations=locations,
                 )
         if custom:
             note = "Backup uses your Home Assistant's default backup password"
@@ -538,9 +541,14 @@ async def create_backup(
                         f"Home Assistant stored it as {entry.get('name')!r}"
                     )
             else:
+                where = (
+                    "On the locations given, it was made"
+                    if locations
+                    else "No automatic-backup locations are configured, so it was "
+                    "made on the default location"
+                )
                 note = (
-                    "No automatic-backup locations are configured, so it was made "
-                    "on the default location with the contents of Home Assistant's "
+                    f"{where} with the contents of Home Assistant's "
                     "automatic-backup settings and the default backup password"
                 )
             if is_supervised and not entry.get("addons"):
@@ -594,7 +602,7 @@ async def list_backups(client: HomeAssistantClient, limit: int = 200) -> dict[st
     to ``limit`` (``count`` / ``total``), so per-agent sizes and encryption,
     failed agents, add-ons and folders reach the caller. A non-empty
     ``agent_errors`` means the list is partial; a warning says so.
-    Read-only: no safety backup, no restart.
+    Read-only.
     """
     try:
         # Shared pooled WebSocket (#1813): one request/response command, so no
