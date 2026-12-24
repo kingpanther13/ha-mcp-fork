@@ -78,10 +78,10 @@ CONFIRM_SERVICES = frozenset(
 _S2_HINTS = {
     "grant security classes": (
         "The device waits for its S2 security classes: send "
-        "zwave_js/grant_security_classes. The DSK prompt follows as an event: "
-        "to collect it, run zwave_js/add_node again with listen (ws_listen in "
-        "ha_set_integration) while you send the grant (it attaches to the "
-        "running inclusion)."
+        "zwave_js/grant_security_classes. Home Assistant then asks for the "
+        "device's PIN in an event no later call collects: answer it with "
+        "zwave_js/validate_dsk_and_enter_pin and the PIN from the device's "
+        "label, the first five digits of its DSK."
     ),
     "validate dsk and enter pin": (
         "The device waits for its DSK: answer with zwave_js/validate_dsk_and_enter_pin."

@@ -230,14 +230,32 @@ class TestRead:
         assert result["source"]["kind"] == "yaml"
         assert result["entity"] is None
 
-    async def test_blueprint_automation_names_its_own_file_not_the_blueprints(
+    async def test_blueprint_automation_reads_as_written_from_its_own_file(
         self, automations: AutomationConfigTools
     ) -> None:
+        """A package automation on a blueprint reads as it is written, with its
+        ``use_blueprint`` inputs, as Core's own ``automation__get_config``
+        returns it; it came back as the blueprint's expanded triggers and
+        actions, its inputs gone."""
         result = await automations.ha_config_get_automation(
             entity_id="automation.packaged_motion"
         )
 
-        assert result["source"]["file"] == "packages/night.yaml"
+        assert result["config"] == {
+            "id": "packaged_motion",
+            "alias": "Packaged Motion",
+            "use_blueprint": {
+                "path": "homeassistant/motion_light.yaml",
+                "input": {
+                    "motion_entity": "binary_sensor.hall",
+                    "light_target": {"entity_id": "light.hall"},
+                },
+            },
+        }
+        assert (result["source"]["file"], result["source"]["line"]) == (
+            "packages/night.yaml",
+            14,
+        )
         assert result["references"]["blueprint"] == "homeassistant/motion_light.yaml"
 
     async def test_secret_value_is_not_returned(

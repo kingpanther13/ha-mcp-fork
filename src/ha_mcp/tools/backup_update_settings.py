@@ -104,22 +104,17 @@ def _raise_refusal(reply: dict[str, Any], settings: dict[str, Any]) -> NoReturn:
     )
 
 
-async def configure_update_backup_settings(
-    client: HomeAssistantClient, settings: dict[str, Any] | None
+async def send_settings(
+    client: HomeAssistantClient,
+    command: str,
+    settings: dict[str, Any],
+    expected_error_codes: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
-    """Send ``settings`` to Core as given and return the settings Core holds then."""
-    if not settings:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_MISSING_PARAMETER,
-                "scope='snapshot', action='configure' requires "
-                "update_backup_settings with at least one setting",
-                context={"missing_param": "update_backup_settings"},
-            )
-        )
+    """Core's reply to ``command`` with ``settings`` as given."""
     try:
-        reply = await client.send_websocket_message(
-            command_payload(_UPDATE, settings), expected_error_codes=_EXPECTED
+        return await client.send_websocket_message(
+            command_payload(command, settings),
+            expected_error_codes=expected_error_codes,
         )
     except HomeAssistantConnectionError as err:
         raise_tool_error(
@@ -135,6 +130,14 @@ async def configure_update_backup_settings(
                 ],
             )
         )
+
+
+async def configure_update_backup_settings(
+    client: HomeAssistantClient, settings: dict[str, Any], result: dict[str, Any]
+) -> None:
+    """Send ``settings`` to Core as given and put the settings Core holds then
+    in ``result``."""
+    reply = await send_settings(client, _UPDATE, settings, _EXPECTED)
     if not reply.get("success"):
         _raise_refusal(reply, settings)
-    return await add_update_backup_settings(client, {"success": True})
+    await add_update_backup_settings(client, result)

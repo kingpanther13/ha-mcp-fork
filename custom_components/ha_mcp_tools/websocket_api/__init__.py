@@ -176,6 +176,9 @@ server uses them only when the component's version equals its own.
   the Statistics tab's issue text and the title, text and fixes of the
   statistics dialog the Repairs page opens, from the installed build. Read
   only. See ``statistics_issues.py``.
+* ``ha_mcp_tools/theme_values`` — Core's theme name for "no theme", which
+  ``frontend.set_theme`` takes and no Core command names. Read only. See
+  ``theme_values.py``.
 * ``ha_mcp_tools/config_entry_health`` — each config entry's health as the
   integration health dialog rates it, computed by the installed frontend's own
   function on the entry, its registry rows and states and the Repairs, system
@@ -372,6 +375,7 @@ from .. import (
     app_details,
     app_ingress,
     automation_config,
+    backup_agents,
     blueprint_checks,
     config_entry_health,
     config_file_items,
@@ -400,6 +404,7 @@ from .. import (
     statistics_issues,
     supervisor_log,
     system_log_entries,
+    theme_values,
     todo_items,
     update_entities,
     updates_page,
@@ -433,6 +438,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     app_details,
     app_ingress,
     automation_config,
+    backup_agents,
     blueprint_checks,
     bulk,
     call_event,
@@ -474,6 +480,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     supervisor_log,
     system,
     system_log_entries,
+    theme_values,
     todo_items,
     trace_context,
     update_entities,

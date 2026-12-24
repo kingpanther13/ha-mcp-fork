@@ -328,18 +328,23 @@ class TestThemeEditHandler:
         assert result["success"] is False
         assert "must be a YAML mapping" in result["error"]
 
-    async def test_theme_dotted_name_rejected(self, edit_yaml: EditYaml) -> None:
+    async def test_a_theme_name_with_dots_is_written_as_one_theme(
+        self, edit_yaml: EditYaml, tmp_path: Path
+    ) -> None:
+        """Home Assistant takes any text as a theme name, so a dotted name is
+        one theme and is not refused as a path."""
         result = await edit_yaml(
             {
-                "file": "themes/bad-name.yaml",
+                "file": "themes/dotted.yaml",
                 "action": "add",
                 "yaml_path": "my.dotted.theme",
                 "content": "primary-color: '#000000'",
             }
         )
 
-        assert result["success"] is False
-        assert "cannot contain dots" in result["error"]
+        assert result["success"] is True, result
+        text = (tmp_path / "themes" / "dotted.yaml").read_text()
+        assert text.startswith("my.dotted.theme:")
 
     async def test_theme_empty_name_rejected(self, edit_yaml: EditYaml) -> None:
         result = await edit_yaml(

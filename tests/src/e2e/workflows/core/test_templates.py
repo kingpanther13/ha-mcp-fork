@@ -520,7 +520,9 @@ class TestEvalCondition:
                 },
             )
         assert data["result"] is False
-        assert any("undefined_var_xyz" in w for w in data.get("warnings", [])), data
+        assert any("undefined_var_xyz" in w for w in data.get("template_errors", [])), (
+            data
+        )
 
     async def test_invalid_condition_is_rejected(self, mcp_client):
         async with MCPAssertions(mcp_client) as mcp:
