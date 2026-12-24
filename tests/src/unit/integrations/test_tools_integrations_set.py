@@ -160,11 +160,19 @@ def writes(core_client: HomeAssistantClient) -> Iterator[dict[str, Mock]]:
         ) as options_flow,
         patch.object(
             core_client,
-            "send_websocket_message",
-            wraps=core_client.send_websocket_message,
+            "run_ws_command",
+            wraps=core_client.run_ws_command,
         ) as websocket,
+        patch.object(
+            core_client, "collect_ws_command", wraps=core_client.collect_ws_command
+        ) as collected,
     ):
-        yield {"config": config_flow, "options": options_flow, "ws": websocket}
+        yield {
+            "config": config_flow,
+            "options": options_flow,
+            "ws": websocket,
+            "ws_events": collected,
+        }
 
 
 async def _refused(call: Any, fragment: str) -> dict[str, Any]:

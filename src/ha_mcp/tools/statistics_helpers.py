@@ -3,8 +3,10 @@
 import logging
 from typing import Any
 
+from ..client.exceptions import HomeAssistantError
 from ..errors import ErrorCode, create_error_response
 from .coercion import parse_string_list_param
+from .core_refusals import failure_warning
 from .helpers import raise_tool_error
 from .response_helpers import build_pagination_metadata
 
@@ -18,24 +20,15 @@ async def fetch_statistics_metadata(
     if not statistic_ids:
         return {}, None
     try:
-        response = await client.send_websocket_message(
+        records = await client.run_ws_command(
             {"type": "recorder/get_statistics_metadata", "statistic_ids": statistic_ids}
         )
-        if not response.get("success"):
-            return {}, "statistics_metadata_unavailable"
-        records = response.get("result")
-        if not isinstance(records, list):
-            return {}, "statistics_metadata_unavailable"
-        return {
-            record["statistic_id"]: record
-            for record in records
-            if isinstance(record, dict) and isinstance(record.get("statistic_id"), str)
-        }, None
-    except Exception:
+    except HomeAssistantError as failure:
         # Metadata is supplementary: preserve usable rows and explicitly leave
         # their units unresolved. Never silently substitute current state units.
         logger.warning("Recorder statistics metadata lookup failed", exc_info=True)
-        return {}, "statistics_metadata_unavailable"
+        return {}, failure_warning("statistics_metadata_unavailable", failure)
+    return {record["statistic_id"]: record for record in records}, None
 
 
 def statistics_unit(

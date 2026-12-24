@@ -222,7 +222,7 @@ class TestFullBackup:
         await backup_install.configure(password=PASSWORD)
         monkeypatch.setattr(
             core_client,
-            "send_websocket_message",
+            "run_ws_command",
             AsyncMock(side_effect=HomeAssistantConnectionError("no answer")),
         )
 

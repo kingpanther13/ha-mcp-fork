@@ -94,9 +94,9 @@ def _spy_upsert(client: HomeAssistantClient) -> Any:
 async def test_saves_cores_rendering_in_place_of_the_blueprint_link(
     tools: AutomationConfigTools, core_client: HomeAssistantClient
 ) -> None:
-    """Everything but identity is the rendering's, including the blueprint's
-    ``mode``; the stored config no longer references the blueprint."""
-    rendered = await core_client.send_websocket_message(
+    """What the automation does not set itself is the rendering's, including the
+    blueprint's ``mode``; the stored config no longer references the blueprint."""
+    rendered = await core_client.run_ws_command(
         {
             "type": "blueprint/substitute",
             "domain": "automation",
@@ -104,7 +104,6 @@ async def test_saves_cores_rendering_in_place_of_the_blueprint_link(
             "input": _INPUT,
         }
     )
-    assert rendered["success"], rendered
 
     with _spy_upsert(core_client) as upsert:
         result = await tools.ha_config_set_automation(
@@ -116,7 +115,7 @@ async def test_saves_cores_rendering_in_place_of_the_blueprint_link(
     stored = await _stored(core_client)
     assert "use_blueprint" not in stored
     assert stored["mode"] == "restart"
-    expected = rendered["result"]["substituted_config"]
+    expected = rendered["substituted_config"]
     assert {key: stored[key] for key in expected} == expected
 
 
@@ -132,6 +131,29 @@ async def test_identity_and_labels_survive_the_conversion(
     assert stored["id"] == "abc123unique"
     assert stored["alias"] == "Motion Light Kitchen"
     assert stored["description"] == "written by a human, must survive"
+
+
+async def test_a_mode_the_automation_sets_itself_keeps_running(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    """Core runs the automation's own keys over the blueprint's; taking control
+    must not change how it runs."""
+    await _automations(hass, {**_BLUEPRINT_AUTOMATION, "mode": "single"})
+
+    def running_mode() -> Any:
+        state = hass.states.get(_ID)
+        assert state is not None
+        return state.attributes["mode"]
+
+    before = running_mode()
+
+    await AutomationConfigTools(core_client).ha_config_set_automation(
+        entity_id=_ID, take_control_of_blueprint=True, wait=False
+    )
+    await hass.async_block_till_done()
+
+    assert "use_blueprint" not in await _stored(core_client)
+    assert running_mode() == before == "single"
 
 
 async def test_response_names_the_blueprint_it_detached_from(
@@ -258,7 +280,7 @@ async def test_take_control_does_not_wait_on_the_blueprint_usage_index(
     The default ``wait=True`` is where such a wait would live.
     """
     with patch.object(
-        core_client, "send_websocket_message", wraps=core_client.send_websocket_message
+        core_client, "run_ws_command", wraps=core_client.run_ws_command
     ) as sent:
         result = await tools.ha_config_set_automation(
             entity_id=_ID, take_control_of_blueprint=True
