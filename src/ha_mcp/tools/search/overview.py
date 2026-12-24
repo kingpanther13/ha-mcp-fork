@@ -251,7 +251,7 @@ class OverviewMixin(SearchToolsBase):
         """Attach Core's ``persistent_notification/get`` rows. A failed read warns
         and leaves the keys off: a zero would read as "none pending" (#1947)."""
         warnings: list[str] = []
-        notifications = await read_or_warn(
+        notifications: list[dict[str, Any]] | None = await read_or_warn(
             self._client.run_ws_command({"type": "persistent_notification/get"}),
             None,
             warnings,
