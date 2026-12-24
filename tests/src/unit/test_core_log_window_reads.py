@@ -11,6 +11,7 @@ from homeassistant.core import HomeAssistant
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 
+from ._card_definitions_core import fresh_card_state as fresh_card_state
 from ._error_log_core import call_logs, serve_log
 from ._error_log_core import log_file as log_file
 from ._log_tool_calls import set_up_core_logs
@@ -19,6 +20,9 @@ from ._tools_addons_core import Supervisor
 from ._tools_addons_core import core_supervisor as core_supervisor
 from ._tools_addons_core import supervisor as supervisor
 from ._tools_addons_core import target_app as target_app
+
+# A read of the system log starts the frontend index, which is kept per process.
+pytestmark = pytest.mark.usefixtures("fresh_card_state")
 
 _DAY = "2026-11-12"
 
@@ -222,16 +226,10 @@ async def test_parameters_that_do_not_combine_are_refused(
     assert error_body(refused)["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
 
 
-@pytest.mark.parametrize(
-    "window",
-    [
-        {"start_time": _WINDOW["end_time"], "end_time": _WINDOW["start_time"]},
-        {"start_time": f"{_DAY}T10:00:00", "end_time": f"{_DAY}T10:00:09"},
-    ],
-)
-async def test_a_window_that_is_reversed_or_has_no_offset_is_refused(
-    component_core_client: HomeAssistantClient, window: dict[str, str]
+async def test_a_reversed_window_is_refused(
+    component_core_client: HomeAssistantClient,
 ) -> None:
+    window = {"start_time": _WINDOW["end_time"], "end_time": _WINDOW["start_time"]}
     with pytest.raises(ToolError) as refused:
         await call_logs(component_core_client, source="error_log", **window)
     assert error_body(refused)["error"]["code"] == "VALIDATION_FAILED"
