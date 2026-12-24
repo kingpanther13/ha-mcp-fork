@@ -217,12 +217,16 @@ class TestCapture:
         )
 
         assert body["error"]["code"] == "VALIDATION_FAILED"
-        assert "'other'" in body["error"]["message"]
-        assert "Keep config['id'] as 'test_scene'" in body["error"]["suggestion"]
-        (other,) = body["other_problems"]
-        assert other["error"]["code"] == "ENTITY_NOT_FOUND"
-        assert other["entity_ids"] == ["light.nope_missing"]
-        assert "ha_search" in other["error"]["suggestion"]
+        problems = body["problems"]
+        assert [p["code"] for p in problems] == [
+            "VALIDATION_FAILED",
+            "ENTITY_NOT_FOUND",
+        ]
+        assert "'other'" in problems[0]["message"]
+        assert problems[1]["context"]["entity_ids"] == ["light.nope_missing"]
+        suggestions = body["error"]["suggestions"]
+        assert any("leave it out" in s for s in suggestions)
+        assert "Use ha_search to find the entity_ids" in suggestions
         assert await stored_scenes(hass) == before
 
     @pytest.mark.parametrize("capture", ["capture_entities", "capture_devices"])
@@ -545,11 +549,11 @@ class TestDeviceCapture:
             capture_entities=["light.nope_missing"],
         )
 
-        assert body["error"]["code"] == (
-            "ENTITY_NOT_FOUND" if known else "RESOURCE_NOT_FOUND"
-        )
-        (other,) = body["other_problems"]
-        assert other["error"]["code"] == "ENTITY_NOT_FOUND"
+        assert body["error"]["code"] == body["problems"][0]["code"]
+        assert [p["code"] for p in body["problems"]] == [
+            "ENTITY_NOT_FOUND" if known else "RESOURCE_NOT_FOUND",
+            "ENTITY_NOT_FOUND",
+        ]
         assert await stored_scenes(hass) == before
 
     async def test_a_device_with_nothing_to_capture_is_refused_unwritten(

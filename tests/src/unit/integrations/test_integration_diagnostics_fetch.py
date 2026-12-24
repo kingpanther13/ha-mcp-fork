@@ -33,6 +33,7 @@ from pytest_homeassistant.common import (
 from ha_mcp.client.rest_client import (
     NON_ADMIN_TOKEN_WARNING,
     HomeAssistantClient,
+    HomeAssistantCommandError,
     HomeAssistantConnectionError,
 )
 from ha_mcp.tools.diagnostics_helpers import fetch_integration_diagnostics
@@ -241,13 +242,20 @@ class TestRefusals:
         await _assert_is_cores_refusal(
             core_client, result["error"], entry.entry_id, 404
         )
-        assert result["handlers_error"]["message"] == "Domain not supported"
         assert "handlers" not in result
         assert not [
             record
             for record in caplog.records
             if record.name.startswith("ha_mcp") and record.levelno >= logging.WARNING
         ]
+        with pytest.raises(HomeAssistantCommandError) as refused:
+            await core_client.run_ws_command(
+                {"type": "diagnostics/get", "domain": "undiagnosed"}
+            )
+        assert result["error"].endswith(
+            "; diagnostics/get for undiagnosed: Domain not supported "
+            f"(Core code: {refused.value.code})"
+        )
 
     async def test_a_socket_lost_after_cores_404_is_named_beside_it(
         self, core_client: HomeAssistantClient, diagnosed: Diagnosed
@@ -264,7 +272,7 @@ class TestRefusals:
         await _assert_is_cores_refusal(
             core_client, result["error"], "missing_entry", 404
         )
-        assert result["handlers_error"] == {"code": None, "message": "socket down"}
+        assert result["error"].endswith(f"; diagnostics/get for {DOMAIN}: socket down")
 
     async def test_banned_host_is_cores_403(
         self,
@@ -318,7 +326,7 @@ class TestRefusals:
         core_client: HomeAssistantClient,
         diagnosed: Diagnosed,
     ) -> None:
-        """The caller's timeout reaches the request."""
+        """The caller's timeout reaches the request and is named in the error."""
         diagnosed.answer.clear()
         try:
             result = await _fetch(core_client, diagnosed, timeout_seconds=0.5)
@@ -326,7 +334,7 @@ class TestRefusals:
             diagnosed.answer.set()
             await hass.async_block_till_done()
 
-        assert "timeout" in result["error"].lower()
+        assert "timed out after 0.5s" in result["error"]
 
     async def test_refused_connection_is_not_a_timeout(
         self, unreachable_client: HomeAssistantClient

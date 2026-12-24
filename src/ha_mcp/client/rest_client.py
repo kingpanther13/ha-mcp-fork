@@ -53,7 +53,7 @@ from .models import ErrorLogPage
 from .service_identifiers import service_rest_path
 from .supervisor_client import make_supervisor_httpx_client
 from .transport_errors import is_ssl_error, redirect_refusal
-from .ws_command import send_enveloped, send_ws_command
+from .ws_command import send_ws_command
 
 logger = logging.getLogger(__name__)
 
@@ -1587,21 +1587,21 @@ class HomeAssistantClient:
             "DELETE", f"/config/config_entries/subentries/flow/{flow_id}"
         )
 
-    async def list_config_subentries(self, entry_id: str) -> dict[str, Any]:
+    async def list_config_subentries(self, entry_id: str) -> list[dict[str, Any]]:
         """List subentries for a config entry."""
-        logger.debug("Listing config subentries for entry: %s", entry_id)
-        return await self.send_websocket_message(
+        rows: list[dict[str, Any]] = await self.run_ws_command(
             {"type": "config_entries/subentries/list", "entry_id": entry_id}
         )
+        return rows
 
     async def delete_config_subentry(
         self,
         entry_id: str,
         subentry_id: str,
-    ) -> dict[str, Any]:
+    ) -> None:
         """Delete a config subentry."""
         logger.debug("Deleting config subentry %s for entry %s", subentry_id, entry_id)
-        return await self.send_websocket_message(
+        await self.run_ws_command(
             {
                 "type": "config_entries/subentries/delete",
                 "entry_id": entry_id,
@@ -1629,7 +1629,7 @@ class HomeAssistantClient:
             entry's connection settings and credentials are not in it.
 
         Raises:
-            HomeAssistantAPIError: 404 if not found; Core's other errors
+            HomeAssistantAPIError: with status 404 only when it is not found.
         """
         from .config_entry_read import read_config_entry
 
@@ -1678,9 +1678,6 @@ class HomeAssistantClient:
         ``ws_command.send_ws_command``."""
         collected: dict[str, Any] = await self.run_ws_command(message, listen=listen)
         return collected
-
-    # The older reply with a success flag; prefer run_ws_command.
-    send_websocket_message = send_enveloped
 
     async def _resolve_script_id(self, identifier: str) -> str:
         """Resolve a script identifier to its storage key.

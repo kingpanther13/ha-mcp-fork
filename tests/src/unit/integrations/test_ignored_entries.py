@@ -1,4 +1,4 @@
-"""Ignored config entries: ``ha_search`` and the writes start no flow for them.
+"""Ignored config entries: ``ha_search`` and the flow tools start no flow for them.
 
 Core never sets an ignored entry up, so its flows can raise, while Core's
 ``supports_options`` and ``supports_reconfigure`` never look at ``source``.

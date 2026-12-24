@@ -17,11 +17,10 @@ from urllib.parse import urlparse
 import httpx
 
 from .._version import is_running_in_addon
-from ..client.exceptions import HomeAssistantCommandError, http_failure_status
+from ..client.exceptions import http_failure_status
 from ..client.supervisor_client import make_supervisor_httpx_client
 from ..client.websocket_client import get_websocket_client
 from ..config import get_global_settings
-from ..error_wording import COMMAND_FAILED
 from ..redaction import scrub_known_secrets
 from .bug_report_redaction import KnownIdentifiers, sanitize_log_text
 from .bug_report_templates import format_facts
@@ -248,13 +247,10 @@ IDENTIFIER_READ_DEADLINE_S = 15.0
 async def _ws_result(
     client: Any, command: str, expected: frozenset[str] = frozenset(), **fields: Any
 ) -> Any:
-    reply = await client.send_websocket_message(
+    return await client.run_ws_command(
         {"type": command, "_wait_timeout": _READ_TIMEOUT_S, **fields},
         expected_error_codes=expected,
     )
-    if not reply.get("success"):
-        raise HomeAssistantCommandError.from_reply(reply)
-    return reply.get("result")
 
 
 def _reason(command: str, error: Exception) -> str:
@@ -379,7 +375,7 @@ async def read_component_version(client: Any) -> str:
         return str(manifest["version"])
     except Exception as e:  # noqa: BLE001
         if getattr(e, "code", None) == "not_found":
-            return sanitize_log_text(str(e).removeprefix(COMMAND_FAILED))
+            return sanitize_log_text(str(e))
         return f"unknown ({_reason('manifest/get', e)})"
 
 

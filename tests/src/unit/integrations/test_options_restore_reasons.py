@@ -1,4 +1,4 @@
-"""A refused options restore names the options, never a snapshot or HA value."""
+"""Restore diagnostics identify refusals without echoing snapshot or HA values."""
 
 from __future__ import annotations
 
@@ -60,10 +60,11 @@ class _ProbeOptionsFlow(OptionsFlow):
         ):
             errors = {
                 "state": "secret-marker-error",
-                "other_key": "secret-marker-value",
-                # Core's key for an error of the whole form names no option.
-                "base": "secret-marker-error",
+                "secret_marker_key": "secret-marker-value",
             }
+        elif scenario == "form_error" and user_input is not None:
+            # What Core's schema flows send for a validator that refuses the form.
+            errors = {"base": "secret-marker-error"}
         elif user_input is not None:
             return self.async_create_entry(data=user_input)
         # A number field, so a string value is a malformed submission for Core.
@@ -111,21 +112,17 @@ async def _refused_restore(
 @pytest.mark.parametrize(
     ("scenario", "reason", "fields", "reached_flow"),
     [
-        (
-            "unsupported_fields",
-            "unsupported_fields",
-            ("other_key", "unit_of_measurement"),
-            False,
-        ),
+        ("unsupported_fields", "unsupported_fields", (), False),
         ("unsupported_form", "unsupported_form", (), False),
-        ("initial_validation", "validation_failed", ("other_key", "state"), False),
-        ("submit_validation", "validation_failed", ("other_key", "state"), True),
+        ("initial_validation", "validation_failed", ("state",), False),
+        ("submit_validation", "validation_failed", ("state",), True),
+        ("form_error", "validation_failed", (), True),
         ("abort", "flow_aborted", (), True),
-        ("rejected", "validation_failed", ("state",), False),
+        ("rejected", "validation_failed", (), False),
         ("connection", None, (), False),
     ],
 )
-async def test_a_refused_restore_names_the_options_but_no_value(
+async def test_restore_reason_never_echoes_values_or_unknown_keys(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
     probe_integration: None,
@@ -140,7 +137,7 @@ async def test_a_refused_restore_names_the_options_but_no_value(
     if scenario == "unsupported_fields":
         config.update(
             unit_of_measurement="secret-marker-unit",
-            other_key="secret-marker-value",
+            secret_marker_key="secret-marker-value",
         )
 
     if scenario == "connection":
@@ -158,6 +155,11 @@ async def test_a_refused_restore_names_the_options_but_no_value(
     assert error.reason == reason
     assert error.fields == fields
     assert "secret-marker" not in str(error)
+    assert "secret_marker_key" not in str(error)
+    # Both fields the form does not declare are counted.
+    assert ("(2 " in str(error)) is (scenario == "unsupported_fields")
+    # An error about the whole form is no field the snapshot holds.
+    assert scenario != "form_error" or "does not declare" not in str(error)
     assert error.apply_status == (
         "unknown" if scenario == "connection" else "not_applied"
     )

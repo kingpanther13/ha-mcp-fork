@@ -219,7 +219,7 @@ a group has a new copy, so it cannot accept one.
 `scripts/native_contract_ratchet.py` (in the commit hook and Fast Checks)
 fails a new or edited handwritten copy of a Home Assistant rule in
 `src/ha_mcp` or the component (#2632). `scripts/native_contract_scan.py` finds
-four kinds:
+five kinds:
 
 - `core-value`: a value from one of Core's vocabularies, read from the
   installed Core, compared with the key it is kept under; a Core key such as
@@ -230,8 +230,13 @@ four kinds:
   component code.
 - `refusal`: an error the server raises itself for input it judges invalid
   (`create_validation_error`, or an input code such as `VALIDATION_*` or
-  `ENTITY_INVALID_ID`), or a `vol.Invalid` or `ServiceValidationError` the
-  component raises with text of its own.
+  `ENTITY_INVALID_ID`).
+- `judged-read`: an `if` that compares the input with something the function
+  read from an `await` and then refuses it, itself or through a function of the
+  same file; `ENTITY_NOT_FOUND` and `RESOURCE_NOT_FOUND` count here too. The list may be Home Assistant's,
+  but the verdict is the server's; what Home Assistant judges itself is sent and
+  its answer passed on. It is a separate finding from the refusal, so its
+  exception says why Home Assistant cannot give the verdict.
 - `result-prose`: text written into a result's `error`, `warning(s)`,
   `hint(s)`, `message` or `note(s)`, or as the message of an error the server
   or component builds or raises (`ToolError`, `HomeAssistantError`,

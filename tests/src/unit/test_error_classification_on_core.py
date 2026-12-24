@@ -38,21 +38,13 @@ async def test_translated_service_refusal_survives_both_client_paths(
     ws = await pooled_socket(core_client)
     with pytest.raises(HomeAssistantCommandError) as refused:
         await ws.send_command("call_service", **target)
-    reply = await core_client.send_websocket_message({"type": "call_service", **target})
+    with pytest.raises(HomeAssistantCommandError) as through_client:
+        await core_client.run_ws_command({"type": "call_service", **target})
 
-    assert (
-        refused.value.translation_key == reply["translation_key"] == "service_not_found"
-    )
-    assert (
-        refused.value.translation_domain
-        == reply["translation_domain"]
-        == "homeassistant"
-    )
-    assert (
-        refused.value.translation_placeholders
-        == reply["translation_placeholders"]
-        == target
-    )
+    for refusal in (refused.value, through_client.value):
+        assert refusal.translation_key == "service_not_found"
+        assert refusal.translation_domain == "homeassistant"
+        assert refusal.translation_placeholders == target
     result = exception_to_structured_error(
         refused.value, context={"entity_id": "counter.example"}, raise_error=False
     )
@@ -84,6 +76,7 @@ async def test_blank_translated_service_refusal_survives_tool_error_conversion(
     assert result["translation_key"] == "operation_refused"
     assert result["translation_placeholders"] == {"service": "refuse"}
     assert result["empty_error_message"] is True
+    assert "without giving a reason" in result["error"]["message"]
 
 
 async def test_file_service_identifies_its_own_missing_file(

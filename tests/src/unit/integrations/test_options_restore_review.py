@@ -38,14 +38,15 @@ from ha_mcp.tools.config_entry_flow import (
 
 DOMAIN = "restore_review"
 
-# The form every scenario's flow shows: two sections, neither declaring a field.
+# The form every scenario's flow shows: two sections, one declaring a field.
 FORM = probatio.Schema(
     {
         probatio.Required("state"): str,
         probatio.Optional("additional_options"): section(
-            probatio.Schema({}), {"collapsed": True}
+            probatio.Schema({probatio.Optional("availability"): str}),
+            {"collapsed": True},
         ),
-        probatio.Optional("other_section"): section(probatio.Schema({})),
+        probatio.Optional("secret_marker_section"): section(probatio.Schema({})),
     }
 )
 
@@ -72,8 +73,8 @@ class _ReviewOptionsFlow(OptionsFlow):
             if scenario == "validation":
                 errors = {
                     "additional_options.availability": "secret-marker-error",
-                    "additional_options.leaf": "secret-marker-error",
-                    "other_section.availability": "secret-marker-error",
+                    "additional_options.secret_marker_leaf": "secret-marker-error",
+                    "secret_marker_section.availability": "secret-marker-error",
                 }
             return self.async_show_form(
                 step_id="init", data_schema=FORM, errors=errors, last_step=True
@@ -141,13 +142,17 @@ async def _cancel_during_submit(client: HomeAssistantClient, entry_id: str) -> N
         held["release"].set()
 
 
-@pytest.mark.parametrize("scenario", ["unsupported", "validation"])
-async def test_a_refused_field_in_a_section_is_named_without_its_value(
+@pytest.mark.parametrize(
+    ("scenario", "named"),
+    [("unsupported", ()), ("validation", ("additional_options.availability",))],
+)
+async def test_only_a_field_the_form_declares_is_named(
     hass: HomeAssistant,
     core_client: HomeAssistantClient,
     review_integration: None,
     caplog: pytest.LogCaptureFixture,
     scenario: str,
+    named: tuple[str, ...],
 ) -> None:
     entry = _entry(hass, scenario)
     config: dict[str, Any] = {"state": "secret-marker-template"}
@@ -155,9 +160,9 @@ async def test_a_refused_field_in_a_section_is_named_without_its_value(
         config.update(
             additional_options={
                 "availability": "secret-marker-template",
-                "leaf": "secret-marker-value",
+                "secret_marker_leaf": "secret-marker-value",
             },
-            other_section={"availability": "secret-marker-template"},
+            secret_marker_section={"availability": "secret-marker-template"},
         )
 
     with (
@@ -174,12 +179,9 @@ async def test_a_refused_field_in_a_section_is_named_without_its_value(
     ):
         await _restore(core_client, entry.entry_id, config)
 
-    assert caught.value.fields == (
-        "additional_options.availability",
-        "additional_options.leaf",
-        "other_section.availability",
-    )
-    assert ", ".join(caught.value.fields) in str(caught.value)
+    assert caught.value.fields == named
+    assert all(field in str(caught.value) for field in named)
+    assert "secret_marker" not in str(caught.value) + caplog.text
     assert "secret-marker" not in str(caught.value) + caplog.text
     submit.assert_not_awaited()
     assert len(opened) == 1

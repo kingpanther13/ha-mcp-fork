@@ -272,6 +272,18 @@ class TestTemplateResults:
         assert error["ha_error_code"] == "template_error"
         assert _diagnose_calls(component_socket) == []
 
+    async def test_a_failed_template_is_no_error_in_the_log(
+        self, core_client: HomeAssistantClient, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The caller gets the error; the embedded server's log is the user's."""
+        await _eval_error(core_client, template="{{ 1 / 0 }}")
+
+        assert [
+            r.message
+            for r in caplog.records
+            if r.name.startswith("ha_mcp") and r.levelname == "ERROR"
+        ] == []
+
     async def test_client_side_fault_is_not_blamed_on_the_template(
         self, component_core_client: HomeAssistantClient, component_socket: AsyncMock
     ) -> None:
@@ -282,7 +294,7 @@ class TestTemplateResults:
             variables={"ids": {"a", "b"}},
         )
 
-        assert error["error"]["code"] == "SERVICE_CALL_FAILED"
+        assert error["error"]["code"] == "INTERNAL_ERROR"
         assert _diagnose_calls(component_socket) == []
 
 
@@ -291,7 +303,7 @@ _UNKNOWN_DEVICE = {"device_id": "no_such_device", "domain": "light"}
 
 def _assert_admin_refusal(error: dict[str, Any]) -> None:
     """Core's ``unauthorized``, coded as a permission error without the schema
-    advice or the client's prefix."""
+    advice."""
     assert error["error"]["code"] == "AUTH_INSUFFICIENT_PERMISSIONS"
     assert error["ha_error_code"] == "unauthorized"
     assert "failed:" not in error["error"]["message"]
@@ -382,7 +394,6 @@ class TestCondition:
 
         assert error["error"]["code"] == "VALIDATION_FAILED"
         assert "nope" in error["error"]["message"]
-        assert not error["error"]["message"].startswith("Command failed")
         assert error["ha_error_code"]
 
     async def test_unknown_device_gets_the_condition_advice(

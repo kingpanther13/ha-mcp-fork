@@ -15,14 +15,10 @@ server uses them only when the component's version equals its own.
   windows beyond the advisory limit.
 * ``ha_mcp_tools/hidden_entities`` — the entity_ids a visibility filter hides,
   resolved as the search does, for the reads the server filters itself.
-* ``ha_mcp_tools/exposure_settings``, ``ha_mcp_tools/sensor_option_check`` and
-  ``ha_mcp_tools/lock_option_check`` — Core's assistants and stored exposure
-  settings, the checks of Core's own settings tool on a sensor's options, and a
-  lock's own check of a default code. See ``entity_settings.py``.
-* ``ha_mcp_tools/frontend_text`` — a text of the installed frontend by its key.
-  See ``frontend_text.py``.
-* ``ha_mcp_tools/scene_check`` — Core's scene schema run on one scene's body. See
-  ``scene_editor.py``.
+* ``ha_mcp_tools/exposure_settings``, ``ha_mcp_tools/sensor_options`` and
+  ``ha_mcp_tools/ui_option_check`` — Core's assistants and stored exposure
+  settings, a sensor's options written by Core's own settings tool, and what the
+  UI's entity settings offer for another domain's. See ``entity_settings.py``.
 * ``ha_mcp_tools/overview`` — returns in one call the in-process reads
   ``ha_get_overview`` assembles: Core's states, the service names, and the entity and
   area registry rows, each entity with the name and area Core resolves.
@@ -55,6 +51,9 @@ server uses them only when the component's version equals its own.
   template blueprint, the domains Core keeps blueprint stores for, the config
   Core runs for an item built on a blueprint, and a blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
   already resolved, unlike ``blueprint_get``). See ``blueprint_checks.py``.
+* ``ha_mcp_tools/blueprint_take_control`` — the config the UI's "Take control"
+  leaves in the installed frontend's automation or script editor. See
+  ``blueprint_take_control.py``.
 * ``ha_mcp_tools/device_get`` — one device registry entry by id
   (``{device: <DeviceEntry.dict_repr> | None}``), so a single-device lookup no
   longer pulls the entire device registry. The body is core's
@@ -357,6 +356,7 @@ from .. import (
     automation_config,
     backup_agents,
     blueprint_checks,
+    blueprint_take_control,
     config_entry_health,
     config_file_items,
     config_keys,
@@ -420,6 +420,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     automation_config,
     backup_agents,
     blueprint_checks,
+    blueprint_take_control,
     call_event,
     call_service,
     config_entries,

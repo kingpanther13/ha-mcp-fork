@@ -23,10 +23,11 @@ from typing import Any, NoReturn
 from .._vendor.fastmcp.exceptions import ToolError
 from ..client.exceptions import NO_ANSWER_ERRORS
 from ..client.rest_client import (
+    HomeAssistantCommandError,
     HomeAssistantCommandNotSent,
     HomeAssistantConnectionError,
 )
-from ..errors import ErrorCode, create_error_response
+from ..errors import ErrorCode
 from .component_advice import raise_component_unusable
 from .component_api import (
     component_supports,
@@ -49,6 +50,7 @@ from .config_entry_flow_errors import (
 )
 from .config_entry_flow_form import _rejected_on_submit, form_submission
 from .config_entry_flow_introspect import shielded_abort
+from .core_refusals import raise_core_refusal
 from .flow_steps_rest import RestFlowRoute
 from .flow_target import (
     FlowKind,
@@ -58,7 +60,7 @@ from .flow_target import (
     ends_in_error,
     record_matches,
 )
-from .helpers import raise_tool_error, tool_error_from_response
+from .helpers import tool_error_from_response
 from .ignored_entries import refuse_ignored_entry
 from .integration_schema import declared_form
 
@@ -103,26 +105,24 @@ class _ComponentRoute:
         ``ask_component``, which answers ``None`` for a command it could not
         send: a write must keep why (a refused token stays an auth error)."""
         flow_id = params.get("flow_id")
-        reply = await self._client.send_websocket_message(
-            {
-                "type": _COMMAND_TYPE,
-                "action": action,
-                "kind": self._kind,
-                **{key: value for key, value in params.items() if value is not None},
-            }
-        )
-        result = reply.get("result") if reply.get("success") else None
-        if not isinstance(result, dict):
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    f"{_COMMAND_TYPE} failed: {reply.get('error')}",
-                    suggestions=[_FAILED_IN_HOME_ASSISTANT],
-                    context={
-                        "flow_id": flow_id,
-                        "ha_error_code": reply.get("error_code"),
+        try:
+            result: dict[str, Any] = await self._client.run_ws_command(
+                {
+                    "type": _COMMAND_TYPE,
+                    "action": action,
+                    "kind": self._kind,
+                    **{
+                        key: value for key, value in params.items() if value is not None
                     },
-                )
+                }
+            )
+        except HomeAssistantCommandError as refusal:
+            raise_core_refusal(
+                f"{_COMMAND_TYPE} failed",
+                refusal,
+                {"flow_id": flow_id},
+                [_FAILED_IN_HOME_ASSISTANT],
+                code=ErrorCode.SERVICE_CALL_FAILED,
             )
         if not result.get("ok"):
             error = result.get("error")
@@ -199,10 +199,10 @@ def _outcome(reply: dict[str, Any]) -> FlowOutcome:
     entry = entry if isinstance(entry, dict) else {}
     warnings = [_RELOAD_PENDING] if entry.get("reload_pending") else []
     return FlowOutcome(
-        # The reply holds Core's record of the flow only while it is open.
-        flow_id=flow_id if reply.get("flow") and isinstance(flow_id, str) else None,
+        # Core's flow managers hold a flow until it ends.
+        flow_id=flow_id if "flow" in reply and isinstance(flow_id, str) else None,
         step=step,
-        aborted=reply.get("aborted") is True,
+        aborted=reply["aborted"],
         entry_id=reply.get("entry_id"),
         subentry_id=reply.get("subentry_id"),
         entry_state=entry.get("state"),
@@ -291,7 +291,7 @@ def _raise_with_progress(
         f"The first {applied} of this call's answers were applied; the refused "
         f"one was sent to step {step.get('step_id')!r}."
     )
-    if body.get("flow_id"):
+    if body.get("flow_id"):  # Core still holds the flow.
         progress += " With flow_id, send only the answers from that one on."
     error = body["error"]
     error["suggestions"] = [
@@ -400,6 +400,7 @@ async def preview_flow(
     return FlowOutcome(
         flow_id=None,
         step=redacted_step(outcome.step),
+        aborted=outcome.aborted,
         warnings=[*route.warnings, *outcome.warnings],
     )
 

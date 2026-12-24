@@ -303,7 +303,6 @@ class TestSetGroup:
         error = error_of(exc_info)
         assert error["code"] == "VALIDATION_INVALID_PARAMETER"
         assert "invalid slug group.lights (try group_lights)" in error["message"]
-        assert "Command failed" not in error["message"]
         assert json.loads(str(exc_info.value))["ha_error_code"] == "invalid_format"
         # Core's "try group_lights" names a different group.
         assert "Drop the 'group.' prefix: object_id='lights'" in error["suggestion"]
@@ -405,7 +404,7 @@ class TestServiceFailures:
         await _setup_groups(hass)
         monkeypatch.setattr(
             core_client,
-            "send_websocket_message",
+            "run_ws_command",
             AsyncMock(side_effect=HomeAssistantConnectionError("connection closed")),
         )
 
@@ -438,7 +437,7 @@ class TestServiceFailures:
         with (
             patch.object(
                 core_client,
-                "send_websocket_message",
+                "run_ws_command",
                 AsyncMock(side_effect=HomeAssistantCommandNotSent("not authenticated")),
             ) as unsent,
             pytest.raises(ToolError) as exc_info,
@@ -475,7 +474,6 @@ class TestServiceFailures:
         error = error_of(exc_info)
         assert error["code"] == "SERVICE_NOT_FOUND"
         assert "group.remove not found" in error["message"]
-        assert "Command failed" not in error["message"]
 
 
 class TestRemoveGroup:

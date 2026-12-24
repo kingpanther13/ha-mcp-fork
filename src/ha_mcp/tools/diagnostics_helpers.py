@@ -9,10 +9,11 @@ from ..client.rest_client import (
     HomeAssistantAdminRequiredError,
     HomeAssistantAPIError,
     HomeAssistantAuthError,
+    HomeAssistantCommandError,
     HomeAssistantConnectionError,
     HomeAssistantError,
 )
-from .helpers import core_error_message
+from .core_refusals import failure_text
 
 logger = logging.getLogger(__name__)
 
@@ -98,17 +99,13 @@ async def _explain_not_found(client: Any, domain: str, result: dict[str, Any]) -
     """Add what Core's ``diagnostics/get`` says ``domain`` can dump: the download
     answers a missing platform, handler or device with the same bare 404."""
     try:
-        answer = await client.run_ws_command(
+        dumpable = await client.run_ws_command(
             {"type": "diagnostics/get", "domain": domain},
             expected_error_codes=frozenset({"not_found"}),
         )
-    except HomeAssistantError as e:
-        result["handlers_error"] = {
-            "code": getattr(e, "code", None),
-            "message": core_error_message(e),
-        }
-        return
-    result["handlers"] = answer["handlers"]
+        result["handlers"] = dumpable["handlers"]
+    except (HomeAssistantConnectionError, HomeAssistantCommandError) as e:
+        result["error"] += f"; diagnostics/get for {domain}: {failure_text(e)}"
 
 
 async def fetch_integration_diagnostics(

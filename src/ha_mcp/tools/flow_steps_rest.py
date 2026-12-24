@@ -35,6 +35,7 @@ from .config_entry_flow_errors import (
     raise_no_answer,
     raise_not_opened,
 )
+from .config_entry_flow_introspect import _FlowType
 from .config_flows_in_progress import read_flows_in_progress
 from .flow_target import FlowOutcome, FlowTarget, record_matches
 from .no_component import no_component_only
@@ -95,10 +96,10 @@ async def progress_record(client: Any, flow_id: str) -> dict[str, Any] | None:
         return None
     context = flow.get("context")
     context = context if isinstance(context, dict) else {}
+    source = context.get("source")
     return {
-        "manager": "config",
+        "kind": source if source in _CONFIG_KINDS else "config",
         "handler": flow.get("handler"),
-        "source": context.get("source"),
         "entry_id": context.get("entry_id"),
     }
 
@@ -126,11 +127,12 @@ def _outcome(step: Any) -> FlowOutcome:
     flow_id = step.get("flow_id")
     result = step.get("result")
     created = result.get("entry_id") if isinstance(result, dict) else None
+    aborted = step.get("type") == _FlowType.ABORT
+    ended = aborted or step.get("type") == _FlowType.CREATE_ENTRY
     return FlowOutcome(
-        # Every step a flow can be at names its step_id; a finished one has none.
-        flow_id=flow_id if "step_id" in step and isinstance(flow_id, str) else None,
+        flow_id=None if ended or not isinstance(flow_id, str) else flow_id,
         step=step,
-        aborted="reason" in step,
+        aborted=aborted,
         entry_id=created if step.get("type") == "create_entry" else None,
     )
 

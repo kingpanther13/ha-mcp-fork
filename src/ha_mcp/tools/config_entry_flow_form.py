@@ -36,9 +36,8 @@ def iter_schema_fields(data_schema: Any) -> Iterator[dict[str, Any]]:
 
 def shown_value(field: dict[str, Any]) -> Any:
     """The value a form shows for ``field`` and its dialog posts back untouched:
-    the suggested value (an edit form's stored one). ``MISSING`` when the form
-    shows none. A required ``constant`` field is left to the caller, unlike in
-    the dialog: Core's refusal names it and the form shows its value.
+    the suggested value (an edit form's stored one), or a constant's only
+    value. ``MISSING`` when the form shows none.
 
     A field is read as Core's REST step serves it (``description.suggested_value``)
     or as Core's flow formatter presents it (``suggested_value`` on the field).
@@ -52,6 +51,9 @@ def shown_value(field: dict[str, Any]) -> Any:
     )
     if suggested is not None:
         return copy.deepcopy(suggested)
+    # Only a constant field carries a value of its own.
+    if field.get("value") is not None:
+        return copy.deepcopy(field["value"])
     return MISSING
 
 

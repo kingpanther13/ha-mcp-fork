@@ -15,8 +15,12 @@ from typing import Any
 
 import httpx
 
-from ..client.exceptions import HomeAssistantError
-from .helpers import read_or_warn
+from ..client.exceptions import (
+    HomeAssistantCommandError,
+    HomeAssistantConnectionError,
+    HomeAssistantError,
+)
+from .core_refusals import failure_warning
 from .update_release_notes import (
     GITHUB_API_HEADERS,
     MAX_RELEASE_NOTES_LENGTH,
@@ -408,20 +412,18 @@ async def _installed_integrations(
 
 async def _repairs(client: Any, warnings: list[str]) -> list[dict[str, Any]] | None:
     """Active Repairs issues that carry Core's ``breaks_in_ha_version``."""
-    reply = await read_or_warn(
-        client.run_ws_command({"type": "repairs/list_issues"}),
-        None,
-        warnings,
-        "repairs/list_issues",
-    )
-    if reply is None:
+    try:
+        repairs = await client.run_ws_command({"type": "repairs/list_issues"})
+    except (HomeAssistantConnectionError, HomeAssistantCommandError) as e:
+        warnings.append(
+            failure_warning(
+                "breaking_changes has no repairs list, since Repairs issues could "
+                "not be read",
+                e,
+            )
+        )
         return None
-    issues = reply.get("issues") or []
-    return [
-        issue
-        for issue in issues
-        if isinstance(issue, dict) and issue.get("breaks_in_ha_version")
-    ]
+    return [issue for issue in repairs["issues"] if issue["breaks_in_ha_version"]]
 
 
 def _concerns(domains: list[str], installed: set[str] | None) -> bool | None:

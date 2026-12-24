@@ -22,10 +22,10 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from ha_mcp import update_check
 from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantCommandError
-from ha_mcp.tools.helpers import core_error_message
 from ha_mcp.tools.update_release_notes import MAX_RELEASE_NOTES_LENGTH
 
 from ._client_spies import sent_messages
+from ._command_faults import registry_lookup_failing
 from ._core_release_pages import (
     BLOG_202610,
     BLOG_202611,
@@ -345,7 +345,7 @@ class TestReleaseNotes:
             )
         assert result["release_notes_error"] == {
             "code": refused.value.code,
-            "message": core_error_message(refused.value),
+            "message": str(refused.value),
         }
         assert result["release_notes_source"] == "github_api"
 
@@ -807,6 +807,23 @@ class TestCoreReleaseAnalysis:
             if e["integration"] == "Example Hub"
         ]
         assert hub["installed"] is True
+
+    @pytest.mark.parametrize("core_versions", [("2026.10.4", "2026.11.0")])
+    async def test_refused_repairs_are_not_reported_as_none_that_break(
+        self,
+        hass: HomeAssistant,
+        hassio_updates: Supervisor,
+        core_client: HomeAssistantClient,
+        web: Web,
+    ) -> None:
+        assert await async_setup_component(hass, "repairs", {})
+        web.listings[RELEASES] = listing("2026.11.0", "2026.10.4")
+
+        with registry_lookup_failing(hass, "repairs/list_issues"):
+            result = await core_analysis(core_client)
+
+        assert not isinstance(result["breaking_changes"].get("repairs"), list)
+        assert any("has no repairs list" in w for w in result["warnings"])
 
     @pytest.mark.parametrize("core_versions", [("2026.10.4", "2026.11.0")])
     async def test_repairs_issues_core_says_will_break_are_listed(

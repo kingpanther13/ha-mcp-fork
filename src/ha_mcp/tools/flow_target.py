@@ -38,17 +38,16 @@ class FlowTarget:
 
 @dataclass
 class FlowOutcome:
-    """Where a flow stands after a call: Core's ``step``, ``flow_id`` while
-    the flow is open, and ``aborted`` when that step is an abort. Once a flow
-    of an existing entry has ended,
-    ``entry_state`` is the entry's state after the reload Core ran and
-    ``entry_updated`` whether the flow changed it. ``new_flows`` are Core's
-    records of the flows Core opened during the call beside this one (the
-    flow a result's ``next_flow`` names)."""
+    """Where a flow stands after a call: Core's ``step``, ``flow_id`` while the
+    flow is open, and whether it ended in an abort (``aborted``). Once a flow of
+    an existing entry has ended, ``entry_state`` is the entry's state after the
+    reload Core ran and ``entry_updated`` whether the flow changed it.
+    ``new_flows`` are Core's records of the flows Core opened during the call
+    beside this one (the flow a result's ``next_flow`` names)."""
 
     flow_id: str | None
     step: dict[str, Any]
-    aborted: bool = False
+    aborted: bool
     unsent: int = 0
     entry_id: str | None = None
     subentry_id: str | None = None
@@ -70,49 +69,31 @@ def ends_in_error(target: FlowTarget, outcome: FlowOutcome) -> bool:
     the caller's to read. The hand-over is Core's raw ``next_flow`` on the
     REST route and the flow Core opened (``new_flows``) on the component's,
     whose formatter drops ``next_flow``."""
-    step = outcome.step
     if not outcome.aborted or target.kind in ("reconfigure", "reauth"):
         return False
     if target.kind == "subentry":
         return target.subentry_id is None
-    handed_over = bool(step.get("next_flow") or outcome.new_flows)
+    handed_over = bool(outcome.step.get("next_flow") or outcome.new_flows)
     return not (target.kind == "repair" and handed_over)
 
 
 def record_matches(target: FlowTarget, record: dict[str, Any] | None) -> bool:
-    """Whether Core's record of a flow (``manager``, ``handler``, ``source``,
-    ``entry_id``, ``subentry_id``, ``issue_id``) is the target's flow. Core's
-    ``SOURCE_REAUTH`` and ``SOURCE_RECONFIGURE`` are the kinds' names, and
-    those flows name the entry they are for."""
-    if not record:
+    """Whether Core's record of a flow (``kind``, ``handler``, ``entry_id``,
+    ``subentry_id``, ``issue_id``) is the target's flow."""
+    if not record or record.get("kind") != target.kind:
         return False
-    manager, handler = record.get("manager"), record.get("handler")
-    source = record.get("source")
-    if target.kind == "config":
-        return (
-            manager == "config"
-            and handler == target.domain
-            and not record.get("entry_id")
-        )
+    handler = record.get("handler")
     if target.kind in ("reconfigure", "reauth"):
-        return (
-            manager == "config"
-            and source == target.kind
-            and record.get("entry_id") == target.entry_id
-        )
+        return record.get("entry_id") == target.entry_id
     if target.kind == "options":
-        return manager == "options" and handler == target.entry_id
+        return handler == target.entry_id
     if target.kind == "subentry":
         return (
-            manager == "subentries"
-            and handler == [target.entry_id, target.subentry_type]
+            handler == [target.entry_id, target.subentry_type]
             and record.get("subentry_id") == target.subentry_id
         )
-    return (
-        manager == "repairs"
-        and handler == target.domain
-        and record.get("issue_id") == target.issue_id
-    )
+    # A config flow names no issue, and neither does its target.
+    return handler == target.domain and record.get("issue_id") == target.issue_id
 
 
 class FlowRoute(Protocol):

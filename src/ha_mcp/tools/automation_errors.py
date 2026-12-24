@@ -226,18 +226,28 @@ def text_suggestions(core_text: str, config: dict[str, Any]) -> list[str]:
     return suggestions
 
 
-def _script_shaped(domain: str, errors: list[Any]) -> list[str]:
-    """The hint for an automation whose ``sequence`` Core refused while it
-    missed ``actions``."""
-    paths = [e.get("path") for e in errors if isinstance(e, dict)]
-    if domain == "script" or ["sequence"] not in paths or ["actions"] not in paths:
+def _misplaced_key_suggestions(
+    core_text: str, errors: list[Any], config: dict[str, Any], domain: str
+) -> list[str]:
+    """Hints for an automation holding a key of a script or of this tool, once
+    Core refused that key."""
+    if domain != "automation":
         return []
-    return [
-        (
-            "Did you mean ha_config_set_script? A script's steps go under "
-            "'sequence', an automation's under 'actions'"
+    refused = {rejected_key(core_text)}
+    refused |= {e["path"][0] for e in errors if isinstance(e, dict) and e.get("path")}
+    hints = []
+    if "sequence" in refused and not {"actions", "action"} & config.keys():
+        hints += [
+            "Did you mean ha_config_set_script? Scripts use 'sequence' directly.",
+            "For an automation, use 'triggers' and 'actions' instead of 'sequence'.",
+        ]
+    if "enabled" in refused:
+        remove = (
+            "Remove 'enabled' from config and pass enabled=True or False to "
+            "ha_config_set_automation; enabled=None leaves the current state"
         )
-    ]
+        hints += [remove]
+    return hints
 
 
 async def raise_core_rejection(
@@ -253,6 +263,9 @@ async def raise_core_rejection(
     """Raise VALIDATION_FAILED with Core's text and the hints it supports."""
     error_context: dict[str, Any] = {**context, "failed_section": failed_section}
     suggestions = text_suggestions(core_text, config)
+    suggestions += _misplaced_key_suggestions(
+        core_text, context.get("errors", []), config, domain
+    )
     # Core's message names its first error only; its list names each.
     texts = [core_text] + [
         e["message"]
@@ -283,7 +296,7 @@ async def raise_core_rejection(
             f"Home Assistant has no {kind} '{key}'. Registered {kind}s "
             f"closest to it: {', '.join(matches)}."
         )
-    suggestions[:0] = _script_shaped(domain, context.get("errors", [])) + hints
+    suggestions[:0] = hints
     if failed_section == "blueprint":
         suggestions.append(
             f"Use ha_manage_blueprints(action='list', domain='{domain}') to list "

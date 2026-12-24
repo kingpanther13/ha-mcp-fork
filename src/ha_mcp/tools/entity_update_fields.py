@@ -3,10 +3,9 @@
 from collections.abc import Awaitable, Callable
 from typing import Any
 
-from ..client.exceptions import HomeAssistantCommandError, HomeAssistantError
+from ..client.exceptions import HomeAssistantCommandError
 from ..errors import ErrorCode, create_entity_not_found_error, create_error_response
-from .component_api import ask_component
-from .core_refusals import failure_warning, raise_core_refusal
+from .core_refusals import raise_core_refusal
 from .entity_registry_reads import NotInRegistry
 from .helpers import clearable_value, raise_tool_error
 
@@ -46,78 +45,6 @@ async def automatic_entity_id(
             )
         )
     return str(automatic)
-
-
-async def check_options(
-    client: Any, entity_id: str, options: dict[str, dict[str, Any] | None] | None
-) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """The options no check passed, and what one says against them. A sensor's go
-    to the check of Core's own settings tool and a lock's default code to the
-    lock's, both run by the component. It stops no write:
-    ``config/entity_registry/update`` takes any option, and null for a domain
-    removes its options."""
-    rest = {domain: {**given} for domain, given in (options or {}).items() if given}
-    hints = await _judge(client, entity_id, "sensor", rest)
-    hints += await _judge(client, entity_id, "lock", rest)
-    return rest, hints
-
-
-async def _judge(
-    client: Any, entity_id: str, domain: str, rest: dict[str, dict[str, Any]]
-) -> list[str]:
-    """What the check of ``domain`` says against its options; those it passes
-    leave ``rest``."""
-    if domain not in rest:
-        return []
-    verdict = await ask_component(
-        client, f"{domain}_option_check", entity_id=entity_id, options=rest[domain]
-    )
-    if verdict is None:
-        return []
-    if verdict["refusal"]:
-        return [f"Home Assistant's {domain} option check: {verdict['refusal']}"]
-    for key in verdict["checked"]:
-        del rest[domain][key]
-    if not rest[domain]:
-        del rest[domain]
-    return []
-
-
-async def read_options_back(
-    client: Any,
-    entity_id: str,
-    options: dict[str, dict[str, Any]],
-    hints: list[str],
-) -> dict[str, Any]:
-    """What the entity's state says of stored options: ``options_not_applied``
-    with what it shows instead, and ``options_not_checked`` for those it does
-    not show. ``hints`` are ``check_options``'s, kept as warnings.
-
-    ``config/entity_registry/update`` stores any option, and the entity decides
-    whether it can use one, such as a unit it cannot convert to. A state Core
-    restored for an entity that is not loaded still shows the old options, so it
-    counts as showing none. A state that cannot be read, or that a disabled
-    entity does not have, is a warning: the options are stored.
-    """
-    if not options:
-        return {}
-    try:
-        shown = (await client.get_entity_state(entity_id))["attributes"]
-    except HomeAssistantError as unread:
-        what = "The options were stored, but reading what the entity shows failed"
-        return {"warnings": [*hints, failure_warning(what, unread)]}
-    if shown.get("restored"):
-        shown = {}
-    result: dict[str, Any] = {"warnings": hints} if hints else {}
-    for domain, values in options.items():
-        given = {key: value for key, value in values.items() if value is not None}
-        if ignored := {
-            k: shown[k] for k in given if shown.get(k, given[k]) != given[k]
-        }:
-            result.setdefault("options_not_applied", {})[domain] = ignored
-        if unseen := [key for key in given if key not in shown]:
-            result.setdefault("options_not_checked", {})[domain] = unseen
-    return result
 
 
 def reject_name_with_use_device_name(
