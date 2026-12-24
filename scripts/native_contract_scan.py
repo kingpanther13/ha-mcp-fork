@@ -19,11 +19,13 @@ them fail.
   in the tool, client and component code.
 - ``refusal``: an error the server raises itself for input it judges invalid
   (``create_validation_error``, or an ``ErrorCode`` among ``REFUSAL_CODES``),
-  before or instead of Core's answer.
+  before or instead of Core's answer; or a validation error of Core's or
+  voluptuous' that the component raises with text of its own.
 - ``result-prose``: text written into a result under ``error``, ``warning(s)``,
   ``hint(s)``, ``message`` or ``note(s)``, or as the message of an error the
-  server builds; text joined with ``+`` or ``%`` or built with ``.format``
-  counts too.
+  server builds or raises (``ToolError``, or ``HomeAssistantError`` and
+  ``send_error`` in the component); text joined with ``+`` or ``%``, built with
+  ``.format`` or picked by a condition counts too.
 
 Code inside a function marked ``no_component_only`` is scanned too, and its
 findings are marked ``frozen``: the routes for installations without the
@@ -86,7 +88,16 @@ REFUSAL_CODES = frozenset(
         "CONFIG_VALIDATION_FAILED",
     }
 )
-ERROR_BUILDERS = frozenset({"create_error_response", "create_validation_error"})
+# The errors our code raises with a text of its own, and the argument holding it.
+ERROR_BUILDERS = {
+    "create_error_response": 1,
+    "create_validation_error": 0,
+    "ToolError": 0,
+    "HomeAssistantError": 0,
+    "send_error": 2,
+}
+# What the component raises for input it judges invalid.
+INVALID_ERRORS = frozenset({"Invalid", "ServiceValidationError"})
 NO_COMPONENT_DECORATOR = "no_component_only"
 # Lists Python itself reads, never data.
 PYTHON_NAMES = frozenset({"__all__", "__slots__"})
@@ -272,9 +283,16 @@ def core_vocabularies() -> Vocabularies:
 
 
 def _is_text(node: ast.AST) -> bool:
-    """A text literal, also when joined (``+``, ``%``) or ``.format``-ted."""
-    if _string(node) is not None or isinstance(node, ast.JoinedStr):
-        return True
+    """A text literal with a word in it, also when joined (``+``, ``%``),
+    ``.format``-ted or picked by a condition (``a if b else c``, ``a or b``)."""
+    if (text := _string(node)) is not None:
+        return any(map(str.isalpha, text))
+    if isinstance(node, ast.JoinedStr):
+        return any(_is_text(part) for part in node.values)
+    if isinstance(node, ast.IfExp):
+        return _is_text(node.body) or _is_text(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return any(_is_text(value) for value in node.values)
     if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Mod)):
         return _is_text(node.left) or _is_text(node.right)
     return (
@@ -286,8 +304,8 @@ def _is_text(node: ast.AST) -> bool:
 
 
 def _key_read(node: ast.AST) -> str | None:
-    """The key an expression reads: ``x.key``, ``x["key"]``, ``x.get("key")``
-    or a variable of that name."""
+    """The key an expression reads: ``x.key``, ``x["key"]``, ``x.get("key")``,
+    ``x.setdefault("key", ...)`` or a variable of that name."""
     if isinstance(node, ast.Attribute):
         return node.attr
     if isinstance(node, ast.Name):
@@ -297,7 +315,7 @@ def _key_read(node: ast.AST) -> str | None:
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "get"
+        and node.func.attr in {"get", "setdefault"}
         and node.args
     ):
         return _string(node.args[0])
@@ -496,31 +514,44 @@ class _Scanner(ast.NodeVisitor):
         """A refusal, or an error built with a message of its own."""
         builder = _decorator_name(node.func)
         arguments = [*node.args, *(k.value for k in node.keywords)]
-        if builder == "create_validation_error" or any(
-            _error_code(argument) in REFUSAL_CODES for argument in arguments
+        if (
+            builder == "create_validation_error"
+            or any(_error_code(argument) in REFUSAL_CODES for argument in arguments)
+            or (builder in INVALID_ERRORS and any(map(_is_text, arguments)))
         ):
             self._add(REFUSAL, node)
             return
         if builder not in ERROR_BUILDERS:
             return
+        at = ERROR_BUILDERS[builder]
         message = next(
             (k.value for k in node.keywords if k.arg == "message"),
-            node.args[1] if len(node.args) > 1 else None,
+            node.args[at] if len(node.args) > at else None,
         )
         if message is not None and _is_text(message):
             self._add(RESULT_PROSE, node)
 
     def _prose_call(self, node: ast.Call) -> None:
         func = node.func
+        name = _decorator_name(func)
         if (
-            isinstance(func, ast.Attribute)
-            and func.attr in {"append", "extend", "insert"}
-            and _key_read(func.value) in PROSE_KEYS
-            and any(_has_text(a) for a in node.args)
-        ) or (
-            isinstance(func, ast.Name)
-            and func.id == "dict"
-            and any(k.arg in PROSE_KEYS and _has_text(k.value) for k in node.keywords)
+            (
+                isinstance(func, ast.Attribute)
+                and name in {"append", "extend", "insert"}
+                and _key_read(func.value) in PROSE_KEYS
+                and any(_has_text(a) for a in node.args)
+            )
+            or (
+                name == "setdefault"
+                and _key_read(node) in PROSE_KEYS
+                and any(_has_text(a) for a in node.args[1:])
+            )
+            or (
+                name in {"dict", "update"}
+                and any(
+                    k.arg in PROSE_KEYS and _has_text(k.value) for k in node.keywords
+                )
+            )
         ):
             self._add(RESULT_PROSE, node)
 
@@ -546,14 +577,33 @@ class _Scanner(ast.NodeVisitor):
             self._add(RESULT_PROSE, node)
         self.generic_visit(node)
 
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        if (
+            self.results
+            and _key_read(node.target) in PROSE_KEYS
+            and _has_text(node.value)
+        ):
+            self._add(RESULT_PROSE, node)
+        self.generic_visit(node)
+
 
 def _has_text(node: ast.AST) -> bool:
-    """A text literal, or a list or tuple holding one."""
+    """A text literal, or a list or tuple holding one, also when joined, picked
+    by a condition or built by a comprehension."""
     if _is_text(node):
         return True
-    return isinstance(node, (ast.List, ast.Tuple)) and any(
-        _is_text(element) for element in node.elts
-    )
+    if isinstance(node, (ast.List, ast.Tuple)):
+        return any(
+            _has_text(e.value) if isinstance(e, ast.Starred) else _is_text(e)
+            for e in node.elts
+        )
+    if isinstance(node, ast.IfExp):
+        return _has_text(node.body) or _has_text(node.orelse)
+    if isinstance(node, ast.BoolOp):
+        return any(_has_text(value) for value in node.values)
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+        return _has_text(node.left) or _has_text(node.right)
+    return isinstance(node, (ast.ListComp, ast.GeneratorExp)) and _is_text(node.elt)
 
 
 def in_scope(path: str) -> bool:
