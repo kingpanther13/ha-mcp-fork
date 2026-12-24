@@ -12,6 +12,8 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from .card_definitions import async_card_warnings
@@ -116,12 +118,49 @@ def _prepare_edit(
         fallback = _normalize(candidate)
     except (TypeError, ValueError, OverflowError) as err:
         raise _EditError("validation_failed", str(err)) from err
-    if "strategy" in current_plain and "strategy" not in candidate:
-        raise _EditError(
-            "strategy_conversion",
-            "Strategy dashboards cannot be converted to custom dashboards via this tool",
-        )
+    taking_control = "strategy" in current_plain and "strategy" not in candidate
+    if taking_control and msg.get("take_control") is not True:
+        # Answered with the frontend's own notice, read in async_edit_dashboard.
+        raise _EditError("strategy_conversion", "")
     return candidate, fallback, current_hash, previous_config_size
+
+
+# The frontend's "Take control" dialog: what it tells the user, then its question.
+_TAKE_CONTROL_KEYS = (
+    "ui.panel.lovelace.editor.save_config.para",
+    "ui.panel.lovelace.editor.save_config.para_sure",
+)
+
+
+def _take_control_notice(root: Path, language: str) -> str:
+    """The notice Home Assistant shows before a dashboard it maintains is
+    replaced by a config of the user's: the installed frontend's own strings,
+    the user's language over English."""
+    strings: dict[str, str] = {}
+    for lang in dict.fromkeys(("en", language)):
+        folder = root / "static" / "translations" / "lovelace"
+        for path in folder.glob(f"{lang}-*.json"):
+            if re.fullmatch(re.escape(lang) + r"-[0-9a-f]+\.json", path.name):
+                found = json.loads(path.read_text("utf-8"))
+                strings.update({k: found[k] for k in _TAKE_CONTROL_KEYS if k in found})
+    return " ".join(strings[key] for key in _TAKE_CONTROL_KEYS if key in strings)
+
+
+async def _refusal(hass: HomeAssistant, err: _EditError) -> dict[str, Any]:
+    """The failure for an edit refused before any write."""
+    if err.code != "strategy_conversion":
+        return _failure(err.code, str(err))
+    import hass_frontend
+
+    notice = await hass.async_add_executor_job(
+        _take_control_notice, Path(hass_frontend.where()), hass.config.language
+    )
+    return _failure(
+        "strategy_conversion",
+        notice
+        or "This dashboard is maintained by Home Assistant, and the installed "
+        "frontend's notice about taking control of it could not be read",
+    )
 
 
 async def async_edit_dashboard(
@@ -182,7 +221,7 @@ async def async_edit_dashboard(
                 unknown=True,
             )
         if isinstance(err, _EditError):
-            return _failure(err.code, str(err))
+            return await _refusal(hass, err)
         _LOGGER.warning("Unable to prepare the dashboard edit", exc_info=True)
         return _failure("load_failed", "Unable to prepare the dashboard edit")
 

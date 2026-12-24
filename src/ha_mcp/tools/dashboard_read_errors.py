@@ -96,26 +96,6 @@ DASHBOARD_LIST_SUGGESTION = (
 )
 
 
-def raise_unresolved_delete(
-    url_path: str, dashboards: list[dict[str, Any]]
-) -> NoReturn:
-    """Raise the delete error for an identifier Core lists no dashboard under."""
-    available_ids = [d.get("url_path") for d in dashboards[:10] if d.get("url_path")]
-    raise_tool_error(
-        create_error_response(
-            ErrorCode.RESOURCE_NOT_FOUND,
-            f"Dashboard '{url_path}' not found",
-            details=f"No dashboard found with URL path or internal ID '{url_path}'.",
-            suggestions=[DASHBOARD_LIST_SUGGESTION],
-            context={
-                "action": "delete",
-                "url_path": url_path,
-                "available_dashboard_ids": available_ids,
-            },
-        )
-    )
-
-
 async def raise_delete_refusal(
     client: Any,
     url_path: str,
