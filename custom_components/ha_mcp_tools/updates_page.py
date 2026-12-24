@@ -27,7 +27,7 @@ from homeassistant.util.json import json_loads
 
 from . import card_definitions as cd
 from .component_command import ComponentCommand
-from .frontend_build import _balanced_end
+from .frontend_build import _balanced_end, unreadable
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -39,8 +39,6 @@ PAGE_SOURCE = "src/panels/config/core/ha-config-section-updates.ts"
 DATA_SOURCE = "src/data/update.ts"
 DIALOG_SOURCE = "src/dialogs/more-info/controls/more-info-update.ts"
 TOGGLE_SOURCE = "src/dialogs/more-info/components/update/ha-more-info-update-backup.ts"
-PAGE_NOT_FOUND = "The installed frontend's Updates page was not found"
-DIALOG_NOT_FOUND = "The installed frontend's update dialog was not found"
 # Where the frontend keeps the page's own texts (its group titles).
 _PAGE_STRINGS = "ui.panel.config.updates."
 
@@ -90,7 +88,7 @@ def _page_expression(build: FrontendBuild) -> tuple[str, str]:
     # What a group's button installs: _updateGroup's filter of its entities.
     pressed = _method(body, r"\.group\.entities\.filter\(")
     if module_id is None or None in (installable, unavailable, skipped, group, pressed):
-        raise HomeAssistantError(PAGE_NOT_FOUND)
+        raise unreadable(PAGE_SOURCE)
     assert pressed
     expr = (
         "(__states,__sources,__registry,__strings,__language)=>{"
@@ -117,7 +115,7 @@ def _check(
     module_id = build.module_at(DATA_SOURCE)
     name = module_id and build.export_where(module_id, lambda d: '"update_entity"' in d)
     if not module_id or not name:
-        raise HomeAssistantError(PAGE_NOT_FOUND)
+        raise unreadable(PAGE_SOURCE)
     code = build.export_definitions(module_id)[name]
     wait = _WAIT_RE.search(code)
     alert = _ALERT_RE.search(code)
@@ -126,10 +124,10 @@ def _check(
     for start in re.finditer(r"\.filter(\()", code[: code.index('"update_entity"')]):
         end = _balanced_end(code, start.end() - 1)
         if end < 0:
-            raise HomeAssistantError(PAGE_NOT_FOUND)
+            raise unreadable(PAGE_SOURCE)
         filters.append(code[start.end() : end - 1])
     if not wait or not filters or not alert:
-        raise HomeAssistantError(PAGE_NOT_FOUND)
+        raise unreadable(PAGE_SOURCE)
     asked = "".join(f".filter({arrow})" for arrow in filters)
     asks = build.run_expression(
         module_id, f"__states=>__states{asked}.map(e=>e.entity_id)", states
@@ -158,7 +156,7 @@ def _toggle_expression(build: FrontendBuild) -> tuple[str, str]:
     kinds = _method(body, r"(?<!this\.)_isHaOrOsUpdate\(([\w$]+)\)\{")
     kind = _TYPE_RE.search(body)
     if module_id is None or None in (value, load, kinds, kind):
-        raise HomeAssistantError(DIALOG_NOT_FOUND)
+        raise unreadable(DIALOG_SOURCE)
     assert value and load and kinds and kind
     # The element awaits Core's backup-before-update settings; here they are an
     # argument. Its own catch logs an error and loads "no backup": here that
@@ -166,7 +164,7 @@ def _toggle_expression(build: FrontendBuild) -> tuple[str, str]:
     # that is off.
     loading, reads = _SETTING_RE.subn("__read()", load[1])
     if reads != 1 or "await" in loading:
-        raise HomeAssistantError(DIALOG_NOT_FOUND)
+        raise unreadable(DIALOG_SOURCE)
     expr = (
         "(__states,__sources,__components,__settings,__choice)=>{"
         "const console={error(e){throw e}},__read=()=>__settings;"
@@ -191,7 +189,7 @@ def _sent_expression(build: FrontendBuild) -> tuple[str, str]:
     built, end, _ = install[1].partition(_SENT_END) if install else ("", "", "")
     data = _SENT_RE.search(built)
     if module_id is None or not end or data is None:
-        raise HomeAssistantError(DIALOG_NOT_FOUND)
+        raise unreadable(DIALOG_SOURCE)
     expr = (
         "(__states,__toggles)=>__states.map((__state,__i)=>"
         f"(function(){{{built}0;return {data.group(1)}}})"
@@ -207,7 +205,7 @@ def _button_disabled(build: FrontendBuild, states: list[Any]) -> list[bool]:
         module_id, lambda d: '"off"===' in d and "{" not in d
     )
     if not name:
-        raise HomeAssistantError(DIALOG_NOT_FOUND)
+        raise unreadable(DIALOG_SOURCE)
     return [bool(build.run_export(str(module_id), name, state)) for state in states]
 
 
@@ -293,7 +291,7 @@ async def updates_page(hass: HomeAssistant, states: list[State]) -> dict[str, An
         try:
             return await hass.async_add_executor_job(_page, build, data)
         except ValueError as err:
-            raise HomeAssistantError(str(err) or PAGE_NOT_FOUND) from err
+            raise HomeAssistantError(str(err) or str(unreadable(PAGE_SOURCE))) from err
 
 
 def _installs(build: FrontendBuild, data: dict[str, Any]) -> dict[str, Any]:
@@ -338,7 +336,9 @@ async def _update_installs(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str
         try:
             installs = await hass.async_add_executor_job(_installs, build, data)
         except ValueError as err:
-            raise HomeAssistantError(str(err) or DIALOG_NOT_FOUND) from err
+            raise HomeAssistantError(
+                str(err) or str(unreadable(DIALOG_SOURCE))
+            ) from err
     return {"installs": installs}
 
 

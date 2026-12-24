@@ -15,7 +15,7 @@ from typing import Any, NamedTuple, NoReturn
 from ..error_wording import blueprint_missing_input, blueprint_not_loaded
 from ..errors import ErrorCode, create_error_response
 from .blueprint_write import error_code, error_text
-from .component_advice import COMPONENT_INSTALL_HINT
+from .component_advice import component_unusable_warning
 from .component_api import ask_component, component_absent
 from .helpers import raise_tool_error
 from .no_component import no_component_only
@@ -51,7 +51,7 @@ def raise_substitute_failure(
     message = error_text(response, "Failed to render the blueprint")
     core_code = error_code(response)
     lowered = message.lower() if core_code == "unknown_error" else ""
-    if core_code == "invalid_format":
+    if core_code == "invalid_format" or kind == "InvalidBlueprintInputs":
         code = ErrorCode.VALIDATION_INVALID_PARAMETER
         suggestions: list[str] = []
     elif kind == "MissingInput" or blueprint_missing_input(lowered):
@@ -125,20 +125,17 @@ async def substitute_blueprint(
     return config
 
 
-def _blueprint_reference(config: dict[str, Any]) -> tuple[str, dict[str, Any]] | None:
-    """Return ``(path, input)`` when ``config`` is built on a blueprint.
-
-    ``None`` for an already-standalone config, which is what distinguishes
-    "nothing to take control of" from a rendering failure.
-    """
+def _blueprint_reference(config: dict[str, Any]) -> tuple[Any, dict[str, Any]]:
+    """The path and input of the blueprint ``config`` is built on; no path for
+    a standalone config, which Core then refuses to render."""
     use_blueprint = config.get("use_blueprint")
     if not isinstance(use_blueprint, dict):
-        return None
-    path = use_blueprint.get("path")
-    if not isinstance(path, str) or not path:
-        return None
+        return None, {}
     blueprint_input = use_blueprint.get("input")
-    return path, blueprint_input if isinstance(blueprint_input, dict) else {}
+    return (
+        use_blueprint.get("path"),
+        blueprint_input if isinstance(blueprint_input, dict) else {},
+    )
 
 
 async def without_blueprint(
@@ -152,29 +149,7 @@ async def without_blueprint(
     for the item, so the keys it sets beside ``use_blueprint`` (``mode``,
     ``trace``, ...) stay.
     """
-    # The two set tools name their target differently; a suggestion naming the
-    # wrong one cannot be run as written, which is exactly when the caller
-    # needs it.
-    id_param = "entity_id" if domain == "automation" else f"{domain}_id"
-    reference = _blueprint_reference(current_config)
-    if reference is None:
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                f"'{identifier}' is not built from a blueprint, so there is "
-                "nothing to take control of.",
-                context={id_param: identifier, "domain": domain},
-                suggestions=[
-                    (
-                        f"Inspect it with ha_config_get_{domain}"
-                        f'({id_param}="{identifier}") -- a blueprint-backed '
-                        "config has a 'use_blueprint' key"
-                    ),
-                    "Edit a standalone config directly with config or python_transform",
-                ],
-            )
-        )
-    path, blueprint_input = reference
+    path, blueprint_input = _blueprint_reference(current_config)
     rendered = await ask_component(
         client, "blueprint_render", domain=domain, config=current_config
     )
@@ -214,8 +189,10 @@ def report_taken_control(client: Any, response: dict[str, Any], path: str) -> No
     response["took_control_of_blueprint"] = path
     if component_absent(client):
         response.setdefault("warnings", []).append(
-            "Settings it had beside the blueprint, such as its mode, are kept only "
-            f"with the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}"
+            component_unusable_warning(
+                None,
+                "settings it had beside the blueprint, such as its mode, were not kept",
+            )
         )
 
 

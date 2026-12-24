@@ -23,8 +23,6 @@ from homeassistant.setup import async_setup_component
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.exceptions import (
     HomeAssistantCommandError,
-    HomeAssistantCommandTimeout,
-    HomeAssistantConnectionError,
 )
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.client_error_responses import core_error_code, create_client_error_response
@@ -297,24 +295,6 @@ async def test_a_fault_on_this_side_of_a_render_raises_as_itself(
 
     with pytest.raises(TypeError):
         await core_client.run_ws_command(message)
-
-
-async def test_a_render_that_gets_no_verdict_times_out_without_a_lost_connection(
-    core_client: HomeAssistantClient,
-) -> None:
-    """Without ``report_errors`` Core only logs a failed render and sends no
-    verdict while the socket stays healthy."""
-    message = {
-        "type": "render_template",
-        "template": "{{ 1 / 0 }}",
-        "report_errors": False,
-        "timeout": 1,
-    }
-
-    with pytest.raises(HomeAssistantCommandTimeout) as timed_out:
-        await core_client.run_ws_command(message)
-
-    assert not isinstance(timed_out.value, HomeAssistantConnectionError)
 
 
 async def test_a_render_returns_cores_verdict_with_its_listeners(

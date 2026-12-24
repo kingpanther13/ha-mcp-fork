@@ -92,27 +92,6 @@ def _raise_refusal(
     )
 
 
-def _render_outcome(
-    error: str,
-    report_errors: bool,
-    result: dict[str, Any],
-    diagnosis: dict[str, Any] | None,
-) -> tuple[str, bool]:
-    """The error to report for a failed render, and whether it timed out."""
-    if not result.get("no_verdict"):
-        return error, False
-    # HA sent no verdict. With report_errors it always sends one, so the render
-    # outran the wait; without it, silence is how HA answers a failed render.
-    # The in-process render, when there is one, is the only place the actual
-    # outcome is known.
-    if diagnosis is not None:
-        if diagnosis.get("error"):
-            return diagnosis["error"], False
-        if diagnosis.get("stage") == "timeout":
-            return error, True
-    return error, report_errors
-
-
 class UtilityTools:
     def __init__(self, client: Any) -> None:
         self._client = client
@@ -125,7 +104,6 @@ class UtilityTools:
         variables: dict[str, Any] | None,
         strict: bool,
         timeout: int,
-        report_errors: bool,
         watch: bool = False,
     ) -> dict[str, Any]:
         if [template, condition, trigger].count(None) != 2:
@@ -148,9 +126,7 @@ class UtilityTools:
             if trigger is not None:
                 return await self._wait_for_trigger(trigger, variables, timeout)
             assert template is not None
-            return await self._render_template(
-                template, variables, strict, timeout, report_errors
-            )
+            return await self._render_template(template, variables, strict, timeout)
         except ToolError:
             raise
         except Exception as e:
@@ -186,13 +162,11 @@ class UtilityTools:
         variables: dict[str, Any] | None,
         strict: bool,
         timeout: int,
-        report_errors: bool,
     ) -> dict[str, Any]:
         message: dict[str, Any] = {
             "type": "render_template",
             "template": template,
             "timeout": timeout,
-            "report_errors": report_errors,
             "strict": strict,
         }
         if variables is not None:
@@ -211,9 +185,7 @@ class UtilityTools:
                 response["warnings"] = result["warnings"]
             return response
 
-        await self._raise_render_failure(
-            template, variables, strict, timeout, report_errors, result
-        )
+        await self._raise_render_failure(template, variables, strict, timeout, result)
         raise AssertionError("unreachable: _raise_render_failure always raises")
 
     async def _raise_render_failure(
@@ -222,7 +194,6 @@ class UtilityTools:
         variables: dict[str, Any] | None,
         strict: bool,
         timeout: int,
-        report_errors: bool,
         result: dict[str, Any],
     ) -> NoReturn:
         reported = result.get("error")
@@ -242,19 +213,32 @@ class UtilityTools:
                     suggestions=["Check Home Assistant WebSocket connection"],
                 )
             )
-        if result.get("error_code") == "template_error" and render_timed_out(
-            error, timeout
+        # Core answers every render it ends, so none means it outran the wait;
+        # a second render would only time out again.
+        if result.get("no_verdict") or (
+            result.get("error_code") == "template_error"
+            and render_timed_out(error, timeout)
         ):
-            # A second render would only time out again.
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.TIMEOUT_OPERATION,
-                    error,
-                    context=context,
-                    suggestions=TEMPLATE_TIMEOUT_SUGGESTIONS,
-                )
+            code, suggestions = (
+                ErrorCode.TIMEOUT_OPERATION,
+                TEMPLATE_TIMEOUT_SUGGESTIONS,
             )
+        else:
+            code, suggestions = ErrorCode.VALIDATION_FAILED, TEMPLATE_ERROR_SUGGESTIONS
+            await self._locate_error(template, variables, strict, timeout, context)
+        raise_tool_error(
+            create_error_response(code, error, context=context, suggestions=suggestions)
+        )
 
+    async def _locate_error(
+        self,
+        template: str,
+        variables: dict[str, Any] | None,
+        strict: bool,
+        timeout: int,
+        context: dict[str, Any],
+    ) -> None:
+        """Add the failing line to ``context``, or why it is not known."""
         try:
             diagnosis, unavailable = await self._diagnose_template(
                 template, variables, strict, timeout
@@ -264,28 +248,12 @@ class UtilityTools:
             # own error is a note on it and never replaces it.
             diagnosis = None
             unavailable = f"line lookup failed: {extract_tool_error_message(failed)}"
-        error, timed_out = _render_outcome(error, report_errors, result, diagnosis)
         if diagnosis is not None and isinstance(diagnosis.get("line"), int):
             context["line"] = diagnosis["line"]
             if diagnosis.get("source_line"):
                 context["source_line"] = diagnosis["source_line"]
         elif unavailable:
             context["line_unavailable"] = unavailable
-
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.TIMEOUT_OPERATION
-                if timed_out
-                else ErrorCode.VALIDATION_FAILED,
-                error,
-                context=context,
-                suggestions=(
-                    TEMPLATE_TIMEOUT_SUGGESTIONS
-                    if timed_out
-                    else TEMPLATE_ERROR_SUGGESTIONS
-                ),
-            )
-        )
 
     async def _diagnose_template(
         self,
@@ -520,8 +488,7 @@ def register_utility_tools(mcp: Any, client: Any, **kwargs: Any) -> None:
             Field(
                 description=(
                     "Template only: fail on undefined variables instead of "
-                    "rendering them as empty (reported in warnings when "
-                    "report_errors is on)"
+                    "rendering them as empty (reported in warnings)"
                 )
             ),
         ] = False,
@@ -549,16 +516,6 @@ def register_utility_tools(mcp: Any, client: Any, **kwargs: Any) -> None:
                 )
             ),
         ] = False,
-        report_errors: Annotated[
-            bool,
-            Field(
-                description=(
-                    "Template only: have Home Assistant report render errors and "
-                    "warnings. With false, a failed render is only written to "
-                    "Home Assistant's log."
-                )
-            ),
-        ] = True,
     ) -> dict[str, Any]:
         """Execute a Jinja2 template render, an automation condition check, or a trigger wait, in Home Assistant.
 
@@ -604,6 +561,5 @@ def register_utility_tools(mcp: Any, client: Any, **kwargs: Any) -> None:
             variables,
             strict,
             timeout,
-            report_errors,
             watch,
         )

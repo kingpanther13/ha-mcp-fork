@@ -22,6 +22,7 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util.json import json_loads
 
 from .. import card_definitions as cd
+from ..frontend_build import unreadable
 from ..search_locations import related
 from .registry import _all_device_entries, _RegistryView, _state_json
 from .search_filters import page_data
@@ -55,9 +56,7 @@ def _run_members(build: FrontendBuild, items: list[Any]) -> list[list[str] | Non
         else None
     )
     if module_id is None or name is None:
-        raise HomeAssistantError(
-            "the installed frontend's group member rule was not found"
-        )
+        raise unreadable(_GROUP)
     rule = build.export_definitions(module_id)[name]
     members: list[list[str] | None] = build.run_expression(
         module_id,
@@ -118,9 +117,7 @@ async def _in_frontend[T](
         try:
             return await hass.async_add_executor_job(run, build)
         except (quickjs.JSException, RuntimeError, ValueError) as err:
-            raise HomeAssistantError(
-                f"The installed frontend's code failed: {err}"
-            ) from err
+            raise HomeAssistantError(str(err)) from err
 
 
 async def group_members(

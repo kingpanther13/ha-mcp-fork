@@ -12,41 +12,11 @@
   "src/ha_mcp/tools/blueprint_substitute.py": [
     {
       "expr": "('id', 'alias', 'description')",
-      "line": 186,
+      "frozen": true,
+      "line": 180,
       "rule": "core-value",
       "symbol": "take_control_config",
       "why": "every value is a automation config value"
-    }
-  ],
-  "src/ha_mcp/tools/config_entry_flow.py": [
-    {
-      "expr": "_SAFE_RESTORE_FIELD_NAMES = frozenset({'additional_options', 'availability', 'availability_template', 'device_class', 'icon', 'name', 'state', 'state_class', 'template_type', 'unit_of_measurement'})",
-      "line": 58,
-      "rule": "string-list",
-      "symbol": "<module>"
-    },
-    {
-      "expr": "create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'Failed to start options flow', suggestions=['Check that the entry supports options (supports_options=true)'], context={'entry_id': entry_id, 'details': flow_result})",
-      "line": 725,
-      "rule": "result-prose",
-      "symbol": "_restore_config_entry_options"
-    }
-  ],
-  "src/ha_mcp/tools/config_entry_flow_form.py": [
-    {
-      "expr": "field.get('type') == 'constant'",
-      "line": 54,
-      "rule": "core-value",
-      "symbol": "shown_value",
-      "why": "Selector value compared with 'type'"
-    }
-  ],
-  "src/ha_mcp/tools/config_write_errors.py": [
-    {
-      "expr": "create_error_response(code=ErrorCode.CONFIG_MISSING_REQUIRED_FIELDS, message=message, details=\"Config contains 'sequence', which belongs to scripts. Automations use 'triggers' and 'actions'; scripts use 'sequence'.\", suggestions=suggestions, context=context)",
-      "line": 71,
-      "rule": "refusal",
-      "symbol": "reject_sequence_misroute"
     }
   ],
   "src/ha_mcp/tools/dashboard_read_errors.py": [
@@ -58,19 +28,11 @@
       "symbol": "raise_registry_read_error"
     }
   ],
-  "src/ha_mcp/tools/entity_update_fields.py": [
-    {
-      "expr": "create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f\"{unit!r} is not among the units Home Assistant lists for {entity_id}'s {option}\", context=context, suggestions=[f\"Use one of: {', '.join(named)}\" if named else 'Home Assistant lists no units this entity converts to'])",
-      "line": 206,
-      "rule": "refusal",
-      "symbol": "_refuse_unit"
-    }
-  ],
   "src/ha_mcp/tools/flow_steps_rest.py": [
     {
       "expr": "step.get('type') == 'create_entry'",
       "frozen": true,
-      "line": 132,
+      "line": 134,
       "rule": "core-value",
       "symbol": "_outcome",
       "why": "FlowResultType value compared with 'type'"
@@ -78,94 +40,35 @@
     {
       "expr": "outcome.step.get('type') == 'create_entry'",
       "frozen": true,
-      "line": 248,
+      "line": 250,
       "rule": "core-value",
       "symbol": "RestFlowRoute.answer",
       "why": "FlowResultType value compared with 'type'"
     }
   ],
-  "src/ha_mcp/tools/flow_target.py": [
-    {
-      "expr": "('create_entry', 'abort')",
-      "line": 14,
-      "rule": "core-value",
-      "symbol": "<module>",
-      "why": "every value is a FlowResultType value"
-    },
-    {
-      "expr": "_ENDED_STEP_TYPES = ('create_entry', 'abort')",
-      "line": 14,
-      "rule": "string-list",
-      "symbol": "<module>"
-    },
-    {
-      "expr": "step.get('type') != 'abort'",
-      "line": 79,
-      "rule": "core-value",
-      "symbol": "ends_in_error",
-      "why": "FlowResultType value compared with 'type'"
-    },
-    {
-      "expr": "source not in ('reauth', 'reconfigure')",
-      "line": 99,
-      "rule": "core-value",
-      "symbol": "record_matches",
-      "why": "ConfigEntrySource value compared with 'source'"
-    }
-  ],
   "src/ha_mcp/tools/ignored_entries.py": [
     {
       "expr": "entry.get('source') == 'ignore'",
-      "line": 20,
+      "frozen": true,
+      "line": 23,
       "rule": "core-value",
       "symbol": "normalize_ignored_entry",
       "why": "ConfigEntrySource value compared with 'source'"
     },
     {
       "expr": "entry.get('source') != 'ignore'",
-      "line": 27,
+      "frozen": true,
+      "line": 31,
       "rule": "core-value",
       "symbol": "refuse_ignored_entry",
       "why": "ConfigEntrySource value compared with 'source'"
     },
     {
       "expr": "create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f\"Cannot {action} config entry '{entry_id}': it is ignored, so Home Assistant never set it up, and ha-mcp starts no flow for it.\", suggestions=['Stop ignoring it in the Home Assistant UI (Settings > Devices & services, ignored integrations), then set the integration up.'], context={'entry_id': entry_id, 'domain': entry.get('domain')})",
-      "line": 30,
+      "frozen": true,
+      "line": 34,
       "rule": "refusal",
       "symbol": "refuse_ignored_entry"
-    }
-  ],
-  "src/ha_mcp/tools/scene_checks.py": [
-    {
-      "expr": "create_error_response(ErrorCode.VALIDATION_FAILED, \"config is one scene, not a 'platform' stanza; Core would store it as a list of scenes under this key instead of as this scene\", suggestions=[\"Drop 'platform' and 'states'; pass name and entities\"], context={'action': action, 'scene_id': storage_key})",
-      "line": 41,
-      "rule": "refusal",
-      "symbol": "scene_body_problems"
-    },
-    {
-      "expr": "create_error_response(ErrorCode.VALIDATION_FAILED, '; '.join((e['message'] for e in errors)), suggestions=[s for e in errors for s in e.get('suggestions') or [e.get('suggestion')] if s], context={'problems': [{'code': p['error']['code'], 'message': p['error']['message'], 'context': {k: v for k, v in p.items() if k not in ('success', 'error')}} for p in problems]})",
-      "line": 140,
-      "rule": "refusal",
-      "symbol": "raise_problems"
-    },
-    {
-      "expr": "create_error_response(ErrorCode.ENTITY_NOT_FOUND, f'Scene {entity_id} not found in the state machine: it is missing, disabled or not loaded yet; Home Assistant skips such a scene, so nothing would be activated', context={'entity_id': entity_id}, suggestions=[f\"If it is disabled, enable it with ha_set_entity(entity_id='{entity_id}', enabled=True)\", \"Otherwise find the scene's entity_id with ha_search\"])",
-      "line": 238,
-      "rule": "result-prose",
-      "symbol": "refuse_unactivatable_scene"
-    },
-    {
-      "expr": "create_error_response(ErrorCode.ENTITY_UNAVAILABLE, f'Scene {entity_id} is unavailable; Home Assistant skips an unavailable scene, so nothing would be activated', context={'entity_id': entity_id}, suggestions=[step])",
-      "line": 260,
-      "rule": "result-prose",
-      "symbol": "refuse_unactivatable_scene"
-    },
-    {
-      "expr": "platform != 'homeassistant'",
-      "line": 315,
-      "rule": "core-value",
-      "symbol": "raise_scene_not_storage_error",
-      "why": "integration domain value compared with 'platform'"
     }
   ],
   "src/ha_mcp/tools/search/notes.py": [
@@ -182,7 +85,7 @@
     {
       "expr": "entry.get('hidden_by') is not None",
       "frozen": true,
-      "line": 478,
+      "line": 455,
       "rule": "core-value",
       "symbol": "_build_hidden_ids",
       "why": "'hidden_by' tested against None"
@@ -245,20 +148,23 @@
   "src/ha_mcp/tools/smart_search/graph.py": [
     {
       "expr": "frozenset({'group', 'person'})",
-      "line": 72,
+      "frozen": true,
+      "line": 76,
       "rule": "core-value",
       "symbol": "<module>",
       "why": "every value is a integration domain value"
     },
     {
       "expr": "_UNMODELLED_CONSUMER_TYPES: frozenset[str] = frozenset({'group', 'person'})",
-      "line": 72,
+      "frozen": true,
+      "line": 76,
       "rule": "string-list",
       "symbol": "<module>"
     },
     {
       "expr": "_UP_RELATION_TYPES: frozenset[str] = frozenset({'area', 'device', 'floor', 'label', 'config_entry', 'integration', 'entity'})",
-      "line": 76,
+      "frozen": true,
+      "line": 80,
       "rule": "string-list",
       "symbol": "<module>"
     }
@@ -267,14 +173,14 @@
     {
       "expr": "{'error': f'Matter integration not available or error: {exc}'}",
       "frozen": true,
-      "line": 418,
+      "line": 407,
       "rule": "result-prose",
       "symbol": "_read_matter_network_directly"
     },
     {
       "expr": "e.get('disabled_by') is None",
       "frozen": true,
-      "line": 424,
+      "line": 413,
       "rule": "core-value",
       "symbol": "_read_matter_network_directly",
       "why": "'disabled_by' tested against None"
@@ -282,7 +188,7 @@
     {
       "expr": "e.get('source') != 'ignore'",
       "frozen": true,
-      "line": 425,
+      "line": 414,
       "rule": "core-value",
       "symbol": "_read_matter_network_directly",
       "why": "ConfigEntrySource value compared with 'source'"
@@ -290,14 +196,14 @@
     {
       "expr": "{'error': 'No enabled Matter config entry found'}",
       "frozen": true,
-      "line": 430,
+      "line": 419,
       "rule": "result-prose",
       "symbol": "_read_matter_network_directly"
     },
     {
       "expr": "entry.get('state') != 'loaded'",
       "frozen": true,
-      "line": 432,
+      "line": 421,
       "rule": "core-value",
       "symbol": "_read_matter_network_directly",
       "why": "ConfigEntryState value compared with 'state'"
@@ -305,14 +211,14 @@
     {
       "expr": "{'error': f'Matter network topology not available: {exc}'}",
       "frozen": true,
-      "line": 437,
+      "line": 426,
       "rule": "result-prose",
       "symbol": "_read_matter_network_directly"
     },
     {
       "expr": "entry.get('disabled_by') is None",
       "frozen": true,
-      "line": 502,
+      "line": 491,
       "rule": "core-value",
       "symbol": "_read_zwave_network_directly",
       "why": "'disabled_by' tested against None"
@@ -320,7 +226,7 @@
     {
       "expr": "entry.get('source') != 'ignore'",
       "frozen": true,
-      "line": 503,
+      "line": 492,
       "rule": "core-value",
       "symbol": "_read_zwave_network_directly",
       "why": "ConfigEntrySource value compared with 'source'"
@@ -328,28 +234,28 @@
     {
       "expr": "zwave_network['error'] = 'No enabled Z-Wave JS config entry found'",
       "frozen": true,
-      "line": 509,
+      "line": 498,
       "rule": "result-prose",
       "symbol": "_read_zwave_network_directly"
     },
     {
       "expr": "zwave_network['error'] = f'Z-Wave JS integration not available or error: {e}'",
       "frozen": true,
-      "line": 521,
+      "line": 510,
       "rule": "result-prose",
       "symbol": "_read_zwave_network_directly"
     },
     {
       "expr": "zha_network['hint'] = f\"Showing {device_limit} of {total} devices. Use ha_get_device(integration='zha') for full device list.\"",
       "frozen": true,
-      "line": 612,
+      "line": 601,
       "rule": "result-prose",
       "symbol": "_read_zha_devices_directly"
     },
     {
       "expr": "zha_network['error'] = f'ZHA integration not available or error: {e}'",
       "frozen": true,
-      "line": 619,
+      "line": 608,
       "rule": "result-prose",
       "symbol": "_read_zha_devices_directly"
     }
@@ -363,34 +269,20 @@
       "symbol": "AreaTools._core_area_floor_registries"
     }
   ],
-  "src/ha_mcp/tools/tools_traces.py": [
+  "src/ha_mcp/tools/tools_service.py": [
     {
-      "expr": "('automation', 'script')",
-      "line": 44,
-      "rule": "core-value",
-      "symbol": "_validate_trace_request",
-      "why": "every value is a integration domain value"
+      "expr": "response.setdefault('warnings', []).append('Service executed but state change could not be verified within timeout.')",
+      "frozen": true,
+      "line": 384,
+      "rule": "result-prose",
+      "symbol": "ServiceTools._verify_state_change"
     },
     {
-      "expr": "('automation', 'script')",
-      "line": 133,
-      "rule": "core-value",
-      "symbol": "_entity_domain",
-      "why": "every value is a integration domain value"
-    },
-    {
-      "expr": "('automation', 'script')",
-      "line": 152,
-      "rule": "core-value",
-      "symbol": "_resolve_trace_target",
-      "why": "every value is a integration domain value"
-    },
-    {
-      "expr": "('automation', 'script')",
-      "line": 219,
-      "rule": "core-value",
-      "symbol": "TraceTools.ha_get_automation_traces",
-      "why": "every value is a integration domain value"
+      "expr": "response.setdefault('warnings', []).append(f'Service executed but state verification failed: {e}')",
+      "frozen": true,
+      "line": 390,
+      "rule": "result-prose",
+      "symbol": "ServiceTools._verify_state_change"
     }
   ],
   "src/ha_mcp/tools/update_categories.py": [

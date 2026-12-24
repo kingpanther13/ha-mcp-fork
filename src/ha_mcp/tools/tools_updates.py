@@ -24,6 +24,7 @@ from .core_release_analysis import core_release_analysis
 from .helpers import (
     core_error_message,
     core_refusal_fields,
+    entity_skipped_error,
     exception_to_structured_error,
     extract_structured_error_reason,
     extract_tool_error_message,
@@ -477,26 +478,14 @@ class UpdateTools:
                 results.extend(_resolve_targets([], [row["entity_id"]])[1])
                 continue
             if now["state"] == "unavailable":
-                # Core's service skips an unavailable entity (its device is
-                # offline, or its integration is not loaded) and answers
-                # success.
-                why = (
-                    "restored: its integration is not loaded"
-                    if now.get("restored")
-                    else "unavailable"
-                )
                 results.append(
-                    create_error_response(
-                        ErrorCode.ENTITY_UNAVAILABLE,
-                        f"{row['entity_id']} is {why}, so Home Assistant would "
-                        "skip it without acting.",
-                        context=item,
-                        suggestions=[
-                            (
-                                "Check its device and its integration under "
-                                "Settings > Devices & services"
-                            )
-                        ],
+                    entity_skipped_error(
+                        row["entity_id"],
+                        "Its integration is not loaded: check it under Settings > "
+                        "Devices & services"
+                        if now.get("restored")
+                        else "Check its device and its integration under "
+                        "Settings > Devices & services",
                     )
                 )
                 continue

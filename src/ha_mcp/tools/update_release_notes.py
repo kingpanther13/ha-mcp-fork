@@ -61,11 +61,6 @@ def _paged(notes: str | None, offset: int) -> dict[str, Any]:
     page: dict[str, Any] = {"release_notes": notes[start:end]}
     if end < len(notes):
         page["release_notes_next_offset"] = end
-        warning += (
-            " The rest (in a changelog, the older releases) follows from "
-            f"ha_manage_updates(action='get') on this update with "
-            f"release_notes_offset={end}."
-        )
     return {**page, "warnings": [warning]}
 
 
@@ -124,7 +119,7 @@ async def release_notes_fields(
         notes, source = found
         fields.update(_paged(notes, offset), release_notes_source=source)
     else:
-        fields["release_notes_hint"] = _hint(release_url, problems)
+        fields["release_notes_hint"] = _hint(problems)
     return fields
 
 
@@ -144,11 +139,9 @@ async def _core_release_notes(
     return reply
 
 
-def _hint(release_url: str | None, problems: list[str]) -> str:
+def _hint(problems: list[str]) -> str:
     hint = "Release notes could not be fetched automatically"
     hint += f" ({'; '.join(problems)})." if problems else "."
-    if release_url:
-        hint += f" View them at: {release_url}"
     return hint
 
 

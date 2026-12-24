@@ -24,7 +24,7 @@ from ._search_tool import search_tools_on
 from ._tool_errors import error_body, error_of
 
 STATES = "ha_mcp_tools/states"
-NO_EFFECT = "attribute_keys was ignored"
+NO_EFFECT = "had no effect"
 
 
 @pytest.fixture(autouse=True)

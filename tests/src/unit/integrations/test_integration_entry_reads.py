@@ -542,7 +542,7 @@ async def test_system_health_lists_the_flows_and_the_entries_needing_attention(
     discovered = await start_discovery(hass)
 
     health = await SystemTools(component_core_client).ha_get_system_health(
-        include="config_flows,config_entry_health"
+        include=["config_flows", "config_entry_health"]
     )
 
     flows = {flow["flow_id"] for flow in health["config_flows"]["flows"]}

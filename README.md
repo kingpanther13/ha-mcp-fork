@@ -216,7 +216,7 @@ When calling a service with `ha_call_service`, pass its domain and service name
 separately, for example `domain="light"` and `service="turn_on"`. Use the exact
 lowercase names returned by `ha_list_services`, including any hyphens.
 
-Use `ha_get_system_health(include="zha_network")` for signal readings or
+Use `ha_get_system_health(include=["zha_network"])` for signal readings or
 `include="zha_network_full"` for complete device records. With `ha_mcp_tools`,
 the ZHA, Z-Wave (`zwave_network`) and Matter (`matter_network`) sections show
 the first enabled, non-ignored config entry as Home Assistant lists it, and read

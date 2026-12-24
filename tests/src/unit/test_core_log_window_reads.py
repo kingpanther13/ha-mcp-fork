@@ -189,8 +189,7 @@ async def test_an_integration_with_no_lines_is_not_called_an_empty_fetch(
         component_core_client, source="error_log", integration="logger"
     )
     assert result["returned_lines"] == 0
-    (warning,) = result["warnings"]
-    assert "'logger'" in warning
+    assert "warnings" not in result
 
 
 async def test_an_exact_window_takes_a_stringified_offset_and_names_unused_filters(

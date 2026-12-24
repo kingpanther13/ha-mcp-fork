@@ -26,7 +26,7 @@ from homeassistant.util.json import json_loads
 
 from . import card_definitions as cd
 from .component_command import ComponentCommand
-from .frontend_build import _balanced_end
+from .frontend_build import _balanced_end, unreadable
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -39,7 +39,6 @@ _USER_DATA_KEY = "energy"
 # keeps.
 _PANEL_SOURCE = "src/panels/config/energy/components/ha-energy-suggestions.ts"
 _PANEL_FILTER_RE = re.compile(r"this\._statisticIds=[\w$]+\.filter\(")
-_NOT_FOUND = "The installed frontend's energy meter suggestions were not found"
 
 
 def _exports(build: FrontendBuild) -> tuple[str, str, str] | None:
@@ -77,7 +76,7 @@ def _suggest(build: FrontendBuild, data: dict[str, Any]) -> dict[str, Any]:
     if located is None or states is None:
         return {
             "status": "unavailable",
-            "reason": _NOT_FOUND,
+            "reason": str(unreadable(_SOURCE)),
         }
     module_id, compute, editors = located
     data = {**data, "states": states}

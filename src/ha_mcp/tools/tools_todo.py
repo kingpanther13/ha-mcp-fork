@@ -40,6 +40,7 @@ from .coercion import JSON_STRING_COERCION
 from .component_todo import todo_call, todo_write
 from .helpers import (
     clearable_value,
+    entity_skipped_error,
     exception_to_structured_error,
     get_entity_state_or_none,
     log_tool_usage,
@@ -131,12 +132,8 @@ class TodoTools:
         nothing yet answers success. Refuse a write up front."""
         if (await self._list_state(entity_id)).get("state") == "unavailable":
             raise_tool_error(
-                create_error_response(
-                    ErrorCode.ENTITY_UNAVAILABLE,
-                    f"Todo list {entity_id} is unavailable; Home Assistant skips "
-                    "an unavailable list, so nothing would be changed",
-                    context={"entity_id": entity_id},
-                    suggestions=["Check the integration that provides the list"],
+                entity_skipped_error(
+                    entity_id, "Check the integration that provides the list"
                 )
             )
 
@@ -592,9 +589,6 @@ class TodoTools:
             "entity_id": entity_id,
             "item": summary,
             "todo_item": todo_item,
-            "message": f"Added '{todo_item['summary']}' to {entity_id}"
-            if todo_item is not None
-            else f"Sent '{summary}' to {entity_id}; the new item is not confirmed",
         }
         if warnings:
             response["warnings"] = warnings
@@ -648,7 +642,6 @@ class TodoTools:
             "entity_id": entity_id,
             "item": item,
             "todo_item": todo_item,
-            "message": f"Updated '{item}' in {entity_id}",
         }
         if warnings:
             response["warnings"] = warnings

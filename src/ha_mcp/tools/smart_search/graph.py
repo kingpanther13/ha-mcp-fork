@@ -218,6 +218,7 @@ def _looks_unsupported(response: dict[str, Any]) -> bool:
     )
 
 
+@no_component_only
 def _parse_related(payload: Any) -> GraphResult | None:
     """Map a ``search/related`` result onto buckets plus unmodelled consumers.
 

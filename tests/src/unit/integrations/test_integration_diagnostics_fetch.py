@@ -241,9 +241,7 @@ class TestRefusals:
         await _assert_is_cores_refusal(
             core_client, result["error"], entry.entry_id, 404
         )
-        assert result["error"].endswith(
-            "; diagnostics/get for undiagnosed: Domain not supported"
-        )
+        assert result["handlers_error"]["message"] == "Domain not supported"
         assert "handlers" not in result
         assert not [
             record
@@ -256,7 +254,7 @@ class TestRefusals:
     ) -> None:
         with patch.object(
             core_client,
-            "send_websocket_message",
+            "run_ws_command",
             side_effect=HomeAssistantConnectionError("socket down"),
         ):
             result = await fetch_integration_diagnostics(
@@ -266,7 +264,7 @@ class TestRefusals:
         await _assert_is_cores_refusal(
             core_client, result["error"], "missing_entry", 404
         )
-        assert result["error"].endswith(f"; diagnostics/get for {DOMAIN}: socket down")
+        assert result["handlers_error"] == {"code": None, "message": "socket down"}
 
     async def test_banned_host_is_cores_403(
         self,
@@ -320,7 +318,7 @@ class TestRefusals:
         core_client: HomeAssistantClient,
         diagnosed: Diagnosed,
     ) -> None:
-        """The caller's timeout reaches the request and is named in the error."""
+        """The caller's timeout reaches the request."""
         diagnosed.answer.clear()
         try:
             result = await _fetch(core_client, diagnosed, timeout_seconds=0.5)
@@ -328,7 +326,7 @@ class TestRefusals:
             diagnosed.answer.set()
             await hass.async_block_till_done()
 
-        assert "timed out after 0.5s" in result["error"]
+        assert "timeout" in result["error"].lower()
 
     async def test_refused_connection_is_not_a_timeout(
         self, unreachable_client: HomeAssistantClient

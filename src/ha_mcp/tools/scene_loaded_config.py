@@ -31,12 +31,6 @@ async def read_unstored_scene(
             "entity_id": entity_id,
             "config": reply["config"],
             "source": {"kind": "loaded", "editable": False},
-            "warnings": [
-                (
-                    "This scene is not in Home Assistant's scene storage, so "
-                    "ha_config_set_scene cannot edit it and it has no config_hash."
-                )
-            ],
         }
     await raise_scene_not_storage_error(
         client,

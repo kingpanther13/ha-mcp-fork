@@ -173,7 +173,7 @@ async def _resolve(hass: HomeAssistant, call: _Call, hidden: frozenset[str]) -> 
             return _Target()
         found = async_extract_referenced_entity_ids(hass, wanted)
         excluded = async_extract_excluded_entity_ids(hass, wanted)
-    except HomeAssistantError, probatio.Invalid, TypeError:
+    except HomeAssistantError, probatio.Invalid, TypeError, TimeoutError:
         return _Target()  # Core's tool refuses the same target, in its own words
     domain = call.args["action"].partition(".")[0]
     if every:
@@ -270,7 +270,7 @@ async def _check_render_time(hass: HomeAssistant, value: Any) -> None:
     elif isinstance(value, str) and await Template(
         value, hass
     ).async_render_will_timeout(TEMPLATE_RENDER_TIMEOUT, strict=True):
-        raise HomeAssistantError(f"{value} takes too long to render")
+        raise TimeoutError
 
 
 async def _declares_target(hass: HomeAssistant, action: str) -> bool:

@@ -280,18 +280,10 @@ class ServiceTools(EventCallMixin):
                 f"did not respond within the timeout period. The operation is likely "
                 f"still running in the background."
             ),
-            "warnings": [
-                "Response timed out. This is normal for long-running services "
-                f"like updates or firmware installs. Use ha_get_state('{entity_id}') "
-                "to check the current status."
-                if entity_id
-                else "Response timed out. This is normal for long-running services. "
-                "The service was dispatched and may still be executing."
-            ],
         }
         if return_response:
             response["service_response"] = None
-            response["warnings"].append(COMPONENT_RESPONSE_UNCONFIRMED_WARNING)
+            response["warnings"] = [COMPONENT_RESPONSE_UNCONFIRMED_WARNING]
         return response
 
     async def _validate_entity_before_wait(self, entity_id: str | None) -> str | None:
@@ -352,6 +344,7 @@ class ServiceTools(EventCallMixin):
 
         return state_data.get("state") if state_data else None
 
+    @no_component_only
     async def _verify_state_change(
         self,
         entity_id: str,
@@ -467,20 +460,6 @@ class ServiceTools(EventCallMixin):
         if fields is None and attribute_keys is None:
             return compact_service_result(result, entity_id), []
         warnings: list[str] = []
-        # ``result_attribute_keys`` only takes effect when ``attributes`` is in
-        # the projected ``result_fields`` (or ``result_fields`` is None). Surface
-        # a warning rather than silently ignoring the parameter — mirrors
-        # ha_get_state's attribute_keys_no_effect handling.
-        if (
-            attribute_keys is not None
-            and fields is not None
-            and "attributes" not in fields
-        ):
-            warnings.append(
-                "result_attribute_keys was ignored because 'attributes' is not "
-                "in result_fields. Add 'attributes' to result_fields (or omit "
-                "result_fields) to apply result_attribute_keys."
-            )
         projected: list[dict[str, Any]] = []
         seen_warnings: set[str] = set()
         for record in result:

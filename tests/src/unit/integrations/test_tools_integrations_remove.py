@@ -174,7 +174,6 @@ async def test_an_entry_deleted_without_unloading_says_a_restart_is_needed(
     result = await _remove(tools, entry.entry_id)
 
     assert result["require_restart"] is True
-    assert "restart required" in result["message"].lower()
     assert hass.config_entries.async_get_entry(entry.entry_id) is None
 
 
@@ -408,7 +407,7 @@ async def test_a_helper_still_present_after_the_wait_is_a_warning(
         result = await _remove(tools, entity_id, helper_type="input_button", wait=True)
 
     assert result["success"] is True
-    assert any("still present" in w for w in result["warnings"])
+    assert any("still has a state" in w for w in result["warnings"])
 
 
 # --- a flow helper -----------------------------------------------------------------
@@ -496,7 +495,7 @@ async def test_sub_entities_still_present_after_the_wait_are_named_in_a_warning(
     with (
         at_entity_wait(hass, lambda: hass.states.async_set(offpeak, "1")),
         patch(
-            "ha_mcp.tools.tools_integrations.wait_for_entity_removed",
+            "ha_mcp.tools.ws_waiters.wait_for_entity_removed",
             new_callable=AsyncMock,
             wraps=partial(ws_waiters.wait_for_entity_removed, timeout=0.05),
         ) as waited,

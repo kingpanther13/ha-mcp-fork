@@ -290,7 +290,7 @@ class TestRemoveWait:
             result = await ZoneTools(office_client).ha_remove_zone(zone_id="office")
 
         assert result["success"] is True
-        assert "still present" in result["warnings"][0]
+        assert "still has a state" in result["warnings"][0]
 
     async def test_a_removal_check_that_gets_no_answer_is_a_warning(
         self,
@@ -303,7 +303,7 @@ class TestRemoveWait:
         result = await ZoneTools(office_client).ha_remove_zone(zone_id="office")
 
         assert "office" not in _stored(hass)
-        assert "verification failed" in result["warnings"][0]
+        assert "Could not read" in result["warnings"][0]
 
     @WAITS
     async def test_a_zone_without_an_entity_is_removed_without_a_guessed_one(

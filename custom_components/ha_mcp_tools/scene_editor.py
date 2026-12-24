@@ -23,6 +23,7 @@ from . import card_definitions as cd
 from .component_command import ComponentCommand
 from .config_file_items import _files
 from .core_tool import call_core_tool
+from .frontend_build import unreadable
 from .loaded_config import _secret_values
 from .websocket_api.secrets import _scrub_secret_values
 
@@ -34,15 +35,13 @@ if TYPE_CHECKING:
 _SOURCE = "src/data/scene.ts"
 
 
-def read_ignored_domains(build: FrontendBuild) -> list[str] | None:
-    """``SCENE_IGNORED_DOMAINS`` of ``build``, or ``None`` unless the module
-    of its source file exports exactly one array."""
+def read_ignored_domains(build: FrontendBuild) -> list[str]:
+    """``SCENE_IGNORED_DOMAINS`` of ``build``: the one array the module of its
+    source file exports."""
     module_id = build.module_at(_SOURCE)
-    if module_id is None:
-        return None
-    name = build.export_where(module_id, lambda d: d.startswith("["))
-    if name is None:
-        return None
+    name = module_id and build.export_where(module_id, lambda d: d.startswith("["))
+    if not module_id or not name:
+        raise unreadable(_SOURCE)
     domains: list[str] = build.run_export(module_id, name)
     return domains
 
@@ -53,13 +52,6 @@ async def _scene_ignored_domains(
     async with asyncio.timeout(cd.CARD_WORK_SECONDS):
         build = await cd.async_frontend_build(hass)
         domains = await hass.async_add_executor_job(read_ignored_domains, build)
-    if domains is None:
-        # A refused read is a missing component to the server: an update
-        # that reads the frontend's new layout is the fix.
-        raise HomeAssistantError(
-            "The installed frontend holds no single list of the scene "
-            "editor's ignored domains"
-        )
     return {"domains": domains}
 
 

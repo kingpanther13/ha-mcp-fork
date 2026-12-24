@@ -110,7 +110,7 @@ class TestLoopbackClient:
         error = MCPError(code=-32000, message="boom")
 
         async with serve(list_error=error) as srv:
-            with pytest.raises(HomeAssistantError, match="Could not reach"):
+            with pytest.raises(HomeAssistantError):
                 await api_instance(hass, srv.port, EXPOSURE_FULL)
 
     async def test_forwarded_result_keys_and_nested_metadata_are_preserved(
@@ -153,6 +153,6 @@ class TestLoopbackClient:
 
         with (
             refused_port() as port,
-            pytest.raises(HomeAssistantError, match="Could not reach"),
+            pytest.raises(HomeAssistantError),
         ):
             await api_instance(hass, port, EXPOSURE_FULL)

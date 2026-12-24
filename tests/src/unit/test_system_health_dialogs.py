@@ -68,7 +68,7 @@ async def test_integration_startup_lists_setup_times_slowest_first(
     hass.set_state(CoreState.running)
 
     result = await SystemTools(core_client).ha_get_system_health(
-        include="integration_startup"
+        include=["integration_startup"]
     )
 
     startup = result["integration_startup"]
@@ -90,7 +90,7 @@ async def test_without_hassio_the_section_carries_cores_refusal(
             {"type": "supervisor/api", "endpoint": "/resolution/info", "method": "get"}
         )
 
-    result = await SystemTools(core_client).ha_get_system_health(include="supervisor")
+    result = await SystemTools(core_client).ha_get_system_health(include=["supervisor"])
 
     assert result["supervisor"] == {
         "error": core_error_message(refused.value),
@@ -126,7 +126,7 @@ async def test_supervisor_reads_resolution_and_both_container_stats(
     core_supervisor.answer("GET", "/core/stats", core_stats.to_dict())
     core_supervisor.refuse("GET", "/supervisor/stats", "Unknown error", status=500)
 
-    result = await SystemTools(core_client).ha_get_system_health(include="supervisor")
+    result = await SystemTools(core_client).ha_get_system_health(include=["supervisor"])
 
     section = result["supervisor"]
     assert section["resolution"]["unhealthy"] == ["docker"]
@@ -157,7 +157,7 @@ async def test_a_refused_resolution_read_stays_inside_the_supervisor_section(
     core_supervisor.answer("GET", "/core/stats", core_stats.to_dict())
     core_supervisor.refuse("GET", "/supervisor/stats", "Unknown error", status=500)
 
-    result = await SystemTools(core_client).ha_get_system_health(include="supervisor")
+    result = await SystemTools(core_client).ha_get_system_health(include=["supervisor"])
 
     section = result["supervisor"]
     assert "Not available" in section["resolution"]["error"]

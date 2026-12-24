@@ -543,7 +543,7 @@ async def test_a_frontend_without_the_group_rule_is_the_searchs_error(
     hass.states.async_set("light.lamp", "on")
     monkeypatch.setattr(search_definitions, "export_where", lambda *_: None)
 
-    with pytest.raises(ToolError, match="group member rule was not found"):
+    with pytest.raises(ToolError, match="could not be read"):
         await search(query="light.lamp", result_fields=["is_group"])
 
 

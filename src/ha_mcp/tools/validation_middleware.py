@@ -375,9 +375,6 @@ class ValidationErrorMiddleware(Middleware):
             message = "; ".join(parts) if parts else "Invalid argument types."
             error_context: dict[str, Any] | None = None
             if valid_parameters is not None:
-                separator = " " if message.endswith((".", "?")) else ". "
-                listing = ", ".join(valid_parameters) or "none"
-                message += f"{separator}Valid parameters: {listing}."
                 error_context = {"valid_parameters": valid_parameters}
             _record_rejection(tool_name, supplied, message)
             raise_tool_error(

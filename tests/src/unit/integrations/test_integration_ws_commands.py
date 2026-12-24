@@ -137,8 +137,7 @@ class TestListing:
 
         assert result["entry"]["domain"] == "knx"
         assert "ws_commands" not in result
-        (warning,) = [w for w in result["warnings"] if "ws_commands" in w]
-        assert warning.startswith("ws_commands not listed: ")
+        (warning,) = [w for w in result["warnings"] if "WebSocket commands" in w]
         assert "listing of an integration's own WebSocket commands" in warning
         assert "Core contract" not in warning
 
@@ -166,9 +165,9 @@ class TestListing:
 
         assert result["entry"]["entry_id"] == entry.entry_id
         assert "ws_commands" not in result
-        assert [w for w in result["warnings"] if "ws_commands" in w] == [
+        assert [w for w in result["warnings"] if "WebSocket commands" in w] == [
             (
-                "ws_commands not listed: Could not obtain the listing "
+                "Could not obtain the listing "
                 "of an integration's own WebSocket commands: ws down. "
                 f"{failed_component_remedies()[0]}"
             )
@@ -180,36 +179,21 @@ class TestListing:
         ]
         assert listing_logs == [True, False]
 
-    @pytest.mark.parametrize(
-        ("domain", "requested", "warning"),
-        [
-            ("knx", False, None),
-            (COMPONENT_DOMAIN, True, "include_ws_commands was ignored"),
-        ],
-        ids=["not_requested", "component_entry"],
-    )
-    async def test_no_bridge_call_and_no_list(
+    async def test_no_bridge_call_unless_requested(
         self,
         hass: HomeAssistant,
         component_core_client: HomeAssistantClient,
         monkeypatch: pytest.MonkeyPatch,
-        domain: str,
-        requested: bool,
-        warning: str | None,
     ) -> None:
-        entry = await _add_entry(hass, monkeypatch, domain)
+        entry = await _add_entry(hass, monkeypatch, "knx")
 
         with _bridge_spy() as bridge:
             result = await IntegrationTools(component_core_client).ha_get_integration(
-                entry_id=entry.entry_id, include_ws_commands=requested
+                entry_id=entry.entry_id
             )
 
         bridge.assert_not_awaited()
         assert "ws_commands" not in result
-        listing_warnings = [w for w in result.get("warnings", []) if "ws_command" in w]
-        assert [w.startswith(warning) for w in listing_warnings] == (
-            [True] if warning else []
-        )
 
     async def test_list_mode_ignores_the_flag_with_a_warning(
         self,

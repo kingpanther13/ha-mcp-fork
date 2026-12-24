@@ -10,6 +10,7 @@ from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
     HomeAssistantConnectionError,
+    HomeAssistantError,
 )
 from .helpers import core_error_message
 
@@ -79,11 +80,7 @@ async def _fetch_raw_diagnostics(
         result["error"] = f"{e}. {NON_ADMIN_TOKEN_WARNING}"
     except HomeAssistantConnectionError as e:
         logger.warning("Diagnostics fetch failed: %s", e)
-        result["error"] = (
-            f"Diagnostics fetch timed out after {timeout_seconds:.1f}s"
-            if e.timed_out
-            else str(e)
-        )
+        result["error"] = str(e)
     except (HomeAssistantAuthError, HomeAssistantAPIError) as e:
         result["error"] = str(e)
         if isinstance(e, HomeAssistantAPIError) and e.status_code == 404:
@@ -101,17 +98,17 @@ async def _explain_not_found(client: Any, domain: str, result: dict[str, Any]) -
     """Add what Core's ``diagnostics/get`` says ``domain`` can dump: the download
     answers a missing platform, handler or device with the same bare 404."""
     try:
-        reply = await client.send_websocket_message(
+        answer = await client.run_ws_command(
             {"type": "diagnostics/get", "domain": domain},
             expected_error_codes=frozenset({"not_found"}),
         )
-    except HomeAssistantConnectionError as e:
-        reply = {"error": e}
-    if reply.get("success"):
-        result["handlers"] = reply["result"]["handlers"]
-    else:
-        reason = core_error_message(reply["error"])
-        result["error"] += f"; diagnostics/get for {domain}: {reason}"
+    except HomeAssistantError as e:
+        result["handlers_error"] = {
+            "code": getattr(e, "code", None),
+            "message": core_error_message(e),
+        }
+        return
+    result["handlers"] = answer["handlers"]
 
 
 async def fetch_integration_diagnostics(

@@ -24,7 +24,7 @@ from .coercion import parse_string_list_param
 from .component_api import get_component_caps
 from .helpers import (
     exception_to_structured_error,
-    extract_structured_error_reason,
+    note_unread,
     raise_tool_error,
 )
 
@@ -112,6 +112,11 @@ def project_entity_record(
             attr_warn = (
                 f"attribute_keys filter skipped — record 'attributes' is "
                 f"{type(attrs).__name__} (expected dict)"
+            )
+        elif fields is not None and "attributes" not in fields:
+            attr_warn = (
+                "The attribute filter had no effect: the requested fields leave "
+                "out 'attributes'"
             )
     return record, attr_warn
 
@@ -486,23 +491,26 @@ async def add_timezone_metadata(
     return result
 
 
+def warn_ignored(response: dict[str, Any], names: list[str], why: str) -> None:
+    """Name the given parameters a mode does not use."""
+    if names:
+        response.setdefault("warnings", []).append(f"{', '.join(names)} ignored: {why}")
+
+
 async def _wrap_with_timezone(
     client: Any, data: dict[str, Any], convert_timestamps: bool
 ) -> dict[str, Any]:
     """Fetch the timezone, convert *data* and wrap it; may add top-level ``warnings``."""
-    warning = None
+    failure: Exception | None
+    ha_timezone = "UTC"
     try:
-        ha_timezone, fetch_failed = await fetch_ha_timezone(client)
+        ha_timezone, failure = await _ha_timezone_or_error(client)
     except (ToolError, HomeAssistantCommandNotSent) as exc:
         # Enrichment comes after the operation, which may have saved a write.
         # Preserve its outcome without guessing how to convert timestamps.
-        ha_timezone, fetch_failed = "UTC", True
-        reason = extract_structured_error_reason(exc) or str(exc)
-        warning = (
-            f"The call completed, but its time zone lookup failed; using UTC. {reason}"
-        )
+        failure = exc
 
-    if not convert_timestamps or warning:
+    if not convert_timestamps or failure is not None:
         note = "Timestamp fields retain their native format; see the tool description for units."
         result: dict[str, Any] = {
             "data": data,
@@ -512,22 +520,14 @@ async def _wrap_with_timezone(
                 "note": note,
             },
         }
-        if fetch_failed:
-            result["warnings"] = [
-                warning
-                or "Could not fetch Home Assistant timezone; timezone context defaults to UTC."
-            ]
+        if failure is not None:
+            result["warnings"] = []
+            note_unread(
+                result["warnings"],
+                "Home Assistant's time zone, so UTC is used",
+                failure,
+            )
         return result
-
-    if fetch_failed:
-        return {
-            "data": data,
-            "metadata": {
-                "home_assistant_timezone": "UTC",
-                "timestamp_format": "ISO 8601 (UTC)",
-                "note": "Could not fetch Home Assistant timezone — timestamps are in UTC.",
-            },
-        }
 
     local_tz, ha_timezone = resolve_local_timezone(ha_timezone)
     converted_data = _convert_timestamp_fields(data, local_tz)

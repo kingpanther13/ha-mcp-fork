@@ -641,7 +641,7 @@ class EntityTools:
             "entity_entry": entity_entry,
         }
 
-        # Include old_entity_id and rename warning when a rename was performed;
+        # Include old_entity_id when a rename was performed;
         # Core lowercases the entity_id it is sent; a new_entity_id it
         # accepts is already lowercase.
         if (
@@ -649,10 +649,6 @@ class EntityTools:
             and new_entity_id.lower() != original_entity_id.lower()
         ):
             response_data["old_entity_id"] = original_entity_id
-            response_data.setdefault("warnings", []).append(
-                "Remember to update any automations, scripts, or dashboards "
-                "that reference the old entity_id"
-            )
 
         if exposure_result is not None:
             response_data["exposure"] = exposure_result

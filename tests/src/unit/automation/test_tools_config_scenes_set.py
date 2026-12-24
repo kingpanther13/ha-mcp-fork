@@ -110,7 +110,7 @@ class TestPostWriteEntity:
         await hass.async_block_till_done()
 
         assert result["success"] is True
-        assert not any("not yet queryable" in w for w in result.get("warnings", []))
+        assert not any("has no state" in w for w in result.get("warnings", []))
         assert sent_of_type(sent, "config/entity_registry/list")
         if category_id:
             entry = entity_registry.async_get("scene.friendly_name")
@@ -767,7 +767,8 @@ class TestCategoryValidation:
                 tools, scene_id="test_scene", category="phantom_id", **change
             )
 
-        assert [p["code"] for p in body["problems"]] == [
+        problems = [body, *body["other_problems"]]
+        assert [p["error"]["code"] for p in problems] == [
             "VALIDATION_FAILED",
             "VALIDATION_INVALID_PARAMETER",
         ]

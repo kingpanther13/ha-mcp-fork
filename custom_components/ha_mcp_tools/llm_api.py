@@ -416,6 +416,13 @@ def is_transport_failure(err: BaseException) -> bool:
     return isinstance(err, _transport_error_leaves())
 
 
+def _transport_error(err: BaseException) -> HomeAssistantError:
+    """``err`` as Core's own MCP client reports it: a group's first cause."""
+    while isinstance(err, ExceptionGroup):
+        err = err.exceptions[0]
+    return HomeAssistantError(str(err) or type(err).__name__)
+
+
 def _import_mcp_sdk() -> None:
     """Import lazy LLM dependencies (blocking; run on the executor).
 
@@ -563,9 +570,7 @@ async def _forward_tool_call(
     except _transport_errors() as err:
         if not is_transport_failure(err):
             raise
-        raise HomeAssistantError(
-            f"Error calling the HA-MCP tool {name}: {err}"
-        ) from err
+        raise _transport_error(err) from err
     # The CallToolResult (content blocks, structuredContent, isError), the
     # shape HA core's mcp integration hands to agents; ha-mcp signals tool
     # failure via isError + structured error JSON, which the agent reads and
@@ -655,9 +660,7 @@ class HaMcpLlmApi(llm.API):
         except _transport_errors() as err:
             if not is_transport_failure(err):
                 raise
-            raise HomeAssistantError(
-                f"Could not reach the in-process HA-MCP server: {err}"
-            ) from err
+            raise _transport_error(err) from err
 
         exposed, pinned = partition_tools(list_result.tools)
         # Never mirror or search a server-side tool that shares a synthesized

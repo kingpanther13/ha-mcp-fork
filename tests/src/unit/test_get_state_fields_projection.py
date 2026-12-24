@@ -128,4 +128,4 @@ async def test_attribute_keys_outside_fields_only_warn_that_they_were_ignored(
 
     assert result["data"] == {"state": "on"}
     assert len(result["warnings"]) == 1
-    assert "attribute_keys was ignored" in result["warnings"][0]
+    assert "had no effect" in result["warnings"][0]

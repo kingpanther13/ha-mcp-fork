@@ -207,7 +207,7 @@ async def test_a_code_the_lock_would_ignore_is_refused_in_its_own_words(
         )
     )
 
-    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
+    assert body["error"]["code"] == "VALIDATION_FAILED"
     assert said in body["error"]["message"]
     stored = stored_entry(entity_registry, entity_id)
     assert "lock" not in stored.options
@@ -227,7 +227,7 @@ async def test_a_code_nothing_checked_is_stored_with_a_warning(
     )
 
     [warning] = result["warnings"]
-    assert "did not check" in warning
+    assert "unchecked" in warning
 
 
 async def test_without_the_component_a_lock_code_goes_in_with_a_warning(

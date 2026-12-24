@@ -282,10 +282,10 @@ async def test_an_invalid_call_is_refused_before_anything_fires(
 
 
 @pytest.mark.parametrize("component", [False, True], ids=["core", "component"])
-async def test_cores_rejection_comes_back_with_event_advice(
+async def test_cores_rejection_comes_back(
     hass: HomeAssistant, tools: ServiceTools, component: bool
 ) -> None:
-    """Core names its length limit; the hint does not repeat it."""
+    """Core names its length limit."""
     if component:
         async_register_commands(hass)
 
@@ -294,7 +294,6 @@ async def test_cores_rejection_comes_back_with_event_advice(
 
     error = error_of(exc_info)
     assert str(MAX_LENGTH_EVENT_EVENT_TYPE) in error["message"]
-    assert "event_type" in error["suggestion"]
 
 
 async def test_a_non_admin_gets_the_admin_required_error(

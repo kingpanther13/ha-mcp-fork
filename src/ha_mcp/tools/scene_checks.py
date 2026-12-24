@@ -14,13 +14,16 @@ from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
     HomeAssistantConnectionError,
-    HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
 from .component_advice import COMPONENT_INSTALL_HINT
 from .component_api import component_absent
 from .config_helpers.registry import validate_registry_ids
-from .helpers import raise_tool_error
+from .helpers import (
+    entity_skipped_error,
+    exception_to_structured_error,
+    raise_tool_error,
+)
 
 
 def scene_body_problems(
@@ -132,36 +135,12 @@ async def category_problems(client: Any, category: str | None) -> list[dict[str,
 
 def raise_problems(problems: list[dict[str, Any]]) -> None:
     """Refuse the call when there are problems: one keeps its own response,
-    several become one VALIDATION_FAILED listing each under ``problems``."""
+    the first of several carries the others under ``other_problems``."""
     if not problems:
         return
     if len(problems) == 1:
         raise_tool_error(problems[0])
-    errors = [p["error"] for p in problems]
-    raise_tool_error(
-        create_error_response(
-            ErrorCode.VALIDATION_FAILED,
-            "; ".join(e["message"] for e in errors),
-            suggestions=[
-                s
-                for e in errors
-                for s in e.get("suggestions") or [e.get("suggestion")]
-                if s
-            ],
-            context={
-                "problems": [
-                    {
-                        "code": p["error"]["code"],
-                        "message": p["error"]["message"],
-                        "context": {
-                            k: v for k, v in p.items() if k not in ("success", "error")
-                        },
-                    }
-                    for p in problems
-                ]
-            },
-        )
-    )
+    raise_tool_error({**problems[0], "other_problems": problems[1:]})
 
 
 def raise_bare_id_of_another_key(scene_id: str, storage_key: str) -> NoReturn:
@@ -184,28 +163,6 @@ def raise_bare_id_of_another_key(scene_id: str, storage_key: str) -> NoReturn:
 
 def _lead(core: str) -> str:
     return f"{core.rstrip('.')}. " if core else ""
-
-
-async def not_queryable_warning(client: Any, entity_id: str, verb: str) -> str:
-    """The warning for a written scene whose entity got no state within the
-    wait. Core never adds a disabled entry's entity, and a scene created again
-    under a removed scene's id takes that id's ``disabled_by``: from the entry
-    a YAML scene's removal leaves in the registry, or, for 30 days after a
-    removal through the config API, from the deleted entry Core keeps."""
-    try:
-        entry = await client._registry_entry("scene", entity_id)
-    except HomeAssistantError:
-        entry = None  # it only picks the warning; the write stands
-    if entry and entry.get("disabled_by"):
-        return (
-            f"Scene {verb} but {entity_id} is disabled in the entity registry, "
-            "so it has no state; enable it with "
-            f"ha_set_entity(entity_id='{entity_id}', enabled=True)"
-        )
-    return (
-        f"Scene {verb} but {entity_id} not yet queryable. "
-        "It may take a moment to become available."
-    )
 
 
 def leftover_step(entity_id: str) -> str:
@@ -234,23 +191,16 @@ async def refuse_unactivatable_scene(client: Any, entity_id: str) -> None:
     try:
         state = await client.get_entity_state(entity_id)
     except HomeAssistantAPIError as e:
-        if e.status_code != 404:
-            raise
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.ENTITY_NOT_FOUND,
-                f"Scene {entity_id} not found in the state machine: it is missing, "
-                "disabled or not loaded yet; Home Assistant skips such a scene, so "
-                "nothing would be activated",
-                context={"entity_id": entity_id},
-                suggestions=[
-                    (
-                        "If it is disabled, enable it with "
-                        f"ha_set_entity(entity_id='{entity_id}', enabled=True)"
-                    ),
-                    "Otherwise find the scene's entity_id with ha_search",
-                ],
-            )
+        exception_to_structured_error(
+            e,
+            context={"entity_id": entity_id},
+            suggestions=[
+                (
+                    "If it is disabled, enable it with "
+                    f"ha_set_entity(entity_id='{entity_id}', enabled=True)"
+                ),
+                "Otherwise find the scene's entity_id with ha_search",
+            ],
         )
     if state.get("state") != "unavailable":
         return
@@ -258,15 +208,7 @@ async def refuse_unactivatable_scene(client: Any, entity_id: str) -> None:
         step = leftover_step(entity_id)
     else:
         step = "Retry once the integration that provides the scene is available"
-    raise_tool_error(
-        create_error_response(
-            ErrorCode.ENTITY_UNAVAILABLE,
-            f"Scene {entity_id} is unavailable; Home Assistant skips an "
-            "unavailable scene, so nothing would be activated",
-            context={"entity_id": entity_id},
-            suggestions=[step],
-        )
-    )
+    raise_tool_error(entity_skipped_error(entity_id, step))
 
 
 async def raise_scene_not_storage_error(

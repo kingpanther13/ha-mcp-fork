@@ -15,7 +15,8 @@ from typing import Any
 
 import httpx
 
-from ..client.exceptions import HomeAssistantConnectionError, HomeAssistantError
+from ..client.exceptions import HomeAssistantError
+from .helpers import read_or_warn
 from .update_release_notes import (
     GITHUB_API_HEADERS,
     MAX_RELEASE_NOTES_LENGTH,
@@ -407,17 +408,15 @@ async def _installed_integrations(
 
 async def _repairs(client: Any, warnings: list[str]) -> list[dict[str, Any]] | None:
     """Active Repairs issues that carry Core's ``breaks_in_ha_version``."""
-    try:
-        reply = await client.send_websocket_message({"type": "repairs/list_issues"})
-    except HomeAssistantConnectionError as e:
-        reply = {"success": False, "error": str(e)}
-    if not reply.get("success"):
-        warnings.append(
-            f"Repairs issues could not be read ({reply.get('error')}), so "
-            "breaking_changes has no repairs list."
-        )
+    reply = await read_or_warn(
+        client.run_ws_command({"type": "repairs/list_issues"}),
+        None,
+        warnings,
+        "repairs/list_issues",
+    )
+    if reply is None:
         return None
-    issues = (reply.get("result") or {}).get("issues") or []
+    issues = reply.get("issues") or []
     return [
         issue
         for issue in issues
@@ -431,20 +430,23 @@ def _concerns(domains: list[str], installed: set[str] | None) -> bool | None:
     return any(domain in installed for domain in domains)
 
 
-def _shared(notes: list[dict[str, str]], warnings: list[str]) -> list[dict[str, str]]:
+def _shared(notes: list[dict[str, str]]) -> list[dict[str, Any]]:
     """Each post cut to an equal share of ``MAX_RELEASE_NOTES_LENGTH``, so together
-    they stay within it; appends a ``warnings`` entry for each one cut."""
+    they stay within it; one cut says so and how long the whole post is."""
     # shortcut: a short post's unused share is not passed on; pass it on if
     # long posts get cut while the total stays well under the limit.
     share = MAX_RELEASE_NOTES_LENGTH // max(len(notes), 1)
-    warnings.extend(
-        f"multi_version_release_notes for {note['version']} holds the first "
-        f"{share:,} of {len(note['content']):,} characters; the whole post "
-        f"is at {note['source_url']}."
+    return [
+        {
+            **note,
+            "content": content[:share],
+            "truncated": True,
+            "content_length": len(content),
+        }
+        if len(content := note["content"]) > share
+        else {**note}
         for note in notes
-        if len(note["content"]) > share
-    )
-    return [{**note, "content": note["content"][:share]} for note in notes]
+    ]
 
 
 async def core_release_analysis(
@@ -477,7 +479,7 @@ async def core_release_analysis(
     warnings = releases.warnings + integration_warnings + repair_warnings
     return {
         "installed_integrations": sorted(set_up),
-        "multi_version_release_notes": _shared(releases.notes, warnings),
+        "multi_version_release_notes": _shared(releases.notes),
         "breaking_changes": breaking_changes,
         "warnings": warnings,
     }

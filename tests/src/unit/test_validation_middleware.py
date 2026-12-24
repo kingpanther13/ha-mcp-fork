@@ -308,12 +308,16 @@ async def test_unknown_parameter_names_closest_valid_parameter():
             "ha_test_get_dashboard", {"dashboard_url": "my-dashboard", "force": True}
         )
 
-    msg = json.loads(str(exc_info.value))["error"]["message"]
+    body = json.loads(str(exc_info.value))
+    msg = body["error"]["message"]
     assert "`dashboard_url`: unknown parameter, did you mean `url_path`?" in msg
     assert "`force`: unknown parameter, did you mean `force_reload`?" in msg
-    assert msg.endswith(
-        "Valid parameters: url_path, list_only, force_reload, entity_id."
-    )
+    assert body["valid_parameters"] == [
+        "url_path",
+        "list_only",
+        "force_reload",
+        "entity_id",
+    ]
 
 
 @pytest.mark.asyncio
@@ -336,10 +340,7 @@ async def test_unknown_parameter_without_a_close_match_still_lists_valid_names()
 
     body = json.loads(str(exc_info.value))
     msg = body["error"]["message"]
-    assert msg == (
-        "`zzz`: unknown parameter. "
-        "Valid parameters: url_path, list_only, force_reload, entity_id."
-    )
+    assert msg == "`zzz`: unknown parameter"
     assert body["valid_parameters"] == [
         "url_path",
         "list_only",
@@ -359,7 +360,7 @@ async def test_supplied_parameter_is_never_suggested():
         )
 
     msg = json.loads(str(exc_info.value))["error"]["message"]
-    assert "`dashboard_url`: unknown parameter." in msg
+    assert "`dashboard_url`: unknown parameter" in msg
     assert "did you mean" not in msg
 
 
@@ -378,10 +379,11 @@ async def test_type_error_and_unknown_parameter_in_one_call():
             "ha_test_config_tool", {"config": '{"a": 1}', "entitiy_id": "light.x"}
         )
 
-    msg = json.loads(str(exc_info.value))["error"]["message"]
+    body = json.loads(str(exc_info.value))
+    msg = body["error"]["message"]
     assert "`config`: expected a JSON object." in msg
     assert "`entitiy_id`: unknown parameter, did you mean `entity_id`?" in msg
-    assert "Valid parameters: config, entity_id." in msg
+    assert body["valid_parameters"] == ["config", "entity_id"]
     assert ".." not in msg
 
 
@@ -397,8 +399,7 @@ async def test_unknown_parameter_on_a_tool_without_parameters():
     with pytest.raises(ToolError) as exc_info:
         await mcp.call_tool("ha_test_no_params", {"entity_id": "light.x"})
 
-    msg = json.loads(str(exc_info.value))["error"]["message"]
-    assert msg.endswith("Valid parameters: none.")
+    assert json.loads(str(exc_info.value))["valid_parameters"] == []
 
 
 async def test_shared_word_outranks_closer_spelling() -> None:
@@ -464,7 +465,7 @@ async def test_misplaced_automation_config_key_says_it_belongs_in_config(
     msg = body["error"]["message"]
     assert "`alias`: unknown parameter" in msg
     assert "inside `config`" in msg
-    assert msg.endswith("Valid parameters: config, entity_id, python_transform.")
+    assert body["valid_parameters"] == ["config", "entity_id", "python_transform"]
     # The guidance is repeated in the suggestions, not only in the message.
     assert any(
         "Move `alias` inside the `config` argument" in s for s in _suggestions(body)
@@ -911,6 +912,6 @@ async def test_unknown_parameter_hint_through_the_search_proxy():
     assert result.is_error
     text = result.content[0].text
     assert "`dashboard_url`: unknown parameter, did you mean `url_path`?" in text
-    assert "Valid parameters: url_path, force_reload." in text
+    assert json.loads(text)["valid_parameters"] == ["url_path", "force_reload"]
     assert supplied.is_error
     assert "did you mean" not in supplied.content[0].text

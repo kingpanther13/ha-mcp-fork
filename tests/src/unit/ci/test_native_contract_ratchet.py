@@ -621,6 +621,39 @@ def test_frozen_route_keeps_its_copies_through_other_edits(
     assert entry["frozen"] is True
 
 
+FROZEN_ROUTE = """KNOWN = frozenset({'alpha', 'beta'})
+ALL = KNOWN | {"gamma"}
+
+
+@no_component_only
+def legacy(value):
+    return value in ALL
+"""
+
+
+@pytest.mark.parametrize(
+    ("more", "importer", "frozen"),
+    [
+        ("", "", True),
+        ("\n\ndef live(value):\n    return value in KNOWN\n", "", False),
+        ("", "from ha_mcp.tools.tools_x import KNOWN\n", False),
+    ],
+    ids=["read by the route only", "also read elsewhere", "imported elsewhere"],
+)
+def test_a_constant_is_frozen_only_while_the_route_alone_reads_it(
+    more: str, importer: str, frozen: bool
+) -> None:
+    """A frozen route's own list needs no conversion; a live reader of the
+    same list does."""
+    findings = ratchet.scan.scan(
+        {
+            TOOL: (FROZEN_ROUTE + more).encode(),
+            "src/ha_mcp/tools/tools_y.py": importer.encode(),
+        },
+    )
+    assert {f.frozen for f in findings if f.symbol == "<module>"} == {frozen}
+
+
 def test_frozen_route_takes_no_new_copy(
     repo: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

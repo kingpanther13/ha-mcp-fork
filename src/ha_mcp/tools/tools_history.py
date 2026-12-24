@@ -304,7 +304,8 @@ class HistoryTools:
                     "size. None = full response. History keys: success, source, entities, "
                     "period, query_params. Statistics keys: success, source, entities, "
                     "period_type, time_range, statistic_types, query_params (a "
-                    "statistics summary has no period_type or statistic_types). "
+                    "statistics summary has no period_type or statistic_types), "
+                    "recorder (what it keeps of 5-minute rows that start late). "
                     "Warnings and timezone metadata remain outside data and are "
                     "always retained."
                 ),
@@ -529,9 +530,7 @@ class HistoryTools:
             _r["data"] = project_fields(
                 _r["data"],
                 parsed_fields,
-                extra_always_keep=frozenset({"core_contract"})
-                if include_schema
-                else None,
+                extra_always_keep=frozenset({"core_contract", "recorder"}),
             )
             if warnings := _r["data"].pop("warnings", None):
                 _r.setdefault("warnings", []).extend(warnings)

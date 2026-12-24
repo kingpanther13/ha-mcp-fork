@@ -86,10 +86,6 @@ def _fire_message(
 
 _UNKNOWN_COMMAND: dict[str, Any] = {}
 
-_EVENT_REJECTION_SUGGESTIONS = [
-    "Check the event_type spelling",
-]
-
 _ADMIN_EVENT_MESSAGE = (
     "Firing events is admin-only in Home Assistant and this token's user is "
     "not an administrator"
@@ -191,7 +187,6 @@ def _fire_reply_payload(
                 ErrorCode.SERVICE_CALL_FAILED,
                 invalid_result,
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         )
     if raw.get("success") is False:
@@ -201,14 +196,12 @@ def _fire_reply_payload(
             exception_to_structured_error(
                 HomeAssistantAdminRequiredError(_ADMIN_EVENT_MESSAGE),
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         raise_tool_error(
             create_error_response(
                 ErrorCode.SERVICE_CALL_FAILED,
                 str(raw.get("error") or "Home Assistant rejected the event"),
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         )
     payload = raw.get("result")
@@ -218,7 +211,6 @@ def _fire_reply_payload(
                 ErrorCode.SERVICE_CALL_FAILED,
                 invalid_result,
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         )
     return payload
@@ -347,7 +339,6 @@ class EventCallMixin:
             exception_to_structured_error(
                 _as_admin_required(err),
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         payload = _fire_reply_payload(
             raw,
@@ -392,7 +383,6 @@ class EventCallMixin:
             exception_to_structured_error(
                 _as_admin_required(err),
                 context={"event_type": event_type},
-                suggestions=_EVENT_REJECTION_SUGGESTIONS,
             )
         payload = _fire_reply_payload(
             raw,

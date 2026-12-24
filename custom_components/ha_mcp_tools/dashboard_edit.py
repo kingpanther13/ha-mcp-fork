@@ -20,6 +20,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from .card_definitions import async_card_warnings, async_frontend_build
 from .dashboard_patch import apply_dashboard_patch
+from .frontend_build import unreadable
 from .statistics_issues import _LIT_TAG_RE, _method
 
 if TYPE_CHECKING:
@@ -163,12 +164,12 @@ def _take_control_notice(build: FrontendBuild, root: Path, language: str) -> str
     render = module and _method(build.module_body(module), "render()")
     lit = _LIT_TAG_RE.search(render or "")
     if not module or not render or lit is None:
-        raise HomeAssistantError("The installed frontend's notice was not found")
+        raise unreadable(_TAKE_CONTROL_DIALOG)
     code = _RENDER.replace("LIT", lit.group(1)).replace("METHOD", render)
     shown = build.run_expression(module, code, _lovelace_strings(root, language))
     notice = " ".join(text.strip() for text in _PARAGRAPH_RE.findall(shown)).strip()
     if not notice:
-        raise HomeAssistantError("The installed frontend's notice was not found")
+        raise unreadable(_TAKE_CONTROL_DIALOG)
     return notice
 
 

@@ -66,9 +66,19 @@ def _do_exposure_settings(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     }
 
 
+_ACCEPTED: dict[str, Any] = {"ok": True, "answer": {}}
+
+
+def _refused(err: Exception) -> dict[str, Any]:
+    return {
+        "ok": False,
+        "error": {"error": type(err).__name__, "error_text": str(err)},
+    }
+
+
 def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """``{refusal: <Core's text> | None}`` for the ``sensor`` options Core's tool
-    takes; it has no opinion on any other key, nor on an entity without a
+    """Core's judgement (``{ok, answer | error}``, as ``core_tool`` gives one) of
+    the ``sensor`` options its tool takes; it has no opinion on any other key, nor on an entity without a
     registry entry, whose update Core refuses."""
     import probatio
     from homeassistant.components.config.llm import (
@@ -85,17 +95,17 @@ def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
     # Core's update command lowercases the id it is sent.
     entry = er.async_get(hass).async_get(msg["entity_id"].lower())
     if not given or entry is None:
-        return {"refusal": None}
+        return _ACCEPTED
     try:
         UpdateEntitySettingsTool.parameters({"entity_id": entry.entity_id, **given})
         _check_sensor_options(hass, entry, given)
     except (HomeAssistantError, probatio.Invalid) as err:
-        return {"refusal": str(err)}
-    return {"refusal": None}
+        return _refused(err)
+    return _ACCEPTED
 
 
 def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """``{refusal: <Core's text> | None, checked}`` for ``default_code``, from
+    """The judgement of ``default_code``, with ``checked`` in its answer, by
     the check the lock runs on a code it is called with. A lock that is not
     loaded or has no code format checks none."""
     from homeassistant.components.lock.const import DATA_COMPONENT
@@ -104,12 +114,12 @@ def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
     component = hass.data.get(DATA_COMPONENT)
     lock = component and component.get_entity(msg["entity_id"].lower())
     if not lock or lock.code_format is None:
-        return {"refusal": None, "checked": False}
+        return {"ok": True, "answer": {"checked": False}}
     try:
         lock.add_default_code({"code": msg["default_code"]})
     except (ServiceValidationError, TypeError) as err:  # TypeError: a number
-        return {"refusal": str(err), "checked": True}
-    return {"refusal": None, "checked": True}
+        return _refused(err)
+    return {"ok": True, "answer": {"checked": True}}
 
 
 async def _exposure_settings(

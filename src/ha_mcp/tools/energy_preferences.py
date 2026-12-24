@@ -80,22 +80,18 @@ async def get_energy_prefs(client: Any) -> dict[str, Any]:
     """Read preferences, mapping Core's never-configured response to empty prefs."""
     try:
         result = await client.send_websocket_message({"type": "energy/get_prefs"})
-        note = None
+        note = unread = None
         if not result.get("success"):
             # energy/get_prefs answers not_found only while nothing was ever saved.
             if result.get("error_code") != "not_found":
                 raise_core_refusal(
                     "Failed to get energy prefs", result, context={"mode": "get"}
                 )
-            try:
-                contract = await core_contract(client, "energy/save_prefs")
-            except ToolError:
-                logger.warning("Energy defaults discovery failed", exc_info=True)
-                contract = {}
+            contract = await core_contract(client, "energy/save_prefs")
             prefs = contract.get("default_preferences", {})
             note = "Energy Dashboard has never been configured."
-            if "default_preferences" not in contract:
-                note += " Core defaults are unavailable; config is empty. Use the full config_hash for the initial save."
+            if contract["status"] == "unavailable":
+                unread = contract["reason"]
         else:
             prefs = result.get("result") or {}
         response = {
@@ -107,6 +103,8 @@ async def get_energy_prefs(client: Any) -> dict[str, Any]:
         }
         if note:
             response["note"] = note
+        if unread:
+            response["warnings"] = [unread]
         return response
     except ToolError:
         raise

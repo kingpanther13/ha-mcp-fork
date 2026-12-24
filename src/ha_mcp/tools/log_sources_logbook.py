@@ -43,7 +43,7 @@ from .component_api import (
     is_unknown_command,
     raise_malformed_reply,
 )
-from .helpers import exception_to_structured_error, raise_tool_error
+from .helpers import exception_to_structured_error, raise_core_refusal, raise_tool_error
 from .log_common import _coerce_limit
 from .logbook_cursor import (
     LogbookCursor,
@@ -443,37 +443,17 @@ class LogbookLogSourceMixin:
         is authoritative and reaches the caller unchanged.
         """
         error_code = response.get("error_code") if isinstance(response, dict) else None
-        if error_code == "invalid_format":
-            # The bridge schema runs Core's own entity-id validator, so a
-            # malformed request comes back as HA's format error instead of a
-            # handler traceback.
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    str(response.get("error") or "Invalid logbook request"),
-                    context={"error_code": error_code},
-                    suggestions=["Action calls take a time window and no other filter"]
-                    if command == "logbook/get_action_calls"
-                    else [
-                        "Check that 'entity_id' uses 'domain.object_id' form, "
-                        + "e.g. 'light.kitchen'"
-                    ],
-                )
-            )
         if error_code and error_code != "unknown_command":
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.SERVICE_CALL_FAILED,
-                    str(response.get("error") or f"{command} failed"),
-                    context={"error_code": error_code},
-                    suggestions=[
-                        "Home Assistant's log has the cause: "
-                        + "ha_get_logs(source='error_log')",
-                        "Pass context_id without entity_id or device_id",
-                    ]
-                    if error_code == "unknown_error"
-                    else None,
-                )
+            raise_core_refusal(
+                command,
+                response,
+                suggestions=[
+                    "Home Assistant's log has the cause: "
+                    + "ha_get_logs(source='error_log')",
+                    "Pass context_id without entity_id or device_id",
+                ]
+                if error_code == "unknown_error"
+                else None,
             )
 
     @staticmethod

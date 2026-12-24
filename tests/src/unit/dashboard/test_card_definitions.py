@@ -446,7 +446,7 @@ async def test_describe_unknown_card_type_lists_the_real_ones(
 
     assert "VALIDATION_INVALID_PARAMETER" in str(err.value)
     assert "tile" in str(err.value)
-    assert "not a known card type" in str(err.value)
+    assert "No definition was found" in str(err.value)
 
 
 async def test_describe_while_the_index_builds_says_retry(
@@ -462,7 +462,7 @@ async def test_describe_while_the_index_builds_says_retry(
         short_budget.setattr(cd, "CARD_WORK_SECONDS", 0.05)
         with pytest.raises(ToolError) as err:
             await describe_mod.describe_card_response(component_core_client, "tile")
-    assert "still indexing" in str(err.value)
+    assert "still being read" in str(err.value)
     assert "SERVICE_CALL_FAILED" in str(err.value)
 
     card_index.frontend.release()

@@ -20,6 +20,7 @@ from ..client.exceptions import HomeAssistantCommandError
 from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
+    HomeAssistantError,
 )
 from ..client.websocket_client import HomeAssistantWebSocketClient
 from ..client_error_responses import core_error_code, create_client_error_response
@@ -711,20 +712,49 @@ def raise_core_refusal(
 async def read_or_warn[T](
     read: Awaitable[T], default: T, warnings: list[str], what: str
 ) -> T:
-    """Await ``read``; when Core refuses it, add a warning with Core's code and
-    message to ``warnings`` and return ``default``.
+    """Await ``read``; when it fails, add a warning with the error (and Core's
+    code) to ``warnings`` and return ``default``.
 
     For a read the answer does without: the caller says so in its reply, not
     by silently reading the refusal as an empty answer.
     """
     try:
         return await read
-    except HomeAssistantCommandError as err:
-        warnings.append(
-            f"Could not read {what}: {core_error_message(err)} "
-            f"(Core code: {err.code or 'none'})"
-        )
+    except HomeAssistantError as err:
+        note_unread(warnings, what, err)
         return default
+
+
+def note_unread(warnings: list[str], what: str, err: Exception) -> None:
+    """Add the warning of a read the answer does without."""
+    code = getattr(err, "code", None)
+    reason = extract_structured_error_reason(err) or core_error_message(err)
+    warnings.append(
+        f"Could not read {what}: {reason or type(err).__name__}"
+        + (f" (Core code: {code})" if code else "")
+    )
+
+
+def entity_skipped_error(entity_id: str, suggestion: str) -> dict[str, Any]:
+    """The refusal of a service call on an unavailable entity, to raise or to list
+    for one of several: Core's service skips it and still answers success."""
+    error = create_error_response(
+        ErrorCode.ENTITY_UNAVAILABLE,
+        f"{entity_id} is unavailable; Home Assistant's services skip an "
+        "unavailable entity, so nothing was sent",
+        context={"entity_id": entity_id},
+        suggestions=[suggestion],
+    )
+    return error
+
+
+def step_error(err: Exception) -> dict[str, Any]:
+    """The error of a step beside a write that landed, for a field of its reply."""
+    body = structured_error_body(err) or exception_to_structured_error(
+        err, raise_error=False
+    )
+    error: dict[str, Any] = body["error"]
+    return error
 
 
 def raise_entity_refusal(

@@ -346,24 +346,7 @@ async def test_domains_field_warns_and_skips_the_full_collection(
     full_collection.assert_not_awaited()
 
 
-async def test_requested_notifications_warn_when_disabled_beside_entity_keys(
-    tools: SearchTools,
-) -> None:
-    """An entity key in ``fields`` takes the other route, which says so too; the
-    whole overview, where nobody named the notifications, does not."""
-    omitted = "notifications omitted: include_notifications=False"
-
-    result = await tools.ha_get_overview(
-        fields=["system_summary", "notification_count"], include_notifications=False
-    )
-    whole = await tools.ha_get_overview(include_notifications=False)
-
-    assert "notification_count" not in result
-    assert omitted in result["warnings"]
-    assert omitted not in whole.get("warnings", [])
-
-
-async def test_requested_notifications_warn_when_disabled(
+async def test_disabled_notifications_are_not_read(
     tools: SearchTools, sent: AsyncMock, full_collection: AsyncMock
 ) -> None:
     result = await tools.ha_get_overview(
@@ -372,7 +355,6 @@ async def test_requested_notifications_warn_when_disabled(
 
     assert result["success"] is True
     assert "notifications" not in result
-    assert result["warnings"] == ["notifications omitted: include_notifications=False"]
     sent.assert_not_awaited()
     full_collection.assert_not_awaited()
 
@@ -406,7 +388,7 @@ async def test_unanswered_config_read_degrades_system_info_with_warning(
     assert "system_info" not in result
     url_hint, config_warning = result["warnings"]
     assert COMPONENT_INSTALL_HINT in url_hint
-    assert config_warning == "system info unavailable: config unavailable"
+    assert "system_info" in config_warning and "config unavailable" in config_warning
     full_collection.assert_not_awaited()
 
 
@@ -423,7 +405,7 @@ async def test_repairs_still_read_after_system_info_failure(
     assert result["repair_count"] == 0
     url_hint, config_warning = result["warnings"]
     assert COMPONENT_INSTALL_HINT in url_hint
-    assert config_warning == "system info unavailable: config unavailable"
+    assert "system_info" in config_warning and "config unavailable" in config_warning
     sent.assert_awaited_once_with({"type": "repairs/list_issues"})
     full_collection.assert_not_awaited()
 
@@ -436,7 +418,7 @@ async def test_rejected_notifications_read_warns_instead_of_reporting_none(
     result = await tools.ha_get_overview(fields=["notifications"])
 
     assert result["success"] is True
-    assert result["notifications"] == []
+    assert "notification_count" not in result
     [warning] = result["warnings"]
     assert "notifications" in warning
     assert "Unknown command" in warning

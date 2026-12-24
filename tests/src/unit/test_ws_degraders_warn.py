@@ -238,8 +238,8 @@ class TestEmptyResultVersusUnaskedQuestion:
         core_client: HomeAssistantClient,
         smart: SmartSearchTools,
     ) -> None:
-        """The count is pre-seeded to 0, so a failed read would otherwise
-        assert "0 notifications" about something nobody could read."""
+        """A zero would assert "0 notifications" about something nobody could
+        read, so the failed read leaves the count off."""
         assert await async_setup_component(hass, persistent_notification.DOMAIN, {})
         persistent_notification.async_create(hass, "Disk almost full")
         socket = await pooled_socket(core_client)
@@ -249,9 +249,9 @@ class TestEmptyResultVersusUnaskedQuestion:
                 fields=["notification_count"]
             )
 
-        assert result["notification_count"] == 0
+        assert "notification_count" not in result
         assert [w.split(":")[0] for w in result["warnings"]] == [
-            "notifications unavailable"
+            "Could not read notifications"
         ]
 
 

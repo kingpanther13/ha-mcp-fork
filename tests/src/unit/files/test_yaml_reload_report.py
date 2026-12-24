@@ -108,7 +108,7 @@ async def test_unreadable_repairs_leave_the_applied_write_with_a_warning(
     component depends on Core's repairs integration, so the read is never
     refused for want of it.)"""
     # The write goes over REST, the repairs read over the WebSocket.
-    component_core_client.send_websocket_message = AsyncMock(  # type: ignore[method-assign]
+    component_core_client.run_ws_command = AsyncMock(  # type: ignore[method-assign]
         side_effect=HomeAssistantConnectionError("connection lost")
     )
     result = await YamlConfigTools(component_core_client).ha_config_set_yaml(

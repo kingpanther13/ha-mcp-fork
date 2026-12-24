@@ -28,7 +28,6 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantAPIError, HomeAssistantClient
 from ha_mcp.tools.best_practice_checker import check_automation_config
 from ha_mcp.tools.tools_config_automations import (
-    NOT_VERIFIED_WARNING_PREFIX,
     AutomationConfigTools,
     registry_details,
 )
@@ -350,9 +349,7 @@ class TestFullConfigSetAutomationIdKey:
         assert result["automation_id"] == result["unique_id"]
         stored = await core_client.get_automation_config(result["unique_id"])
         assert stored["alias"] == "Never Loaded"
-        assert any(
-            w.startswith(NOT_VERIFIED_WARNING_PREFIX) for w in result["warnings"]
-        )
+        assert any(result["unique_id"] in w for w in result["warnings"])
 
     async def test_a_lost_entity_check_is_not_blamed_on_the_config(
         self,
@@ -393,8 +390,7 @@ class TestFullConfigSetAutomationIdKey:
         assert result["automation_id"] == entity_id
         assert result["entity_id"] == entity_id
         assert all(
-            NOT_VERIFIED_WARNING_PREFIX not in warning
-            for warning in result.get("warnings", [])
+            "no entity for" not in warning for warning in result.get("warnings", [])
         )
 
     async def test_returned_hash_locks_the_next_write(
@@ -422,7 +418,7 @@ class TestFullConfigSetAutomationIdKey:
 
         assert result["success"] is True
         assert result["config_hash"] is None
-        assert any("reading it back failed" in w for w in result["warnings"])
+        assert any("the saved automation" in w for w in result["warnings"])
         assert result["automation_id"] == entity_id_of(hass, result["unique_id"])
 
 

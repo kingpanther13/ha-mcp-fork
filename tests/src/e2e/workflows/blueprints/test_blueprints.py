@@ -743,7 +743,6 @@ class TestBlueprintManagement:
                     },
                 )
                 assert saved["data"]["overrides_existing"] is True, saved
-                assert "reloaded" in saved["data"]["message"].lower()
                 after = await mcp.call_tool_success(
                     "ha_manage_blueprints",
                     {"action": "get", "domain": "automation", "path": path},

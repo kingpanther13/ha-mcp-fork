@@ -13,7 +13,6 @@ import asyncio
 import re
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity import entity_sources
 from homeassistant.loader import async_get_integrations
@@ -22,7 +21,7 @@ from homeassistant.util.json import json_loads
 
 from . import card_definitions as cd
 from .component_command import ComponentCommand
-from .frontend_build import _balanced_end
+from .frontend_build import _balanced_end, unreadable
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -30,7 +29,6 @@ if TYPE_CHECKING:
     from .frontend_build import FrontendBuild
 
 _SOURCE = "src/panels/config/helpers/ha-config-helpers.ts"
-_NOT_FOUND = "The installed frontend's Helpers page was not found"
 
 # _fetchEntitySources keeps the helper manifests and the entity sources of
 # their domains; the translation load that follows needs the browser.
@@ -55,11 +53,11 @@ def _expression(build: FrontendBuild) -> tuple[str, str]:
     rows, each ``[entity_id, has_config_entry, editable, type]``."""
     module_id = build.module_at(_SOURCE)
     if module_id is None:
-        raise HomeAssistantError(_NOT_FOUND)
+        raise unreadable(_SOURCE)
     body = build.module_body(module_id)
     sources = _SOURCES_RE.search(body)
     if sources is None:
-        raise HomeAssistantError(_NOT_FOUND)
+        raise unreadable(_SOURCE)
     start = _balanced_end(body, sources.end() - 1) + 1  # past "]),"
     end = _SOURCES_END_RE.search(body, start)
     source_var = _SOURCE_VAR_RE.search(body, start)
@@ -68,13 +66,13 @@ def _expression(build: FrontendBuild) -> tuple[str, str]:
     keep = _FILTER_RE.search(body)
     items = _ITEMS_RE.search(body)
     if None in (end, source_var, ids, set_var, keep, items):
-        raise HomeAssistantError(_NOT_FOUND)
+        raise unreadable(_SOURCE)
     assert end and source_var and ids and set_var and keep and items
     row = _ROW_RE.search(body, items.end())
     shown = _EDITABLE_RE.search(body, items.end())
     getter_args = _GETTER_ARGS_RE.search(row.group(3)) if row else None
     if row is None or shown is None or getter_args is None:
-        raise HomeAssistantError(_NOT_FOUND)
+        raise unreadable(_SOURCE)
     prepare = (
         body[start : end.start()]
         .lstrip(",")

@@ -550,7 +550,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             (
                 component_response,
                 component_answered,
-            ) = await self._ha_search_via_component(req, ctx, visibility=visibility)
+            ) = await self._ha_search_via_component(req, visibility=visibility)
 
         # Without the entity search there is nothing for these to filter.
         if req.entity_filters and not component_answered:
@@ -969,24 +969,14 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
                 create_validation_error(str(e), parameter="attribute_keys")
             )
 
-        # `attribute_keys` only takes effect when `attributes` is in the projected
-        # field set (or `fields=None`). Surface a warning rather than silently
-        # ignoring it.
-        attribute_keys_no_effect = (
-            parsed_attribute_keys is not None
-            and parsed_fields is not None
-            and "attributes" not in parsed_fields
-        )
-
         if isinstance(entity_id, str):
             return await self._get_single_entity_state(
                 entity_id,
                 parsed_fields,
                 parsed_attribute_keys,
-                attribute_keys_no_effect,
             )
         return await self._get_bulk_entity_states(
-            entity_id, parsed_fields, parsed_attribute_keys, attribute_keys_no_effect
+            entity_id, parsed_fields, parsed_attribute_keys
         )
 
 

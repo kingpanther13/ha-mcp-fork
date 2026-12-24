@@ -4,8 +4,8 @@ from collections.abc import Awaitable, Callable
 from typing import Any, NoReturn
 
 from ..errors import ErrorCode, create_entity_not_found_error, create_error_response
-from .component_advice import COMPONENT_INSTALL_HINT
-from .component_api import ask_component
+from .component_advice import component_unusable_warning
+from .component_api import ask_component, core_tool_answer, get_component_caps
 from .entity_registry_reads import NotInRegistry
 from .helpers import (
     clearable_value,
@@ -86,21 +86,22 @@ async def reject_unusable_options(
                 )
             )
         else:
-            _refuse_as_core_does(verdict, entity_id, {"sensor": sensor})
+            core_tool_answer(verdict)
     if lock_code := (options.get("lock") or {}).get("default_code"):
         verdict = await ask_component(
             client, "lock_option_check", entity_id=entity_id, default_code=lock_code
         )
-        _refuse_as_core_does(verdict or {}, entity_id, {"lock": ["default_code"]})
         if verdict is None:
             warnings.append(
-                "The lock's default code was not checked against its code format: "
-                f"that needs the ha_mcp_tools component. {COMPONENT_INSTALL_HINT}"
+                component_unusable_warning(
+                    await get_component_caps(client),
+                    "the lock's default code was not checked against its code format",
+                )
             )
-        elif not verdict["checked"]:
+        elif not core_tool_answer(verdict)["checked"]:
             warnings.append(
-                "The lock did not check the default code: it is not loaded, or has "
-                "no code format and then uses no default code."
+                "The default code was stored unchecked: the lock is not loaded, "
+                "or has no code format and then uses no default code."
             )
     if number := options.get("number"):
         warnings.append(
@@ -109,19 +110,6 @@ async def reject_unusable_options(
     if weather := options.get("weather"):
         warnings.append(await _check_weather_units(client, entity_id, weather))
     return [warning for warning in warnings if warning]
-
-
-def _refuse_as_core_does(
-    verdict: dict[str, Any], entity_id: str, options: dict[str, Any]
-) -> None:
-    if refusal := verdict.get("refusal"):
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                refusal,
-                context={"entity_id": entity_id, "options": options},
-            )
-        )
 
 
 @no_component_only
@@ -222,8 +210,6 @@ def _refuse_unit(
     units: list[str | None],
     device_class: str | None = None,
 ) -> NoReturn:
-    # Core lists null for a device class that also takes no unit.
-    named = [unit for unit in units if unit]
     context = {"entity_id": entity_id, option: unit, "convertible_units": units}
     if device_class:
         context["device_class"] = device_class
@@ -233,11 +219,6 @@ def _refuse_unit(
             f"{unit!r} is not among the units Home Assistant lists for "
             f"{entity_id}'s {option}",
             context=context,
-            suggestions=[
-                f"Use one of: {', '.join(named)}"
-                if named
-                else "Home Assistant lists no units this entity converts to"
-            ],
         )
     )
 

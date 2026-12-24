@@ -32,13 +32,6 @@ logger = logging.getLogger(__name__)
 # How long past a render's own timeout the client waits for Core's verdict.
 RENDER_VERDICT_GRACE_S = 2.0
 
-RENDER_NO_VERDICT_WITHOUT_REPORT_ERRORS = (
-    "No template result from Home Assistant. With report_errors=false Home "
-    "Assistant does not report a failed render (it only writes the error to "
-    "its own log), so the template most likely failed. Retry with "
-    "report_errors=true to get the error."
-)
-
 
 def _pick_render_error(first: str, queue: asyncio.Queue[dict[str, Any]]) -> str:
     """Choose the clearest of the ERROR events already queued after ``first``.
@@ -63,7 +56,6 @@ async def _read_render_verdict(
     queue: asyncio.Queue[dict[str, Any]],
     template: Any,
     wait: float,
-    report_errors: bool,
 ) -> dict[str, Any]:
     """Read ``render_template`` events up to the render's verdict."""
     warnings: list[str] = []
@@ -92,17 +84,6 @@ async def _read_render_verdict(
                     break
                 if error not in warnings:
                     warnings.append(error)
-    except TimeoutError:
-        response = {
-            "success": False,
-            "error": (
-                "Event timeout - template result not received"
-                if report_errors
-                else RENDER_NO_VERDICT_WITHOUT_REPORT_ERRORS
-            ),
-            "no_verdict": True,
-            "template": template,
-        }
     except asyncio.QueueShutDown as e:
         raise HomeAssistantConnectionError(
             "WebSocket connection to Home Assistant closed while rendering the template"
@@ -189,13 +170,12 @@ def _template_verdict(
 async def render_verdict(ws_client: Any, message: dict[str, Any]) -> dict[str, Any]:
     """Render a template, keeping the errors and warnings HA reports.
 
-    ``render_template`` opens a subscription. With ``report_errors`` HA sends
+    ``render_template`` opens a subscription. HA is asked to send
     each template error or warning as an ``{"error", "level"}`` event,
     possibly before the result frame (#2522). The first ERROR event or
     ``{"result", "listeners"}`` event is the render's verdict; WARNING
     events seen before it are returned in ``warnings`` whatever the
-    outcome. Without ``report_errors`` HA only logs a failed render and
-    never sends a verdict, so the wait runs out (``no_verdict``). The
+    outcome. A render that outran the wait has none (``no_verdict``). The
     subscription is released in every case, or HA keeps re-rendering the
     template on every relevant state change for the life of the socket.
 
@@ -205,23 +185,25 @@ async def render_verdict(ws_client: Any, message: dict[str, Any]) -> dict[str, A
     """
     template = message.get("template")
     template_timeout = message.get("timeout", 3)
-    report_errors = message.get("report_errors", True)
     params: dict[str, Any] = {
         "template": template,
         "timeout": template_timeout,
-        "report_errors": report_errors,
+        "report_errors": True,
     }
     if message.get("strict"):
         params["strict"] = True
     if message.get("variables") is not None:
         params["variables"] = message["variables"]
+    wait = template_timeout + RENDER_VERDICT_GRACE_S
 
     try:
         sub_id, queue = await ws_client.subscribe_command(
-            "render_template",
-            _wait_timeout=template_timeout + RENDER_VERDICT_GRACE_S,
-            **params,
+            "render_template", _wait_timeout=wait, **params
         )
+        try:
+            return await _read_render_verdict(queue, template, wait)
+        finally:
+            await ws_client.release_subscription(sub_id)
     except HomeAssistantCommandError as e:
         # A rejection of the command itself: the render exceeded its
         # timeout, or the template/variables failed HA's schema.
@@ -245,16 +227,6 @@ async def render_verdict(ws_client: Any, message: dict[str, Any]) -> dict[str, A
             "no_verdict": True,
             "template": template,
         }
-
-    try:
-        return await _read_render_verdict(
-            queue,
-            template,
-            template_timeout + RENDER_VERDICT_GRACE_S,
-            report_errors,
-        )
-    finally:
-        await ws_client.release_subscription(sub_id)
 
 
 async def _render_envelope(ws_client: Any, message: dict[str, Any]) -> dict[str, Any]:

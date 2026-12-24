@@ -287,7 +287,6 @@ async def test_unknown_attribute_key_warns_once_for_every_record(
 async def test_attribute_keys_without_attributes_in_fields_warn_they_were_ignored(
     hass: HomeAssistant, call_service: Any
 ) -> None:
-    """Mirrors ``ha_get_state``'s ``attribute_keys_no_effect`` warning."""
     register_propagation(hass, [("light.target", ATTRIBUTES)])
 
     response = await call_service(
@@ -298,4 +297,4 @@ async def test_attribute_keys_without_attributes_in_fields_warn_they_were_ignore
 
     assert response["result"] == [{"entity_id": "light.target", "state": "on"}]
     assert len(response["warnings"]) == 1
-    assert "result_attribute_keys was ignored" in response["warnings"][0]
+    assert "had no effect" in response["warnings"][0]

@@ -276,4 +276,4 @@ async def test_a_frontend_with_another_layout_says_so(
     )
 
     assert result["config"]["device_consumption"]
-    assert "energy meter suggestions were not found" in " ".join(result["warnings"])
+    assert "could not be read" in " ".join(result["warnings"])

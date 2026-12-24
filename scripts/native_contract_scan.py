@@ -30,7 +30,8 @@ them fail.
 Code inside a function marked ``no_component_only`` is scanned too, and its
 findings are marked ``frozen``: the routes for installations without the
 component are frozen (docs/agents/native-core-contracts.md), so they keep what
-they have, but they get nothing new.
+they have, but they get nothing new. A module constant that only such
+functions read is part of their route and marked the same way.
 
 Each finding is keyed by its file, the definition around it and its source
 expression as ``ast.unparse`` writes it, so formatting does not change the
@@ -43,7 +44,7 @@ import ast
 import dataclasses
 import importlib
 import pkgutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Literal, NamedTuple
@@ -388,9 +389,7 @@ class _Scanner(ast.NodeVisitor):
     def _visit_definition(
         self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef
     ) -> None:
-        frozen = not isinstance(node, ast.ClassDef) and any(
-            _decorator_name(d) == NO_COMPONENT_DECORATOR for d in node.decorator_list
-        )
+        frozen = _is_frozen_definition(node)
         self.stack.append(node.name)
         self.frozen += frozen
         if self.results and isinstance(node, ast.ClassDef):
@@ -606,6 +605,57 @@ def _has_text(node: ast.AST) -> bool:
     return isinstance(node, (ast.ListComp, ast.GeneratorExp)) and _is_text(node.elt)
 
 
+def _is_frozen_definition(node: ast.AST) -> bool:
+    return isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and any(
+        _decorator_name(d) == NO_COMPONENT_DECORATOR for d in node.decorator_list
+    )
+
+
+def _frozen_constants(tree: ast.Module, imported: set[str]) -> list[range]:
+    """The lines of each module constant that only ``no_component_only``
+    functions read, directly or through another such constant, and no other
+    file imports."""
+    lines: dict[str, range] = {}
+    readers: dict[str, set[str | None]] = {}
+
+    def read(node: ast.AST, reader: str | None) -> None:
+        if _is_frozen_definition(node):
+            reader = NO_COMPONENT_DECORATOR
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
+            readers.setdefault(node.id, set()).add(reader)
+        for child in ast.iter_child_nodes(node):
+            read(child, reader)
+
+    for statement in tree.body:
+        name = None
+        if isinstance(statement, ast.Assign) and len(statement.targets) == 1:
+            name = _key_read(statement.targets[0])
+        elif isinstance(statement, ast.AnnAssign):
+            name = _key_read(statement.target)
+        if name and statement.end_lineno:
+            lines[name] = range(statement.lineno, statement.end_lineno + 1)
+        read(statement, name)
+
+    frozen = {name for name in lines if readers.get(name) and name not in imported}
+    while live := {
+        name
+        for name in frozen
+        if not readers[name] <= frozen | {NO_COMPONENT_DECORATOR}
+    }:
+        frozen -= live
+    return [lines[name] for name in frozen]
+
+
+def _imported_names(trees: Iterable[ast.Module]) -> set[str]:
+    return {
+        alias.name
+        for tree in trees
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    }
+
+
 def in_scope(path: str) -> bool:
     return path.endswith(".py") and path.startswith(CORE_VALUE_TREES)
 
@@ -615,11 +665,21 @@ def scan(
 ) -> list[Finding]:
     """Every finding in ``sources`` (path to content), sorted."""
     vocabularies = vocabularies or core_vocabularies()
+    trees = {
+        path: ast.parse(content, path)
+        for path, content in sources.items()
+        if in_scope(path)
+    }
+    imported = _imported_names(trees.values())
     findings: list[Finding] = []
-    for path, content in sorted(sources.items()):
-        if not in_scope(path):
-            continue
+    for path, tree in trees.items():
         scanner = _Scanner(path, vocabularies)
-        scanner.visit(ast.parse(content, path))
-        findings.extend(scanner.findings)
+        scanner.visit(tree)
+        constants = _frozen_constants(tree, imported)
+        findings.extend(
+            dataclasses.replace(f, frozen=True)
+            if any(f.line in lines for lines in constants)
+            else f
+            for f in scanner.findings
+        )
     return sorted(findings, key=lambda f: (f.path, f.line, f.rule, f.expr))

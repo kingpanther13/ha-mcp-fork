@@ -256,7 +256,7 @@ class TestUnreadableCode:
         reply = await ws_call(component_ws, "ha_mcp_tools/update_entities", page=True)
 
         assert reply["success"] is False
-        assert reply["error"]["message"] == updates_page.PAGE_NOT_FOUND
+        assert "could not be read" in reply["error"]["message"]
 
     async def test_a_build_without_the_dialog_fails_the_installs(
         self,
@@ -272,7 +272,7 @@ class TestUnreadableCode:
         )
 
         assert reply["success"] is False
-        assert reply["error"]["message"] == updates_page.DIALOG_NOT_FOUND
+        assert "could not be read" in reply["error"]["message"]
 
     async def test_a_backup_setting_that_fails_to_load_fails_the_installs(
         self,

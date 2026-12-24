@@ -154,8 +154,10 @@ class TestScene:
                 category="no_such_category",
             )
 
-        message = error_body(exc)["error"]["message"]
-        assert "config_hash" in message and "no_such_category" in message
+        body = error_body(exc)
+        assert "config_hash" in body["error"]["message"]
+        (other,) = body["other_problems"]
+        assert "no_such_category" in other["error"]["message"]
         assert (await stored_scene(hass, "test_scene"))["entities"] == TV_ON
 
     async def test_a_replace_with_the_current_hash_is_written(

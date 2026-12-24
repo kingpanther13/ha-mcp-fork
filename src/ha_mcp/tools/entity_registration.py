@@ -17,9 +17,9 @@ from ..errors import ErrorCode, create_error_response
 from .component_config_reads import fetch_entity_lookup_via_component
 from .helpers import (
     exception_to_structured_error,
-    extract_structured_error_reason,
     extract_tool_error_message,
     raise_tool_error,
+    step_error,
 )
 from .no_component import no_component_only
 from .scene_checks import refuse_unactivatable_scene
@@ -236,21 +236,31 @@ async def activate_scene(
             await refuse_unactivatable_scene(client, entity_id)
         await client.call_service("scene", "turn_on", {"entity_id": entity_id})
     except ToolError as exc:  # the write path's refusal
-        reason: str | None = extract_structured_error_reason(exc) or str(exc)
+        failed: Exception | None = exc
     except LOOKUP_ERRORS as exc:
         if standalone:
             exception_to_structured_error(
                 exc, context={"action": "activate", "entity_id": entity_id}
             )
         logger.warning("Scene %s not activated after config write: %s", entity_id, exc)
-        reason = str(exc)
+        failed = exc
     else:
-        reason = None
-    response["activated"] = reason is None
-    if reason is not None:
-        response.setdefault("warnings", []).append(
-            f"Scene config was written, but the scene could not be activated: {reason}"
-        )
+        failed = None
+    response["activated"] = failed is None
+    if failed is not None:
+        response["activation_error"] = step_error(failed)
+
+
+def note_no_entity(
+    result: dict[str, Any], domain: str, storage_key: str, failed: str = ""
+) -> None:
+    """Warn that a saved config has no entity, so every step on it was skipped;
+    ``failed`` is why the lookup itself failed."""
+    why = f" ({failed})" if failed else ""
+    result.setdefault("warnings", []).append(
+        f"Saved, but no entity for {domain} '{storage_key}' was found{why}, so what "
+        "the call asked for beyond saving was not done"
+    )
 
 
 async def post_write_entity(
@@ -267,21 +277,19 @@ async def post_write_entity(
     """Resolve the entity for the post-write steps (wait, category, activate).
 
     With none of them requested this returns None without a lookup. When no
-    entity is found, a warning in ``result`` names the cause and the skipped
-    steps, and a requested activation is reported as ``activated: False``.
+    entity is found, a warning in ``result`` says so, and a requested activation is reported as ``activated: False``.
     ``<domain>.<bare caller id>`` stands in, without a warning, only when the
     caller's id resolved to another storage key before the write: only the
     script write passes ``caller_id``, takes that key from the registry entry
     of ``script.<id>`` and refuses a bare id that names another key, so the
     registry named it as this script's entity.
     """
-    steps = {"wait": wait, "category": category, "activate": activate}
-    if not any(steps.values()):
+    if not (wait or category or activate):
         return None
     storage_key = storage_key.removeprefix(f"{domain}.")
     bare_id = (caller_id or storage_key).removeprefix(f"{domain}.")
     fallback = f"{domain}.{bare_id}" if bare_id != storage_key else None
-    cause = f"the entity registry showed no entity for {domain} '{storage_key}' in time"
+    lookup_error = ""
     try:
         # With a wait, the lookup also gets the state wait's budget on top of
         # its own; after a hit the state wait still runs its full budget.
@@ -296,23 +304,15 @@ async def post_write_entity(
             "Post-write registry read for %s.%s failed: %r", domain, storage_key, exc
         )
         entity_id = None
-        cause = (
-            f"the entity registry read for {domain} '{storage_key}' failed ({exc!r})"
-        )
+        lookup_error = repr(exc)
     except ToolError as failed:
         # The component failed the read after Core saved the config: the write
         # stands and the steps that need the entity are skipped.
         entity_id = None
-        cause = (
-            f"the entity registry read for {domain} '{storage_key}' failed "
-            f"({extract_tool_error_message(failed)})"
-        )
+        lookup_error = extract_tool_error_message(failed)
     entity_id = entity_id or fallback
     if entity_id is None:
-        result.setdefault("warnings", []).append(
-            f"Saved, but {cause}, so these steps were skipped: "
-            f"{', '.join(name for name, on in steps.items() if on)}; retry them later"
-        )
+        note_no_entity(result, domain, storage_key, lookup_error)
         if activate:
             result["activated"] = False
     return entity_id

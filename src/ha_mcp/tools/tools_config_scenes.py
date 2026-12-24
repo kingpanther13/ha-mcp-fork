@@ -16,8 +16,7 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
 from ..client.rest_client import (
-    HomeAssistantAuthError,
-    HomeAssistantConnectionError,
+    HomeAssistantError,
     SceneIdNotAnEntityError,
     SceneResolution,
     SceneStorageConfigNotFoundError,
@@ -33,7 +32,7 @@ from ..utils.python_sandbox import (
 )
 from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION, parse_json_param
-from .component_advice import component_remedy
+from .component_advice import component_unusable_warning
 from .config_replace_guard import (
     ForceReplaceParam,
     reject_force_without_config,
@@ -62,6 +61,7 @@ from .helpers import (
     raise_entity_refusal,
     raise_tool_error,
     register_tool_methods,
+    step_error,
     validate_identifier_not_empty,
 )
 from .reference_validator import validate_config_references as ref_check
@@ -69,7 +69,6 @@ from .scene_capture import merge_captures, read_captures
 from .scene_checks import (
     category_problems,
     entity_form_create_problems,
-    not_queryable_warning,
     raise_bare_id_of_another_key,
     raise_problems,
     raise_scene_id_refusal,
@@ -81,7 +80,10 @@ from .scene_entity_resolution import SceneEntityResolutionMixin
 from .scene_loaded_config import read_unstored_scene
 from .scene_users import read_scene_users, report_scene_users
 from .tool_hints import read_only_hints, write_hints
-from .ws_waiters import verify_entity_removed, wait_for_entity_registered
+from .ws_waiters import (
+    verify_entity_registered,
+    verify_entity_removed,
+)
 
 # No scene-specific reference file exists in home-assistant-best-practices;
 # SKILL.md is the top-level generic best-practice doc covering entity-naming,
@@ -92,26 +94,6 @@ from .ws_waiters import verify_entity_removed, wait_for_entity_registered
 _SCENE_SKILL_FILES: tuple[str, ...] = ("SKILL.md",)
 
 logger = logging.getLogger(__name__)
-
-
-def _activate_once_reloaded(
-    result: dict[str, Any], reloaded: bool | None, activate: bool, scene_id: str
-) -> bool:
-    """Keep activate after a write only once the scene reload is confirmed.
-
-    Activating before the reload would apply the previous snapshot or hit a
-    scene entity the reload is about to replace.
-    """
-    if not activate or reloaded:
-        return activate
-    result["activated"] = False
-    result.setdefault("warnings", []).append(
-        "Scene was written, but not activated: the scene reload the write "
-        "scheduled could not be confirmed, so the previous snapshot could have "
-        f"been applied. Activate it with ha_config_set_scene(scene_id='{scene_id}', "
-        "activate=True)."
-    )
-    return False
 
 
 def _skip_scene_activation_backup(kwargs: dict[str, Any]) -> bool:
@@ -744,6 +726,22 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         )
         return response
 
+    async def _reloaded_for(
+        self, result: dict[str, Any], reloaded: bool | None, activate: bool
+    ) -> bool:
+        """Whether to activate after a write. Before the reload Core schedules, a
+        scene would still set its previous states, so without that reload's event
+        the scenes are reloaded here; Core's error says why they could not be."""
+        if not activate or reloaded:
+            return activate
+        try:
+            await self._client.call_service("scene", "reload")
+        except HomeAssistantError as e:
+            result["activated"] = False
+            result["activation_error"] = step_error(e)
+            return False
+        return True
+
     async def _finish_scene_write(
         self,
         result: dict[str, Any],
@@ -751,8 +749,6 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         wait: bool,
         category: str | None,
         activate: bool,
-        *,
-        verb: str,
     ) -> None:
         """Wait for, categorise and activate the written scene's entity.
 
@@ -770,19 +766,10 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         if entity_id is None:
             return
         if wait:
-            try:
-                registered = await wait_for_entity_registered(self._client, entity_id)
-                if not registered:
-                    result.setdefault("warnings", []).append(
-                        await not_queryable_warning(self._client, entity_id, verb)
-                    )
-            except (HomeAssistantConnectionError, HomeAssistantAuthError) as e:
-                result.setdefault("warnings", []).append(
-                    f"Scene {verb} but verification failed: {e}"
-                )
+            await verify_entity_registered(self._client, entity_id, result)
         if category:
             await apply_entity_category(
-                self._client, entity_id, category, "scene", result, "scene"
+                self._client, entity_id, category, "scene", result
             )
         if activate:
             await activate_scene(self._client, result, entity_id, standalone=False)
@@ -859,7 +846,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 transformed_config, scene_id, resolved_id=resolved_id
             )
             reloaded = await wait_for_reload()
-        activate = _activate_once_reloaded(result, reloaded, activate, scene_id)
+        activate = await self._reloaded_for(result, reloaded, activate)
         # The upsert re-resolves when ``resolved_id`` was None (envelope
         # omitted the key); re-bind to the authoritative write target it
         # returned so the re-fetch, entity resolution, and response all
@@ -872,9 +859,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             resolved_id, _resolved=True
         )
 
-        await self._finish_scene_write(
-            result, resolved_id, wait, category, activate, verb="updated"
-        )
+        await self._finish_scene_write(result, resolved_id, wait, category, activate)
 
         # Issue #1168 R3 blocker 6: build the response from
         # ``resolved_id`` directly (not the caller-input ``scene_id``)
@@ -1034,7 +1019,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 config_dict, scene_id, resolved_id=resolved_id
             )
             reloaded = await wait_for_reload()
-        activate = _activate_once_reloaded(result, reloaded, activate, scene_id)
+        activate = await self._reloaded_for(result, reloaded, activate)
         # The upsert re-resolves when ``resolved_id`` was None (envelope
         # omitted the key); re-bind to the authoritative write target it
         # returned so entity resolution and the response use the resolved
@@ -1042,15 +1027,15 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         resolved_id = result.get("scene_id", resolved_id)
 
         await self._finish_scene_write(
-            result, resolved_id, wait, effective_category, activate, verb="saved"
+            result, resolved_id, wait, effective_category, activate
         )
         if id_unchecked:
             result.setdefault("warnings", []).append(
-                f"Stored as a new scene under key '{resolved_id}'. Without an "
-                "up-to-date ha_mcp_tools component the server cannot check whether a scene "
-                "defined in YAML outside scenes.yaml already has this id; if one "
-                "does, Home Assistant now loads only one of the two. "
-                + component_remedy()
+                component_unusable_warning(
+                    None,
+                    f"whether a scene in YAML outside scenes.yaml already has id "
+                    f"'{resolved_id}' was not checked",
+                )
             )
 
         merge_validation_meta(result, references)
@@ -1115,7 +1100,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         by an integration is CONFIG_NOT_FOUND.
 
         The scene is deleted even when automations or scripts reference it;
-        they are listed in ``referenced_by``, with a warning. Without the
+        they are listed in ``referenced_by``. Without the
         ha_mcp_tools component the result carries Home Assistant's whole
         ``related`` set instead.
         """

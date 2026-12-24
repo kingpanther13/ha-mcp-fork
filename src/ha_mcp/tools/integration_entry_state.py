@@ -11,13 +11,6 @@ from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import refuse_component_entry
 from .helpers import raise_tool_error, ws_failure_code
 
-# How long a level lasts under each of Core's persistence values.
-_PERSISTENCE_NOTES = {
-    "none": "Applies now, until the next Home Assistant restart.",
-    "once": "Applies now and through the next Home Assistant restart.",
-    "permanent": "Applies now and after every Home Assistant restart until changed.",
-}
-
 
 async def set_log_level(
     client: Any,
@@ -73,11 +66,7 @@ async def set_log_level(
         "action": "set_log_level",
         "domain": domain,
         "log_level": log_level,
-        "note": (
-            "Override cleared: the integration now logs at the inherited default level."
-            if log_level == "DEFAULT"
-            else _PERSISTENCE_NOTES.get(persistence, "Applies now.")
-        ),
+        **({} if log_level == "DEFAULT" else {"persistence": persistence}),
     }
 
 
