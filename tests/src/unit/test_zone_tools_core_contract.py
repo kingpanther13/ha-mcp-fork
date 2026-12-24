@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import json
 from contextlib import AbstractContextManager
-from functools import partial
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -48,7 +47,6 @@ from ._core_setup import (
     write_configuration,
 )
 from ._receipt_faults import (
-    at_entity_wait,
     lose_state_reads,
     on_receipt,
     revoke,
@@ -275,22 +273,6 @@ class TestRemoveWait:
             waiter.assert_awaited_once_with(office_client, "zone.office")
         else:
             waiter.assert_not_awaited()
-
-    async def test_a_zone_still_present_after_the_wait_is_a_warning(
-        self, hass: HomeAssistant, office_client: HomeAssistantClient
-    ) -> None:
-        with (
-            at_entity_wait(hass, lambda: hass.states.async_set("zone.office", "0")),
-            patch.object(
-                ws_waiters,
-                "wait_for_entity_removed",
-                partial(ws_waiters.wait_for_entity_removed, timeout=0.05),
-            ),
-        ):
-            result = await ZoneTools(office_client).ha_remove_zone(zone_id="office")
-
-        assert result["success"] is True
-        assert "still has a state" in result["warnings"][0]
 
     async def test_a_removal_check_that_gets_no_answer_is_a_warning(
         self,

@@ -17,14 +17,13 @@ import asyncio
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
-from homeassistant.exceptions import HomeAssistantError
 
 from . import card_definitions as cd
 from .component_command import ComponentCommand
 from .config_file_items import _files
 from .core_tool import call_core_tool
 from .frontend_build import unreadable
-from .loaded_config import _secret_values
+from .loaded_config import _secret_values, scene_attributes
 from .websocket_api.secrets import _scrub_secret_values
 
 if TYPE_CHECKING:
@@ -67,15 +66,10 @@ async def _scene_config(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, A
     )
     if not ok:
         return {"refusal": answer.get("error_text") or answer["error"]}
-    # Core resolves a !secret from the secrets.yaml nearest the file naming it;
-    # the attributes of the loaded states still know theirs.
-    scene: Any = hass.data[DATA_COMPONENT].get_entity(answer["entity_id"])
-    loaded = [state.attributes for state in scene.scene_config.states.values()]
-    secrets, unread = await _secret_values(hass, _files(loaded))
-    if unread:
-        raise HomeAssistantError(
-            "secrets.yaml could not be read to redact its values from the scene"
-        )
+    # Includes the values read when Core loaded the scene, so they stay redacted
+    # when secrets.yaml can no longer be read.
+    scene = hass.data[DATA_COMPONENT].get_entity(answer["entity_id"])
+    secrets, _ = await _secret_values(hass, _files(scene_attributes(scene)))
     return {"config": _scrub_secret_values(answer["config"], secrets)}
 
 

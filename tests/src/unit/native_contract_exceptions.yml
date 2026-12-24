@@ -634,11 +634,6 @@ exceptions:
   symbol: <module>
   expr: CATALOG_MODES = ('full', 'search')
   reason: HA-MCP's own catalog modes.
-- path: custom_components/ha_mcp_tools/scene_editor.py
-  rule: result-prose
-  symbol: _scene_config
-  expr: HomeAssistantError('secrets.yaml could not be read to redact its values from the scene')
-  reason: 'HA-MCP safeguard: a scene is not returned while its secrets cannot be redacted, and a YAML error can quote the file.'
 - path: custom_components/ha_mcp_tools/search_locations.py
   rule: result-prose
   symbol: SearchLocation.add_unavailable
@@ -5874,11 +5869,6 @@ exceptions:
   symbol: verify_entity_registered
   expr: warnings.append(f'{entity_id} has no state{why}')
   reason: Reports the state HA-MCP waited for after a write; Core answers the write before the reload that adds the entity.
-- path: src/ha_mcp/tools/ws_waiters.py
-  rule: result-prose
-  symbol: verify_entity_removed
-  expr: warnings.append(f'{entity_id} still has a state')
-  reason: Reports the state HA-MCP waited for after a removal, which Core's answer to the delete does not carry.
 - path: src/ha_mcp/tools/zone_home.py
   rule: result-prose
   symbol: set_home_zone

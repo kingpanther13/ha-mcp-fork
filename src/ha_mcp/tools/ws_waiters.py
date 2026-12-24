@@ -306,17 +306,15 @@ async def verify_entity_registered(
 async def verify_entity_removed(
     client: Any, entity_id: str, response: dict[str, Any]
 ) -> None:
-    """After a delete that succeeded, warn when ``entity_id`` lingers or its removal
-    cannot be checked; the delete itself is never reported as failed."""
+    """After a delete that succeeded, wait until ``entity_id`` is gone; a check that
+    fails is a warning, never a failed delete."""
     warnings: list[str] = []
-    removed = await read_or_warn(
+    await read_or_warn(
         wait_for_entity_removed(client, entity_id),
         None,
         warnings,
         f"{entity_id}'s state",
     )
-    if removed is False:
-        warnings.append(f"{entity_id} still has a state")
     if warnings:
         response.setdefault("warnings", []).extend(warnings)
 

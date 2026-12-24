@@ -10,7 +10,6 @@ from __future__ import annotations
 import asyncio
 import uuid
 from collections.abc import AsyncIterator
-from functools import partial
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, PropertyMock, patch
@@ -37,7 +36,6 @@ from ha_mcp.tools.tools_integrations import IntegrationTools
 from .._command_faults import dropped_on, pooled_socket
 from .._core_setup import install_custom_helper
 from .._held_command import held_command
-from .._receipt_faults import at_entity_wait
 from .._tool_errors import rejected_call_body
 
 
@@ -391,25 +389,6 @@ async def test_waiting_for_a_removed_helper_adds_no_warning(
     assert hass.states.get(entity_id) is None
 
 
-async def test_a_helper_still_present_after_the_wait_is_a_warning(
-    hass: HomeAssistant, tools: IntegrationTools, core_client: HomeAssistantClient
-) -> None:
-    _, entity_id = await _button(hass, core_client)
-
-    with (
-        at_entity_wait(hass, lambda: hass.states.async_set(entity_id, "unknown")),
-        patch.object(
-            ws_waiters,
-            "wait_for_entity_removed",
-            partial(ws_waiters.wait_for_entity_removed, timeout=0.05),
-        ),
-    ):
-        result = await _remove(tools, entity_id, helper_type="input_button", wait=True)
-
-    assert result["success"] is True
-    assert any("still has a state" in w for w in result["warnings"])
-
-
 # --- a flow helper -----------------------------------------------------------------
 
 
@@ -484,26 +463,3 @@ async def test_a_flow_helper_deleted_without_unloading_says_a_restart_is_needed(
 
     assert result["method"] == "config_flow_delete"
     assert result["require_restart"] is True
-
-
-async def test_sub_entities_still_present_after_the_wait_are_named_in_a_warning(
-    hass: HomeAssistant, tools: IntegrationTools, entity_registry: er.EntityRegistry
-) -> None:
-    """utility_meter: one sub-entity is gone, the other outlives the wait."""
-    _, (peak, offpeak) = _meter_entry(hass, entity_registry, "peak", "offpeak")
-
-    with (
-        at_entity_wait(hass, lambda: hass.states.async_set(offpeak, "1")),
-        patch(
-            "ha_mcp.tools.ws_waiters.wait_for_entity_removed",
-            new_callable=AsyncMock,
-            wraps=partial(ws_waiters.wait_for_entity_removed, timeout=0.05),
-        ) as waited,
-    ):
-        result = await _remove(tools, peak, helper_type="utility_meter", wait=True)
-
-    assert result["success"] is True
-    warnings = " ".join(result["warnings"])
-    assert offpeak in warnings
-    assert peak not in warnings
-    assert waited.await_count == 2

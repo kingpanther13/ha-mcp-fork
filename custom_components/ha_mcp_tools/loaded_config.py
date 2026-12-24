@@ -141,6 +141,13 @@ def _loaded(hass: HomeAssistant, entity_id: str) -> tuple[str, Any, Any]:
     return domain, entity, _written_config(entity)
 
 
+def scene_attributes(entity: Any) -> list[Any]:
+    """The attributes a scene sets, which still know the file they came from; none
+    for an integration's scene."""
+    config = getattr(entity, "scene_config", None)
+    return [state.attributes for state in config.states.values()] if config else []
+
+
 async def _secret_values(
     hass: HomeAssistant, files: Iterable[str]
 ) -> tuple[frozenset[str], bool]:
@@ -170,12 +177,13 @@ async def _loaded_config(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, 
 async def _read_loaded_secrets(
     hass: HomeAssistant, _event: Event | None = None
 ) -> None:
-    """Read the secrets files every loaded automation and script draws on."""
+    """Read the secrets files every loaded automation, script and scene draws on."""
     files: set[str] = set()
-    for domain in _STORAGE:
+    for domain in (*_STORAGE, "scene"):
         component = hass.data.get(domain)
         for entity in component.entities if component is not None else ():
             files.update(_files(_written_config(entity)))
+            files.update(_files(scene_attributes(entity)))
     await _secret_values(hass, files)
 
 
@@ -195,8 +203,9 @@ def async_follow_loads(hass: HomeAssistant) -> None:
         return
     hass.data[_SEEN] = set()
     async_at_started(hass, _read_loaded_secrets)
-    # Fired once an automation reload is done.
-    hass.bus.async_listen("automation_reloaded", partial(_read_loaded_secrets, hass))
+    # Fired once an automation or scene reload is done.
+    for reloaded in ("automation_reloaded", "scene_reloaded"):
+        hass.bus.async_listen(reloaded, partial(_read_loaded_secrets, hass))
     # A script reload fires nothing of its own; Core announces the call first.
     hass.bus.async_listen(
         EVENT_CALL_SERVICE,

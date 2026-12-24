@@ -88,6 +88,33 @@ async def test_a_secret_in_a_yaml_scene_is_not_returned(
     assert "hunter2" not in str(result)
 
 
+async def test_a_scene_is_readable_and_redacted_after_secrets_yaml_breaks(
+    hass: HomeAssistant, tools: ConfigSceneTools
+) -> None:
+    """Every YAML scene was refused then, one without a secret included."""
+    await write_config_files(
+        hass,
+        {
+            "rooms/secrets.yaml": "lamp_token: hunter2-lamp\nlamp_pin: 471147\n",
+            "rooms/token.yaml": (
+                "- name: Token\n  entities:\n    sun.sun:\n"
+                "      state: above_horizon\n      token: !secret lamp_token\n"
+                "      pin: !secret lamp_pin\n      level: 5\n"
+            ),
+            "configuration.yaml": "scene: !include rooms/token.yaml\n",
+        },
+    )
+    await hass.services.async_call("scene", "reload", blocking=True)
+    await hass.async_block_till_done()
+    await write_config_files(hass, {"rooms/secrets.yaml": "lamp_token: [unclosed\n"})
+
+    result = await tools.ha_config_get_scene(scene_id="scene.token")
+
+    assert result["config"]["entities"]["sun.sun"]["level"] == 5
+    assert "hunter2" not in str(result)
+    assert "471147" not in str(result)
+
+
 async def test_without_the_component_the_refusal_names_it(
     hass: HomeAssistant, core_client: HomeAssistantClient
 ) -> None:
