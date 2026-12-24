@@ -561,9 +561,7 @@ class TestVerificationWithoutAnAnswer:
 
         assert result["success"] is True
         assert result["scene_id"] == "test_scene"
-        assert any(
-            "Could not read" in w and "forced for test" in w for w in result["warnings"]
-        )
+        assert any("forced for test" in w for w in result["warnings"])
         assert [s["name"] for s in await stored_scenes(hass)] == ["Late Show"]
 
     async def test_remove_reports_success_with_a_warning(
@@ -581,9 +579,7 @@ class TestVerificationWithoutAnAnswer:
 
         assert result["success"] is True
         assert result["scene_id"] == "test_scene"
-        assert any(
-            "Could not read" in w and "forced for test" in w for w in result["warnings"]
-        )
+        assert any("forced for test" in w for w in result["warnings"])
         assert await stored_scenes(hass) == []
 
     async def test_remove_without_core_search_still_deletes_with_a_warning(

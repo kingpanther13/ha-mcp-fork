@@ -22,12 +22,13 @@ def _no_definitions() -> dict[str, Any]:
     building instead of letting the transport time out."""
     task = cd._build_task
     loading = cd._definitions is None and task is not None and not task.done()
-    error = "definitions_loading" if loading else "unavailable"
+    error = "describe_timeout" if loading else "unavailable"
     return {"success": False, "error": error}
 
 
 async def _frontend_error(hass: HomeAssistant, card_type: str) -> str | None:
-    """What the frontend's own error card says of a card of this type."""
+    """What the frontend's own error card says of a card of this type; None when
+    its card page did not answer."""
     config = {"views": [{"cards": [{"type": card_type}]}]}
     for warning in await cd.async_card_warnings(hass, config):
         _, shown, text = warning.partition(f"({card_type}): ")
@@ -56,11 +57,7 @@ async def _describe(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
         }
     if card_type.startswith("custom:"):
         if status["state"] == "loading":
-            return {
-                "success": False,
-                "error": "custom_cards_loading",
-                "custom_status": status,
-            }
+            raise TimeoutError
         describe = custom.describe if custom else lambda _tag: None
         described = await hass.async_add_executor_job(
             describe, card_type[len("custom:") :]

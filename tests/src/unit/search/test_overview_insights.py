@@ -384,7 +384,7 @@ async def test_a_frontend_still_indexed_is_the_tools_error(
         card_definitions, "async_get_definitions", AsyncMock(return_value=None)
     )
 
-    with pytest.raises(ToolError, match="still being indexed"):
+    with pytest.raises(ToolError, match="Timeout"):
         await _overview(component_core_client, fields)
 
 

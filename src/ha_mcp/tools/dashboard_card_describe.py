@@ -12,6 +12,7 @@ from ..client.websocket_client import get_websocket_client
 from ..errors import ErrorCode, create_error_response
 from .component_api import (
     component_supports,
+    core_tool_answer,
     get_component_caps,
     invalidate_caps,
     is_unknown_command,
@@ -33,34 +34,8 @@ def _raise_describe_error(result: dict[str, Any], card_type: str | None) -> NoRe
                 context={"action": "describe", "card_type": card_type},
             )
         )
-    context: dict[str, Any] = {"action": "describe", "card_type": card_type}
-    if "custom_status" in result:
-        context["custom_status"] = result["custom_status"]
-    if error in ("definitions_loading", "custom_cards_loading"):
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.SERVICE_CALL_FAILED,
-                "The card definitions are still being read; retry shortly.",
-                suggestions=[
-                    "Retry in a minute; the index is kept until the next restart"
-                ],
-                context=context,
-            )
-        )
     if error in ("unknown_card_type", "custom_card_not_inspected"):
-        known = result.get("card_types")
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.VALIDATION_INVALID_PARAMETER,
-                result.get("error_text") or f"{error}: {card_type}",
-                suggestions=[
-                    f"Use one of: {', '.join(known)}"
-                    if known
-                    else "Check the type's spelling and that its resource loads"
-                ],
-                context=context,
-            )
-        )
+        core_tool_answer({"ok": False, "error": result})
     raise_tool_error(
         create_error_response(
             ErrorCode.SERVICE_CALL_FAILED,

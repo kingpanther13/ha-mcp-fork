@@ -284,11 +284,6 @@ exceptions:
   symbol: <module>
   expr: _SANDBOX_ERRORS = frozenset({'ReferenceError', 'RangeError', 'SyntaxError', 'InternalError'})
   reason: JavaScript engine error classes of the card sandbox, not Home Assistant values.
-- path: custom_components/ha_mcp_tools/card_definitions.py
-  rule: result-prose
-  symbol: async_frontend_build
-  expr: HomeAssistantError("The installed frontend's code is still being indexed; ask again in a minute")
-  reason: Reports that HA-MCP's own index of the installed frontend is still being built, so a retry works; Core's bare timeout would not say so.
 - path: custom_components/ha_mcp_tools/config_file_items.py
   rule: core-value
   symbol: <module>
@@ -398,11 +393,6 @@ exceptions:
   rule: result-prose
   symbol: _describe
   expr: '{''error'': ''custom_card_not_inspected''}'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: custom_components/ha_mcp_tools/dashboard_cards_ws.py
-  rule: result-prose
-  symbol: _describe
-  expr: '{''error'': ''custom_cards_loading''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: custom_components/ha_mcp_tools/dashboard_cards_ws.py
   rule: result-prose
@@ -1769,16 +1759,6 @@ exceptions:
   symbol: describe_card_response
   expr: 'create_error_response(ErrorCode.COMPONENT_NOT_INSTALLED, ''Describing card types needs the ha_mcp_tools custom component with dashboard card support.'', context={''action'': ''describe'', ''card_type'': card_type})'
   reason: Tells the user what needs the HA-MCP component (native-core-contracts.md asks for that hint).
-- path: src/ha_mcp/tools/dashboard_card_describe.py
-  rule: result-prose
-  symbol: _raise_describe_error
-  expr: create_error_response(ErrorCode.SERVICE_CALL_FAILED, 'The card definitions are still being read; retry shortly.', suggestions=['Retry in a minute; the index is kept until the next restart'], context=context)
-  reason: The component is still reading the installed frontend's or the resources' card code, so a retry works.
-- path: src/ha_mcp/tools/dashboard_card_describe.py
-  rule: refusal
-  symbol: _raise_describe_error
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, result.get(''error_text'') or f''{error}: {card_type}'', suggestions=[f"Use one of: {'', ''.join(known)}" if known else "Check the type''s spelling and that its resource loads"], context=context)'
-  reason: 'Refuses in the words of the frontend''s own error card for the type; Core never sees a card type.'
 - path: src/ha_mcp/tools/dashboard_edit_errors.py
   rule: result-prose
   symbol: raise_unverified_replacement
@@ -2249,11 +2229,6 @@ exceptions:
   symbol: validate_identifier_not_empty
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message or f'{param_name} must be a non-empty, non-whitespace string', suggestions=suggestions or [f'Provide a valid non-empty value for {param_name}'], context=final_context)
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/helpers.py
-  rule: result-prose
-  symbol: note_unread
-  expr: 'warnings.append(f''Could not read {what}: {reason or type(err).__name__}'' + (f'' (Core code: {code})'' if code else ''''))'
-  reason: Names the read that failed and passes on Home Assistant's error and code; the one text for every read an answer does without.
 - path: src/ha_mcp/tools/history_coverage.py
   rule: result-prose
   symbol: empty_statistics_warnings
@@ -3157,8 +3132,8 @@ exceptions:
 - path: src/ha_mcp/tools/system_restart.py
   rule: refusal
   symbol: restart_home_assistant
-  expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'Restart not confirmed', details='You must set confirm=True to restart Home Assistant. This is a safety measure to prevent accidental restarts.', suggestions=['Pre-check config via ha_get_system_health(include=["config_check"])', 'Call ha_restart(confirm=True) to proceed with restart', 'Consider using ha_reload_core() for config-only changes'])
-  reason: 'HA-MCP safeguard: a destructive or irreversible action needs confirm=True.'
+  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, await frontend_text(client, f''{dialog}.confirm_title''), details=await frontend_text(client, f''{dialog}.confirm_description''), suggestions=[''Pre-check config via ha_get_system_health(include=["config_check"])'', ''Call ha_restart(confirm=True) to proceed with restart'', ''Consider using ha_reload_core() for config-only changes''])'
+  reason: 'Asks what the frontend''s restart dialog asks, in its words: a restart needs confirm=True.'
 - path: src/ha_mcp/tools/system_restart.py
   rule: result-prose
   symbol: _embedded_precheck
@@ -4799,11 +4774,6 @@ exceptions:
   symbol: LogTools.get_logs
   expr: warnings.append(f"Parameter 'top_n' only applies to source='error_log' with structured=True; {reason}")
   reason: Tells the caller which of the tool's own parameters were ignored.
-- path: src/ha_mcp/tools/tools_logs.py
-  rule: result-prose
-  symbol: _validate_log_offset
-  expr: 'ToolError(f"Invalid ''offset'' for source=''{source}'': pass an integer, or the ''next_offset'' value a previous response returned", log_level=TOOL_ERROR_LOG_LEVEL)'
-  reason: The paging tokens are HA-MCP's own; Home Assistant never sees them.
 - path: src/ha_mcp/tools/tools_logs_manage.py
   rule: result-prose
   symbol: LogsManageTools._describe

@@ -201,7 +201,7 @@ async def test_connection_lost_during_wait_keeps_the_write_successful(
         )
 
     assert result["success"] is True
-    assert any("Could not read" in w for w in result["warnings"])
+    assert any("offline" in w for w in result["warnings"])
     assert (await stored_scripts(hass))[KEY]["sequence"] == NEW_SEQUENCE
 
 

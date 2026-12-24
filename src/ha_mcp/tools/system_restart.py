@@ -21,6 +21,7 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .core_refusals import failure_warning
 from .flow_translations import configured_language, fetch_flow_strings, flow_text
+from .frontend_text import frontend_text
 from .helpers import exception_to_structured_error, raise_tool_error
 
 logger = logging.getLogger(__name__)
@@ -175,14 +176,12 @@ async def restart_home_assistant(
 ) -> dict[str, Any]:
     """Validate the config, then restart Home Assistant."""
     if not confirm:
+        dialog = f"ui.dialogs.restart.{'restart-safe-mode' if safe_mode else 'restart'}"
         raise_tool_error(
             create_error_response(
                 ErrorCode.VALIDATION_INVALID_PARAMETER,
-                "Restart not confirmed",
-                details=(
-                    "You must set confirm=True to restart Home Assistant. "
-                    "This is a safety measure to prevent accidental restarts."
-                ),
+                await frontend_text(client, f"{dialog}.confirm_title"),
+                details=await frontend_text(client, f"{dialog}.confirm_description"),
                 suggestions=[
                     'Pre-check config via ha_get_system_health(include=["config_check"])',
                     "Call ha_restart(confirm=True) to proceed with restart",

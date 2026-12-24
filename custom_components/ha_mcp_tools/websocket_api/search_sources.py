@@ -107,7 +107,6 @@ async def _in_frontend[T](
     """``run`` with the installed frontend's code; its error is the command's.
     Raises TimeoutError at ``deadline`` (``loop.time``, which is
     ``time.monotonic``)."""
-    # A frontend still being indexed is an error too, not a stopped run.
     build = await cd.async_frontend_build(
         hass, min(cd.INDEX_WAIT_SECONDS, deadline - hass.loop.time())
     )

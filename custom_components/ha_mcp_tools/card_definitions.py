@@ -705,7 +705,7 @@ async def async_frontend_build(
     hass: HomeAssistant, timeout: float = INDEX_WAIT_SECONDS
 ) -> CardDefinitions:
     """The shared frontend index for a command that runs the frontend's own
-    code, or the command's error saying why there is none."""
+    code. A failed build raises its error, one still running TimeoutError."""
     definitions = await async_get_definitions(hass, timeout=timeout)
     if definitions is not None:
         return definitions
@@ -713,9 +713,7 @@ async def async_frontend_build(
         raise HomeAssistantError(
             str(_build_error) or type(_build_error).__name__
         ) from _build_error
-    raise HomeAssistantError(
-        "The installed frontend's code is still being indexed; ask again in a minute"
-    )
+    raise TimeoutError
 
 
 def _starting(status: dict[str, Any]) -> bool:

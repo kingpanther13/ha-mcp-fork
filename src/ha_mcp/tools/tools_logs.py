@@ -14,13 +14,16 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, NonNegativeInt
 
-from .._vendor.fastmcp.exceptions import ToolError
 from ..client.error_log_journald import parse_cursor_token
 from ..client.journal_window import parse_window_token
-from ..errors import TOOL_ERROR_LOG_LEVEL, ErrorCode, create_error_response
+from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .error_log_parsing import _DEFAULT_TOP_N
-from .helpers import log_tool_usage, raise_tool_error
+from .helpers import (
+    exception_to_structured_error,
+    log_tool_usage,
+    raise_tool_error,
+)
 from .log_common import (
     MAX_LIMIT,
     _collect_log_warnings,
@@ -53,15 +56,9 @@ def _validate_log_offset(source: str, offset: int | str) -> int | str:
     if not text or text.isdigit():
         return int(text or 0)
     try:
-        if source not in _OFFSET_TOKENS:
-            raise ValueError(source)
-        _OFFSET_TOKENS[source](text)
+        _OFFSET_TOKENS.get(source, int)(text)
     except ValueError as e:
-        raise ToolError(
-            f"Invalid 'offset' for source='{source}': pass an integer, or the "
-            "'next_offset' value a previous response returned",
-            log_level=TOOL_ERROR_LOG_LEVEL,
-        ) from e
+        exception_to_structured_error(e, context={"source": source, "offset": text})
     return text
 
 

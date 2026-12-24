@@ -181,7 +181,7 @@ class TestUniformResponseShape:
             )
 
         _assert_uniform_shape(result)
-        assert any("Could not read" in w for w in result["warnings"])
+        assert any("'s state: " in w for w in result["warnings"])
 
     async def test_update_wait_failure_is_a_top_level_warning(
         self,
@@ -199,7 +199,7 @@ class TestUniformResponseShape:
             )
 
         _assert_uniform_shape(result)
-        assert any("Could not read" in w for w in result["warnings"])
+        assert any("'s state: " in w for w in result["warnings"])
 
     async def test_create_failed_registry_update_is_a_top_level_warning(
         self,
@@ -412,7 +412,7 @@ class TestLifecycleWriteWarningsShape:
             result = await FAMILIES[family].write(tools)
 
         _assert_warnings_shape(result)
-        assert any("Could not read" in w for w in result["warnings"])
+        assert any("'s state: " in w for w in result["warnings"])
 
     @pytest.mark.parametrize("family", FAMILIES)
     async def test_set_wait_without_answer_is_a_top_level_warning(
@@ -466,7 +466,7 @@ class TestLifecycleWriteWarningsShape:
             result = await FAMILIES[family].remove(tools)
 
         _assert_warnings_shape(result)
-        assert any("Could not read" in w for w in result["warnings"])
+        assert any("'s state: " in w for w in result["warnings"])
 
 
 async def _restarts(hass: HomeAssistant) -> AsyncMock:

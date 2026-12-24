@@ -728,12 +728,11 @@ async def read_or_warn[T](
 
 
 def note_unread(warnings: list[str], what: str, err: Exception) -> None:
-    """Add the warning of a read the answer does without."""
+    """Add the error of a read the answer does without, as Home Assistant gave it."""
     code = getattr(err, "code", None)
     reason = extract_structured_error_reason(err) or core_error_message(err)
     warnings.append(
-        f"Could not read {what}: {reason or type(err).__name__}"
-        + (f" (Core code: {code})" if code else "")
+        f"{what}: {reason or type(err).__name__}" + (f" ({code})" if code else "")
     )
 
 
