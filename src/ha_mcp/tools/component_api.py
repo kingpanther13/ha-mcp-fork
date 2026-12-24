@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any, NoReturn
 
 from .._version import get_version
+from ..client.exceptions import NO_ANSWER_ERRORS
 from ..client.rest_client import (
     NON_ADMIN_TOKEN_WARNING,
     HomeAssistantAdminRequiredError,
@@ -574,18 +575,26 @@ async def component_serves(client: Any) -> bool:
 
 
 async def ask_component(
-    client: Any, command: str, **params: Any
+    client: Any, command: str, *, writes: dict[str, Any] | None = None, **params: Any
 ) -> dict[str, Any] | None:
     """The component's reply to ``ha_mcp_tools/<command>``. ``None`` when no
     component answers: the caller
     then works from Core's own commands. A command not sent, refused or
-    answered without a result is :func:`component_failed`."""
+    answered without a result is :func:`component_failed`. For a command that
+    writes, ``writes`` is the context of the error when it was sent without an
+    answer: it may have been applied, which ``write_outcome_unknown`` says."""
     if not await component_serves(client):
         return None
     name = f"ha_mcp_tools/{command}"
     try:
         result = await client.run_ws_command({"type": name, **params})
-    except HomeAssistantConnectionError as exc:
+    except NO_ANSWER_ERRORS as exc:
+        if writes is not None and not isinstance(exc, HomeAssistantCommandNotSent):
+            exception_to_structured_error(
+                exc, context={**writes, "write_outcome_unknown": True}
+            )
+        if not isinstance(exc, HomeAssistantConnectionError):
+            raise
         component_failed(name, str(exc), exc)
         return None
     except HomeAssistantCommandError as refusal:

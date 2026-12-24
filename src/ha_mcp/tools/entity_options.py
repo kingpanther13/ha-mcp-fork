@@ -18,10 +18,10 @@ from .helpers import exception_to_structured_error, raise_tool_error
 async def check_options(
     client: Any, entity_id: str, options: dict[str, dict[str, Any]] | None
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    """Refuse a value the UI's entity settings do not offer, which the component
-    reads from the installed frontend. Returns the options it did not judge, and
-    what to save per domain: those given beside the ones stored. A sensor's are
-    left to :func:`write_sensor_options`."""
+    """Refuse an option or value the UI's entity settings do not offer, which the
+    component reads from the installed frontend. Returns the options it did not
+    judge, and what to save per domain: those given, with the component beside
+    the ones stored. A sensor's are left to :func:`write_sensor_options`."""
     rest: dict[str, dict[str, Any]] = {}
     save: dict[str, dict[str, Any]] = {}
     for domain, values in (options or {}).items():
@@ -61,7 +61,11 @@ async def write_sensor_options(
     if not sensor:
         return {}, {}
     reply = await ask_component(
-        client, "sensor_options", entity_id=entity_id, options=sensor
+        client,
+        "sensor_options",
+        writes={"entity_id": entity_id, "options_domain": "sensor"},
+        entity_id=entity_id,
+        options=sensor,
     )
     if reply is None:
         return {}, {}
