@@ -310,7 +310,26 @@ async def test_a_strategy_dashboard_is_not_converted_to_a_custom_one(
     assert result["success"] is keep_strategy
     if not keep_strategy:
         assert result["error"]["code"] == "strategy_conversion"
+        # The installed frontend's "Take control" dialog: its notice, then
+        # its question.
+        assert result["error"]["message"].startswith(
+            "This dashboard is currently being maintained by Home Assistant."
+        )
+        assert result["error"]["message"].endswith("?")
         assert await _stored(component_ws) == original
+
+
+async def test_take_control_replaces_a_strategy_with_the_users_config(
+    hass: HomeAssistant, component_ws: MockHAClientWebSocket
+) -> None:
+    await _dashboard(hass, component_ws, {"strategy": {"type": "original-states"}})
+
+    result = await _edit(
+        hass, {"url_path": URL, "config": {"views": []}, "take_control": True}
+    )
+
+    assert result["success"] is True
+    assert await _stored(component_ws) == {"views": []}
 
 
 async def test_a_patch_cannot_remove_the_strategy(
