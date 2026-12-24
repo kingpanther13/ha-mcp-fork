@@ -59,9 +59,10 @@ def project_entity_record(
     Both default None = full payload (no-op).
 
     Returns ``(projected_record, warning_string | None)``.  *warning_string* is
-    non-None when ``attribute_keys`` was specified, the original ``attributes``
+    non-None when no name in ``fields`` is a key of the record, and when
+    ``attribute_keys`` was specified, the original ``attributes``
     dict was non-empty, and the filter produced an empty result — i.e. the caller
-    supplied only unknown attribute keys (typo guard).  Callers should append the
+    supplied only unknown names (typo guard).  Callers should append the
     warning to the response ``warnings`` list so the user receives a diagnostic
     rather than a silently empty ``attributes: {}``.
 
@@ -83,12 +84,11 @@ def project_entity_record(
     """
     if not isinstance(record, dict):
         return record, None
-    if fields is not None:
-        keep = set(fields)
-        record = mark_listed_entity(
-            record, {k: v for k, v in record.items() if k in keep}
-        )
     attr_warn: str | None = None
+    if fields is not None:
+        [projected] = project_records([record], fields)
+        attr_warn = result_fields_warning([record], [projected], fields, "fields")
+        record = projected
     if attribute_keys is not None:
         attrs = record.get("attributes")
         if isinstance(attrs, dict):
