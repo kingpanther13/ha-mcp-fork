@@ -64,9 +64,10 @@ def _do_exposure_settings(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str,
 
 
 def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
-    """``{refusal: <Core's text> | None, checked: [keys]}`` for the ``sensor``
-    options Core's tool takes; it has no opinion on any other key, nor on an
-    entity without a registry entry, whose update Core refuses."""
+    """``{refusal: <Core's text> | None, checked: [keys]}`` for ``sensor``
+    options. Core's tool refuses a key it does not take; one the entry already
+    stores is left out, as the UI sends it back. It has no opinion on an entity
+    without a registry entry, whose update Core refuses."""
     import probatio
     from homeassistant.components.config.llm import (
         _SENSOR_OPTIONS,
@@ -76,19 +77,24 @@ def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.helpers import entity_registry as er
 
-    given = {
-        key: msg["options"][key] for key in _SENSOR_OPTIONS if key in msg["options"]
-    }
     # Core's update command lowercases the id it is sent.
     entry = er.async_get(hass).async_get(msg["entity_id"].lower())
-    if not given or entry is None:
+    if entry is None:
         return {"refusal": None, "checked": []}
+    stored = entry.options.get("sensor", {})
+    given = {
+        key: value
+        for key, value in msg["options"].items()
+        if key in _SENSOR_OPTIONS or key not in stored
+    }
+    checked = [key for key in given if key in _SENSOR_OPTIONS]
     try:
         UpdateEntitySettingsTool.parameters({"entity_id": entry.entity_id, **given})
-        _check_sensor_options(hass, entry, given)
+        if checked:
+            _check_sensor_options(hass, entry, {key: given[key] for key in checked})
     except (HomeAssistantError, probatio.Invalid) as err:
-        return {"refusal": str(err), "checked": list(given)}
-    return {"refusal": None, "checked": list(given)}
+        return {"refusal": str(err), "checked": checked}
+    return {"refusal": None, "checked": checked}
 
 
 async def _exposure_settings(

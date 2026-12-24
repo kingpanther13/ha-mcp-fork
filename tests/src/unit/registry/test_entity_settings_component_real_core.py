@@ -111,15 +111,15 @@ async def test_unreadable_settings_fail_only_the_entities_without_an_entry(
     ],
     ids=["precision", "mixed-case-id", "not-a-sensor"],
 )
-async def test_sensor_options_cores_settings_tool_refuses_are_stored_with_its_text(
+async def test_sensor_options_cores_settings_tool_refuses_are_not_stored(
     hass: HomeAssistant,
     tools: EntityTools,
     entity_registry: er.EntityRegistry,
     entity_id: str,
     options: dict[str, Any],
 ) -> None:
-    """Core's update takes them, so the call is written whole; what the check of
-    Core's own settings tool says is a warning."""
+    """Core would store them unchecked and the entity would ignore them; the rest
+    of the call is not written either."""
     domain = entity_id.lower().split(".")[0]
     entry = entity_registry.async_get_or_create(
         domain,
@@ -129,11 +129,13 @@ async def test_sensor_options_cores_settings_tool_refuses_are_stored_with_its_te
         unit_of_measurement="°C" if domain == "sensor" else None,
     )
 
-    result = await tools.ha_set_entity(
-        entity_id=entity_id, name="Renamed", options={"sensor": options}
+    body = await rejected_call_body(
+        tools.ha_set_entity(
+            entity_id=entity_id, name="Renamed", options={"sensor": options}
+        )
     )
 
-    assert result["warnings"][0].startswith("Home Assistant's sensor option check: ")
+    assert body["error"]["code"] == "VALIDATION_INVALID_PARAMETER"
     stored = stored_entry(entity_registry, entry.entity_id)
-    assert options.items() <= stored.options["sensor"].items()
-    assert stored.name == "Renamed"
+    assert "sensor" not in stored.options
+    assert stored.name is None

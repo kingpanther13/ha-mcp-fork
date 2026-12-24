@@ -791,7 +791,7 @@ class EntityTools:
             # Save original entity_id before potential rename
             original_entity_id = entity_id
 
-            judged = await check_sensor_options(self._client, entity_id, parsed_options)
+            unread = await check_sensor_options(self._client, entity_id, parsed_options)
             # Issue #2159: validate cross-registry references immediately before
             # the write — the narrowest window against a concurrent registry
             # deletion.
@@ -824,7 +824,7 @@ class EntityTools:
                 updates_made,
                 include_entity_entry=include_entity_entry,
             )
-            core_result |= await read_options_back(self._client, entity_id, *judged)
+            core_result |= await read_options_back(self._client, entity_id, unread)
 
             # Phase 5: Device rename
             device_rename_result: dict[str, Any] | None = None
