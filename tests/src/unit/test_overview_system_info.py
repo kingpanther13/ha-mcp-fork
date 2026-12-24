@@ -322,19 +322,17 @@ async def test_mixed_projection_keeps_only_the_requested_sections(
     assert "area_analysis" not in result
 
 
-async def test_domains_field_warns_and_skips_the_full_collection(
-    tools: SearchTools, full_collection: AsyncMock
+async def test_a_name_that_is_no_key_is_answered_with_the_replys_own_keys(
+    tools: SearchTools, answering: None
 ) -> None:
-    """``domains`` is not a response key; the warning names the sections a
-    narrow request can ask for instead of collecting every entity."""
+    """``domains`` is a parameter, not a key of the reply."""
     result = await tools.ha_get_overview(fields=["domains"])
 
     assert result["success"] is True
     assert "domains" not in result
-    warning = result["warnings"][0]
-    for name in ("domains", "system_info", "notifications", "repairs"):
+    [warning] = [w for w in result["warnings"] if "'domains'" in w]
+    for name in ("domain_stats", "system_info", "notifications", "repairs"):
         assert name in warning
-    full_collection.assert_not_awaited()
 
 
 async def test_disabled_notifications_are_not_read(
@@ -358,16 +356,6 @@ async def test_warnings_projection_runs_the_full_collection(
     await tools.ha_get_overview(fields=["warnings"])
 
     full_collection.assert_awaited_once()
-
-
-async def test_unknown_field_is_absent_and_skips_the_full_collection(
-    tools: SearchTools, full_collection: AsyncMock
-) -> None:
-    result = await tools.ha_get_overview(fields=["nonexistent_key"])
-
-    assert result["success"] is True
-    assert "nonexistent_key" not in result
-    full_collection.assert_not_awaited()
 
 
 async def test_unanswered_config_read_degrades_system_info_with_warning(

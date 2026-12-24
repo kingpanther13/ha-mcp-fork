@@ -2907,11 +2907,6 @@ exceptions:
 - path: src/ha_mcp/tools/search/overview.py
   rule: string-list
   symbol: <module>
-  expr: OVERVIEW_ENTITY_FIELDS = frozenset({'system_summary', 'domain_stats', 'area_analysis', 'pagination', 'partial', 'warnings', 'device_types', 'service_availability'})
-  reason: HA-MCP's own result keys of ha_get_overview.
-- path: src/ha_mcp/tools/search/overview.py
-  rule: string-list
-  symbol: <module>
   expr: OVERVIEW_INDEPENDENT_FIELDS = frozenset({'success', 'system_info', 'notification_count', 'notifications', 'repair_count', 'dismissed_repair_count', 'repairs', 'repairs_error', 'ai_insights', 'home_summaries', 'tool_discovery', 'settings_url', 'settings_url_hint', 'read_only_mode', 'read_only_mode_hint', 'ha_mcp_update', 'mcp_client'})
   reason: HA-MCP's own result keys of ha_get_overview.
 - path: src/ha_mcp/tools/search/overview.py

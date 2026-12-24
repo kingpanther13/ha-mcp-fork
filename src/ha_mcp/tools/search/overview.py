@@ -34,8 +34,6 @@ from ..util_helpers import (
 from .base import SearchToolsBase
 
 __all__ = [
-    "OVERVIEW_AVAILABLE_FIELDS",
-    "OVERVIEW_ENTITY_FIELDS",
     "OVERVIEW_INDEPENDENT_FIELDS",
     "OverviewMixin",
     "_OverviewInputs",
@@ -65,9 +63,7 @@ class _OverviewInputs:
     requested_fields: frozenset[str] | None = None
 
 
-# These disjoint sets partition every key documented by ha_get_overview's
-# fields parameter. Public so the fields-docstring drift test can check that
-# partition; keep it in sync when the public schema changes.
+# The keys of the reply that need no entity read: a call for these alone skips it.
 OVERVIEW_INDEPENDENT_FIELDS = frozenset(
     {
         "success",
@@ -105,23 +101,6 @@ _OVERVIEW_REPAIR_FIELDS = frozenset(
         "repairs_error",
     }
 )
-
-
-OVERVIEW_ENTITY_FIELDS = frozenset(
-    {
-        "system_summary",
-        "domain_stats",
-        "area_analysis",
-        "pagination",
-        "partial",
-        "warnings",
-        "device_types",
-        "service_availability",
-    }
-)
-
-
-OVERVIEW_AVAILABLE_FIELDS = OVERVIEW_INDEPENDENT_FIELDS | OVERVIEW_ENTITY_FIELDS
 
 
 def _build_overview_slices(result: dict[str, Any]) -> dict[str, Any]:

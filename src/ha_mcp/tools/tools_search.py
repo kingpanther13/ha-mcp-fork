@@ -34,8 +34,6 @@ from .search.entities import (
 )
 from .search.notes import _add_search_notes
 from .search.overview import (
-    OVERVIEW_AVAILABLE_FIELDS,
-    OVERVIEW_ENTITY_FIELDS,
     OVERVIEW_INDEPENDENT_FIELDS,
     OverviewMixin,
     _OverviewInputs,
@@ -771,13 +769,12 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             raise_tool_error(create_validation_error(str(exc), parameter="domains"))
 
         requested_fields = set(parsed_fields or [])
-        recognized_fields = requested_fields & OVERVIEW_INDEPENDENT_FIELDS
-        use_independent_collectors = (
-            parsed_fields is not None and not requested_fields & OVERVIEW_ENTITY_FIELDS
-        )
-        if use_independent_collectors:
+        if (
+            parsed_fields is not None
+            and requested_fields <= OVERVIEW_INDEPENDENT_FIELDS
+        ):
             result = await self._collect_independent_overview(
-                requested_fields=recognized_fields,
+                requested_fields=requested_fields,
                 detail_level=detail_level,
                 max_entities_per_domain=max_entities_per_domain,
                 domains_filter=parsed_domains,
@@ -840,7 +837,7 @@ class SearchTools(ComponentSearchMixin, OverviewMixin, StateMixin):
             parsed_fields,
             # A failed repairs read must not pass for "none pending".
             extra_always_keep=frozenset({"repairs_error"}),
-            available_fields=OVERVIEW_AVAILABLE_FIELDS,
+            available_fields=OVERVIEW_INDEPENDENT_FIELDS | result.keys(),
         )
         sidecar_url = live_sidecar_url()
         if sidecar_url:
