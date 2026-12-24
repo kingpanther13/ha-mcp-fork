@@ -7,6 +7,9 @@ and no Core command lists the assistants. ``ha_mcp_tools/sensor_option_check``
 runs the checks of Core's ``config__update_entity_settings`` LLM tool without
 writing: the tool writes in the same call and merges the options, while
 ``config/entity_registry/update`` replaces them and checks none.
+``ha_mcp_tools/lock_option_check`` asks the lock whether it takes a
+``default_code``: Core stores any, and the lock then ignores one that does not
+fit its code format.
 """
 
 from __future__ import annotations
@@ -91,6 +94,23 @@ def _do_sensor_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[st
     return {"refusal": None}
 
 
+def _do_lock_option_check(hass: HomeAssistant, msg: dict[str, Any]) -> dict[str, Any]:
+    """``{refusal: <Core's text> | None}`` for ``default_code``, from the check
+    the lock runs on a code it is called with."""
+    from homeassistant.components.lock.const import DATA_COMPONENT
+    from homeassistant.exceptions import ServiceValidationError
+
+    component = hass.data.get(DATA_COMPONENT)
+    lock = component and component.get_entity(msg["entity_id"].lower())
+    if not lock:
+        return {"refusal": None}
+    try:
+        lock.add_default_code({"code": msg["default_code"]})
+    except ServiceValidationError as err:
+        return {"refusal": str(err)}
+    return {"refusal": None}
+
+
 async def _exposure_settings(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
@@ -101,6 +121,12 @@ async def _sensor_option_check(
     hass: HomeAssistant, msg: dict[str, Any]
 ) -> dict[str, Any]:
     return _do_sensor_option_check(hass, msg)
+
+
+async def _lock_option_check(
+    hass: HomeAssistant, msg: dict[str, Any]
+) -> dict[str, Any]:
+    return _do_lock_option_check(hass, msg)
 
 
 COMMANDS: tuple[ComponentCommand, ...] = (
@@ -118,5 +144,13 @@ COMMANDS: tuple[ComponentCommand, ...] = (
             vol.Required("options"): dict,
         },
         handler=_sensor_option_check,
+    ),
+    ComponentCommand(
+        name="lock_option_check",
+        schema={
+            vol.Required("entity_id"): str,
+            vol.Required("default_code"): str,
+        },
+        handler=_lock_option_check,
     ),
 )

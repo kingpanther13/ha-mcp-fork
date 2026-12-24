@@ -87,8 +87,7 @@ def _fire_message(
 _UNKNOWN_COMMAND: dict[str, Any] = {}
 
 _EVENT_REJECTION_SUGGESTIONS = [
-    "Check the event_type spelling; Home Assistant limits it to 64 characters",
-    "Verify the event type is accepted by Home Assistant",
+    "Check the event_type spelling",
 ]
 
 _ADMIN_EVENT_MESSAGE = (

@@ -22,6 +22,7 @@ from ..errors import ErrorCode, create_error_response
 from .component_api import UNKNOWN_COMMAND_CODE
 from .helpers import (
     core_error_message,
+    core_refusal_fields,
     extract_tool_error_message,
     raise_core_refusal,
     raise_tool_error,
@@ -139,7 +140,11 @@ async def create_dashboard(
                 ws_failure_code(reply),
                 text,
                 suggestions=hints or None,
-                context={"action": "create", "url_path": url_path},
+                context={
+                    "action": "create",
+                    "url_path": url_path,
+                    **core_refusal_fields(reply),
+                },
             )
         )
     row = reply.get("result")

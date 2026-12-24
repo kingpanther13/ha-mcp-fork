@@ -59,16 +59,18 @@ WEATHER_UNITS = "weather/convertible_units"
 async def reject_unusable_options(
     client: Any,
     entity_id: str,
-    options: dict[str, dict[str, Any]] | None,
+    options: dict[str, dict[str, Any] | None] | None,
     fetch_entity: Callable[[str], Awaitable[dict[str, Any]]],
 ) -> list[str]:
-    """Refuse a unit (and, for a sensor, a display precision) the entity cannot use.
+    """Refuse an option (a unit, a sensor's display precision, a lock's default
+    code) the entity cannot use.
 
     ``config/entity_registry/update`` stores any option unchecked, and the
     entity then ignores it. A sensor's options are judged by the check of Core's
-    own settings tool, which the component runs; a number's and a weather
-    entity's units by the lists Core gives the entity settings dialog. Returns a
-    warning for each list Core refuses to give, whose option goes unchecked.
+    own settings tool and a lock's code by the lock, both through the
+    component; a number's and a weather entity's units by the lists Core gives
+    the entity settings dialog. Returns a warning for each list Core refuses to
+    give, whose option goes unchecked.
     """
     options = options or {}
     warnings: list[str | None] = []
@@ -82,14 +84,14 @@ async def reject_unusable_options(
                     client, entity_id, sensor, fetch_entity
                 )
             )
-        elif verdict["refusal"]:
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    verdict["refusal"],
-                    context={"entity_id": entity_id, "options": {"sensor": sensor}},
-                )
-            )
+        else:
+            _refuse_as_core_does(verdict, entity_id, {"sensor": sensor})
+    lock_code = (options.get("lock") or {}).get("default_code")
+    if isinstance(lock_code, str) and lock_code:
+        verdict = await ask_component(
+            client, "lock_option_check", entity_id=entity_id, default_code=lock_code
+        )
+        _refuse_as_core_does(verdict or {}, entity_id, {"lock": ["default_code"]})
     if number := options.get("number"):
         warnings.append(
             await _check_number_unit(client, entity_id, number, fetch_entity)
@@ -97,6 +99,19 @@ async def reject_unusable_options(
     if weather := options.get("weather"):
         warnings.append(await _check_weather_units(client, entity_id, weather))
     return [warning for warning in warnings if warning]
+
+
+def _refuse_as_core_does(
+    verdict: dict[str, Any], entity_id: str, options: dict[str, Any]
+) -> None:
+    if refusal := verdict.get("refusal"):
+        raise_tool_error(
+            create_error_response(
+                ErrorCode.VALIDATION_INVALID_PARAMETER,
+                refusal,
+                context={"entity_id": entity_id, "options": options},
+            )
+        )
 
 
 @no_component_only

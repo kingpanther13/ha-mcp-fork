@@ -276,9 +276,8 @@ async def add_database_usage(
     if usage is None:
         result["database_usage"] = None
         result.setdefault("warnings", []).append(
-            "Home Assistant has no database usage report yet: it keeps one for an "
-            "hour after analyzing the database. Pass refresh_database_usage=True "
-            "to analyze it now"
+            "Home Assistant holds no database usage report. Pass "
+            "refresh_database_usage=True to analyze the database now"
         )
         return
     entities = sorted(usage.get("entities") or [], key=lambda row: -row["states"])

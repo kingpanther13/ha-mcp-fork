@@ -97,9 +97,9 @@ def _parse_categories_param(
 
 
 def _parse_options_param(
-    options: dict[str, dict[str, Any]] | None,
-) -> dict[str, dict[str, Any]] | None:
-    """Parse and validate the options parameter."""
+    options: dict[str, dict[str, Any] | None] | None,
+) -> dict[str, dict[str, Any] | None] | None:
+    """Parse and validate the options parameter; Core judges each domain's."""
     if options is not None:
         try:
             parsed_opts = parse_json_param(options, "options")
@@ -126,19 +126,6 @@ def _parse_options_param(
                     "options cannot be an empty dict — pass at least one "
                     'domain entry, e.g. {"sensor": {"display_precision": 2}}, '
                     "or omit the parameter entirely.",
-                )
-            )
-        bad_subs = [
-            f"{k!r}: {type(v).__name__}"
-            for k, v in parsed_opts.items()
-            if not isinstance(v, dict)
-        ]
-        if bad_subs:
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.VALIDATION_INVALID_PARAMETER,
-                    "options sub-values must be dicts, got non-dict for: "
-                    f"{', '.join(bad_subs)}",
                 )
             )
         if placeholders := sentinel_option_keys(parsed_opts):

@@ -459,8 +459,25 @@ class TestNoBackupBeforehand:
             await restore_backup(core_client, target)
 
         assert error_body(exc_info)["backup_id"] == target
+        assert "restore_password" in str(error_of(exc_info)["suggestions"])
         assert list(await backup_install.listed()) == [target]
         assert backup_install.restarts == 0
+
+    async def test_a_backup_made_with_an_older_key_restores_with_that_key(
+        self, core_client: HomeAssistantClient, backup_install: BackupInstall
+    ) -> None:
+        """Only the key of today's settings was sent, so it could not be restored."""
+        await backup_install.core()
+        await backup_install.configure(password=PASSWORD)
+        target = await _core_backup(backup_install, password="an-older-password")
+
+        result = await restore_backup(
+            core_client, target, restore_password="an-older-password"
+        )
+
+        assert result["success"] is True
+        assert "an-older-password" not in str(result)
+        assert backup_install.restarts == 1
 
 
 class TestTheAnswer:

@@ -368,12 +368,12 @@ class EntityTools:
     async def _apply_options_updates(
         self,
         entity_id: str,
-        parsed_options: dict[str, dict[str, Any]] | None,
+        parsed_options: dict[str, dict[str, Any] | None] | None,
         entity_entry: dict[str, Any],
         has_registry_updates: bool,
         updates_made: list[str],
         include_entity_entry: bool,
-    ) -> tuple[dict[str, Any], dict[str, dict[str, Any]]]:
+    ) -> tuple[dict[str, Any], dict[str, dict[str, Any] | None]]:
         """Apply per-domain options updates. Returns (entity_entry, options_succeeded).
 
         Per-domain options updates: HA's WS schema requires `options_domain`
@@ -381,7 +381,7 @@ class EntityTools:
         single domain's sub-dict). An agent-supplied {domain: {...}, ...} is
         therefore split into one registry update per domain.
         """
-        options_succeeded: dict[str, dict[str, Any]] = {}
+        options_succeeded: dict[str, dict[str, Any] | None] = {}
         if not parsed_options:
             return entity_entry, options_succeeded
 
@@ -480,7 +480,7 @@ class EntityTools:
         entity_entry: dict[str, Any] | None,
         succeeded: dict[str, bool],
         failed: dict[str, bool],
-        options_succeeded: dict[str, dict[str, Any]],
+        options_succeeded: dict[str, dict[str, Any] | None],
         device_rename_result: dict[str, Any] | None,
         has_registry_updates: bool,
         updates_made: list[str],
@@ -543,7 +543,7 @@ class EntityTools:
         parsed_expose_to: dict[str, bool] | None,
         entity_entry: dict[str, Any] | None,
         has_registry_updates: bool,
-        options_succeeded: dict[str, dict[str, Any]],
+        options_succeeded: dict[str, dict[str, Any] | None],
         device_rename_result: dict[str, Any] | None,
         updates_made: list[str],
         core_extras: dict[str, Any],
@@ -693,7 +693,7 @@ class EntityTools:
         new_entity_id: str | None = None,
         new_device_name: str | None = None,
         device_class: str | None = None,
-        parsed_options: dict[str, dict[str, Any]] | None = None,
+        parsed_options: dict[str, dict[str, Any] | None] | None = None,
         use_entity_name_alias: bool | None = None,
         use_device_name: bool | None = None,
         include_entity_entry: bool = True,
@@ -972,7 +972,7 @@ class EntityTools:
             ),
         ] = None,
         options: Annotated[
-            dict[str, dict[str, Any]] | None,
+            dict[str, dict[str, Any] | None] | None,
             JSON_STRING_COERCION,
             Field(
                 description=(

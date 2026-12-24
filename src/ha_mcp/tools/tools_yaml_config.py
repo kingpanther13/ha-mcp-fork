@@ -357,13 +357,14 @@ class YamlConfigTools:
         Destructive, disabled by default. Prefer the dedicated tools:
         ha_config_set_helper for template sensors and every other helper type,
         ha_config_set_automation / ha_config_set_script / ha_config_set_scene
-        for storage-mode items.
+        for storage-mode items, ha_config_set_dashboard for dashboards.
 
         Intended for YAML-only integrations with no config-flow or API
         equivalent (command_line, rest, shell_command, notify platforms),
         for integrations with significant YAML-only configuration (knx
-        entities in package files), for registering YAML-mode dashboards via
-        ``lovelace.dashboards.<url_path>`` (no other ``lovelace.*`` keys),
+        entities in package files), for registering a YAML-mode dashboard the
+        user asks for via ``lovelace.dashboards.<url_path>`` (no other
+        ``lovelace.*`` keys),
         and for editing theme files in ``themes/*.yaml``. Themes only load when
         configuration.yaml carries the ``frontend: themes:`` include (e.g.
         ``!include_dir_merge_named themes``); this tool cannot add that include
