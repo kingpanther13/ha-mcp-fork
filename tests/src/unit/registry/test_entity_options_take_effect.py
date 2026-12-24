@@ -145,6 +145,8 @@ async def _add(
 ) -> str:
     """The case's entity, on a platform of a made-up integration."""
     received.clear()
+    # Core's sensor settings tool belongs to its LLM API.
+    assert await async_setup_component(hass, "llm", {})
     assert await async_setup_component(
         hass, "zone", {"zone": {"name": "Office", "latitude": 1, "longitude": 2}}
     )
@@ -230,18 +232,17 @@ async def test_a_code_of_a_lock_that_takes_none_is_named_as_not_checked(
     assert result["options_not_checked"] == {"lock": ["default_code"]}
 
 
-async def test_null_takes_a_domains_options_off_the_entity(
+async def test_no_options_take_a_domains_options_off_the_entity(
     hass: HomeAssistant, tools: EntityTools, entity_registry: er.EntityRegistry
 ) -> None:
-    """Core takes null for a domain's options; the tool refused it."""
     entity_id = await _add(hass, "number")
     await tools.ha_set_entity(
         entity_id=entity_id, options={"number": {"unit_of_measurement": "°F"}}
     )
 
-    await tools.ha_set_entity(entity_id=entity_id, options={"number": None})
+    await tools.ha_set_entity(entity_id=entity_id, options={"number": {}})
     await hass.async_block_till_done()
 
-    assert "number" not in stored_entry(entity_registry, entity_id).options
+    assert not stored_entry(entity_registry, entity_id).options["number"]
     state = hass.states.get(entity_id)
     assert state is not None and state.state == "20"

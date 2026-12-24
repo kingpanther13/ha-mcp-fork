@@ -1709,11 +1709,6 @@ exceptions:
   symbol: _contract_bridge
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Could not obtain {feature}: {exc}. {advice}'', context={**{k: v for k, v in params.items() if k != ''payload''}, **ha_error_code_field(getattr(exc, ''code'', None))})'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/core_refusals.py
-  rule: result-prose
-  symbol: raise_core_refusal
-  expr: 'create_error_response(code or refusal_code(refusal, entity_id), f''{what}: {refusal}{suffix}'', suggestions=suggestions, context={**context, **core_refusal_fields(refusal)})'
-  reason: Passes on the refusal Home Assistant gave, after what the tool was doing.
 - path: src/ha_mcp/tools/core_release_analysis.py
   rule: result-prose
   symbol: _Releases.unverified_release
@@ -1734,16 +1729,6 @@ exceptions:
   symbol: <module>
   expr: _HIDDEN = frozenset({'script', 'style', 'svg'})
   reason: HTML element names, not Home Assistant values.
-- path: src/ha_mcp/tools/dashboard_card_describe.py
-  rule: refusal
-  symbol: _raise_describe_error
-  expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"''{card_type}'' is not a known card type.", suggestions=[''Use one of: '' + '', ''.join(result.get(''card_types'', []))], context={''action'': ''describe'', ''card_type'': card_type})'
-  reason: Passes on the component's answer that the installed frontend has no such card, with the types it has.
-- path: src/ha_mcp/tools/dashboard_card_describe.py
-  rule: result-prose
-  symbol: _raise_describe_error
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, "Home Assistant is still indexing the installed frontend''s card definitions (the first describe after a Home Assistant start; a slow board can take minutes). Retry shortly.", suggestions=[''Retry in a minute; the index is kept until the next restart''], context={''action'': ''describe'', ''card_type'': card_type})'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/dashboard_card_describe.py
   rule: result-prose
   symbol: _raise_describe_error
@@ -2244,11 +2229,6 @@ exceptions:
   symbol: validate_identifier_not_empty
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, message or f'{param_name} must be a non-empty, non-whitespace string', suggestions=suggestions or [f'Provide a valid non-empty value for {param_name}'], context=final_context)
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
-- path: src/ha_mcp/tools/helpers.py
-  rule: result-prose
-  symbol: read_or_warn
-  expr: 'warnings.append(f"Could not read {what}: {err} (Core code: {err.code or ''none''})")'
-  reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/history_coverage.py
   rule: result-prose
   symbol: empty_statistics_warnings
@@ -2799,11 +2779,6 @@ exceptions:
   symbol: raise_scene_not_storage_error
   expr: 'create_error_response(ErrorCode.CONFIG_NOT_FOUND, f"{_lead(core)}Scene ''{entity_id}'' {status} has no editable Home Assistant storage configuration.{platform_note}", suggestions=suggestions, context={''scene_id'': scene_id, ''platform'': platform})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/scene_checks.py
-  rule: result-prose
-  symbol: _refuse_skipped_scene
-  expr: 'create_error_response(ErrorCode.ENTITY_UNAVAILABLE, f''Scene {entity_id} is unavailable, so nothing was activated'', context={''entity_id'': entity_id}, suggestions=[leftover_step(entity_id) if restored else ''Retry once the integration that provides the scene is available''])'
-  reason: 'Says what Home Assistant''s answer showed: it skipped the scene, although its action tool answers success.'
 - path: src/ha_mcp/tools/script_sequence_run.py
   rule: refusal
   symbol: _guard_actions

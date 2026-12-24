@@ -97,9 +97,9 @@ def _parse_categories_param(
 
 
 def _parse_options_param(
-    options: dict[str, dict[str, Any] | None] | None,
-) -> dict[str, dict[str, Any] | None] | None:
-    """Parse and validate the options parameter; Core judges each domain's."""
+    options: dict[str, dict[str, Any]] | None,
+) -> dict[str, dict[str, Any]] | None:
+    """Parse and validate the options parameter."""
     if options is not None:
         try:
             parsed_opts = parse_json_param(options, "options")
@@ -142,7 +142,7 @@ def _parse_options_param(
         # The settings dialog sends a code as text. Core stores a number as given,
         # and every use of the lock or alarm panel then fails on it.
         for values in parsed_opts.values():
-            if isinstance(values, dict) and type(values.get("default_code")) is int:
+            if type(values.get("default_code")) is int:
                 values["default_code"] = str(values["default_code"])
         return parsed_opts
     return None

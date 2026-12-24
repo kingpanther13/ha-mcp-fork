@@ -36,9 +36,8 @@ from .best_practice_checker import (
 )
 from .blueprint_substitute import (
     TakenControl,
-    report_taken_control,
+    take_control_config,
     validate_write_modes,
-    without_blueprint,
 )
 from .coercion import JSON_STRING_COERCION, parse_json_param
 from .component_automation import automation_lookup
@@ -507,8 +506,8 @@ class ConfigScriptTools:
                 description="Convert a blueprint-backed script into an editable "
                 'standalone one -- the UI\'s "Take control". Renders the blueprint '
                 "with its current inputs and saves the result over the same script, "
-                "which keeps its script_id and the settings it has beside the "
-                "blueprint, and then has its own sequence and no 'use_blueprint'. Mutually exclusive with config "
+                "which keeps its script_id, alias and description and then has its "
+                "own sequence and no 'use_blueprint'. Mutually exclusive with config "
                 "and python_transform.",
                 default=False,
             ),
@@ -980,14 +979,16 @@ class ConfigScriptTools:
     async def _take_control_config(self, script_id: str) -> TakenControl:
         """Render a blueprint script into the config that replaces it.
 
-        The hash is of the config this read saw, for the write to lock against.
-        The rendering goes through the ordinary write path, so it gets the same
-        validation, best-practice checks and skill content as every other write.
+        The hash is of the config this read saw, so the write locks against it. Produces a
+        config for the ordinary replacement path rather than
+        writing it here, so the rendering goes through the same validation,
+        best-practice checks and skill-content attachment as every other
+        script write.
         """
         current_config, fetched_hash, _ = await self._get_script_config_internal(
             script_id
         )
-        taken, blueprint_path = await without_blueprint(
+        taken, blueprint_path = await take_control_config(
             self._client, "script", script_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
@@ -1022,7 +1023,7 @@ class ConfigScriptTools:
 
         response = {"success": True, "operation": operation, **result}
         if detached_blueprint:
-            report_taken_control(self._client, response, detached_blueprint)
+            response["took_control_of_blueprint"] = detached_blueprint
         # attach AFTER the outer dict is built so hint lands at
         # position 0 of the FINAL response (see BAT history in
         # config_write_helpers._SKILL_CONTENT_OPTOUT_HINT).

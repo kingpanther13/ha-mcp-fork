@@ -64,7 +64,7 @@ async def todo_item(
     if not component_supports(await get_component_caps(client)):
         return None
     try:
-        reply = await client.run_ws_command(
+        reply: dict[str, Any] = await client.run_ws_command(
             {"type": WS_TODO_ITEM, "entity_id": entity_id, "action": action, **fields}
         )
     except HomeAssistantCommandNotSent as exc:
@@ -79,8 +79,6 @@ async def todo_item(
             component_failed(WS_TODO_ITEM, "unknown command", refusal)
             return None
         raise
-    if not isinstance(reply, dict):
-        raise HomeAssistantError(f"{WS_TODO_ITEM} answered without a reply: {reply!r}")
     if (reply.get("error") or {}).get("code") == "unsupported":
         component_failed(WS_TODO_ITEM, "unsupported action", reply)
         return None

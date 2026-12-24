@@ -18,12 +18,13 @@ from ..client.rest_client import (
 from ..errors import ErrorCode, create_error_response
 from .component_config_reads import fetch_entity_lookup_via_component
 from .core_refusals import later_write_warning
+from .frontend_text import note_not_set_up
 from .helpers import (
     exception_to_structured_error,
+    extract_structured_error_reason,
     extract_tool_error_message,
     note_unread,
     raise_tool_error,
-    step_error,
 )
 from .integration_ws_commands import raise_unanswered
 from .no_component import no_component_only

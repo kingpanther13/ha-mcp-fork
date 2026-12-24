@@ -80,7 +80,7 @@ def compute_per_key_hashes(prefs: dict[str, Any]) -> dict[str, str]:
 async def get_energy_prefs(client: Any) -> dict[str, Any]:
     """Read preferences, mapping Core's never-configured response to empty prefs."""
     try:
-        note = None
+        note = unread = None
         try:
             prefs = await client.run_ws_command({"type": "energy/get_prefs"})
         except HomeAssistantCommandError as refusal:
@@ -92,8 +92,8 @@ async def get_energy_prefs(client: Any) -> dict[str, Any]:
             contract = await core_contract(client, "energy/save_prefs")
             prefs = contract.get("default_preferences", {})
             note = "Energy Dashboard has never been configured."
-            if "default_preferences" not in contract:
-                note += " Core defaults are unavailable; config is empty. Use the full config_hash for the initial save."
+            if contract["status"] == "unavailable":
+                unread = contract["reason"]
         response = {
             "success": True,
             "mode": "get",

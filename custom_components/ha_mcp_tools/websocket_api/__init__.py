@@ -44,12 +44,11 @@ server uses them only when the component's version equals its own.
   ``!include`` / …) is neutralized to ``None`` at load time, so no resolved
   secret plaintext can ever reach the body.
 * ``ha_mcp_tools/blueprint_validate``, ``ha_mcp_tools/blueprint_consumers``,
-  ``ha_mcp_tools/blueprint_domains``, ``ha_mcp_tools/blueprint_render`` and
-  ``ha_mcp_tools/blueprint_yaml`` — Core's
+  ``ha_mcp_tools/blueprint_domains`` and ``ha_mcp_tools/blueprint_yaml`` — Core's
   compatibility check of a blueprint before ``blueprint/save``, which skips it,
   the entities built on a blueprint, which ``search/related`` cannot list for a
-  template blueprint, the domains Core keeps blueprint stores for, the config
-  Core runs for an item built on a blueprint, and a blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
+  template blueprint, the domains Core keeps blueprint stores for, and a
+  blueprint as Core has loaded it (Core's dump: ``!include`` and ``!env_var``
   already resolved, unlike ``blueprint_get``). See ``blueprint_checks.py``.
 * ``ha_mcp_tools/blueprint_take_control`` — the config the UI's "Take control"
   leaves in the installed frontend's automation or script editor. See

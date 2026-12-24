@@ -17,9 +17,7 @@ from ha_mcp._vendor.fastmcp.tools import tool
 
 from ..client.rest_client import (
     HomeAssistantAPIError,
-    HomeAssistantAuthError,
     HomeAssistantCommandError,
-    HomeAssistantConnectionError,
 )
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
@@ -91,7 +89,7 @@ from .integration_ws_commands import (
 from .no_component import no_component_only
 from .tool_hints import read_only_hints, write_hints
 from .util_helpers import add_log_level, get_logger_levels
-from .ws_waiters import verify_entity_removed, wait_for_entity_removed
+from .ws_waiters import verify_entity_removed
 
 logger = logging.getLogger(__name__)
 

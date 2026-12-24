@@ -1,7 +1,6 @@
 """Refusals of the scene tools: the write checks return their problems,
 ``raise_problems`` reports all of a call's problems in one response, and the
-``raise_*`` refusals refuse at once. ``not_queryable_warning`` words a scene
-write's wait warning."""
+``raise_*`` refusals refuse at once."""
 
 from __future__ import annotations
 
@@ -21,8 +20,10 @@ from ..errors import (
     create_error_response,
 )
 from ..policy.service_calls import hides_what_it_holds
+from .component_api import ask_component, core_tool_answer
 from .config_helpers.registry import validate_registry_ids
-from .helpers import raise_tool_error
+from .frontend_text import entity_unavailable_error
+from .helpers import exception_to_structured_error, raise_tool_error
 from .no_component import no_component_only
 from .service_calls import ServiceCall, send_service_call, service_call_reply
 from .util_helpers import is_single_entity_target
@@ -42,8 +43,10 @@ async def scene_body_problems(
     the old key is orphaned and the scene reloads as a new entity (#1168).
     Renaming is remove + create. ``id`` is optional and ``None`` means the
     same as leaving it out, but Core refuses ``None``, so it is dropped.
+
+    Core's scene schema judges the body through the component (``scene_check``):
+    its config API stores a ``platform`` stanza over the scene.
     """
-    problems = []
     if "id" in config and config["id"] is None:
         del config["id"]
     # A missing name gets a default when the scene is written.
@@ -246,18 +249,12 @@ async def _refuse_skipped_scene(
         seen["unconfirmed"] and states.get(entity_id) == "unavailable"
     ):
         restored = await _restored(client, entity_id)
-        raise_tool_error(
-            create_error_response(
-                ErrorCode.ENTITY_UNAVAILABLE,
-                f"Scene {entity_id} is unavailable, so nothing was activated",
-                context={"entity_id": entity_id},
-                suggestions=[
-                    leftover_step(entity_id)
-                    if restored
-                    else "Retry once the integration that provides the scene is available"
-                ],
-            )
+        step = (
+            leftover_step(entity_id)
+            if restored
+            else "Retry once the integration that provides the scene is available"
         )
+        raise_tool_error(await entity_unavailable_error(client, entity_id, step))
     if not seen["targets"]:
         missing = create_entity_not_found_error(entity_id)
         step = (
@@ -268,19 +265,6 @@ async def _refuse_skipped_scene(
         error["suggestions"] = [step, *error["suggestions"]]
         error["suggestion"] = step
         raise_tool_error(missing)
-
-
-def not_one_scene_warnings(config: dict[str, Any], storage_key: str) -> list[str]:
-    """For a config Core stored although it is not the scene under
-    ``storage_key``. A later Core refuses the key itself."""
-    if "platform" not in config:
-        return []
-    warning = (
-        "Home Assistant stored this, but a config with 'platform' holds a list "
-        f"of scenes: it no longer loads a scene under key '{storage_key}'. Write "
-        "the scene's name and entities without 'platform' to get it back"
-    )
-    return [warning]
 
 
 @no_component_only

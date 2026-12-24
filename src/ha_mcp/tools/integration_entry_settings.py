@@ -17,7 +17,6 @@ from ..client.rest_client import (
     HomeAssistantCommandNotSent,
     HomeAssistantCommandTimeout,
     HomeAssistantConnectionError,
-    HomeAssistantError,
 )
 from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import refuse_component_entry
@@ -198,13 +197,6 @@ async def update_subentry(
             failure_warning("The subentry was updated, but reading it back failed", exc)
         )
     subentry = next((row for row in rows if row["subentry_id"] == subentry_id), None)
-    if subentry is None and not warnings:
-        gone = HomeAssistantError("Home Assistant does not list it any more")
-        warnings.append(
-            failure_warning(
-                "The subentry was updated, but reading it back failed", gone
-            )
-        )
     response: dict[str, Any] = {"success": True, **context, "subentry": subentry}
     if warnings:
         response["warnings"] = warnings

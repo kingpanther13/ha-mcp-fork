@@ -54,10 +54,6 @@ _RESTORE_REASON_MESSAGES: dict[OptionsRestoreReason, str] = {
 }
 
 
-# The key Core's forms use for an error about the whole form.
-_FORM_ERROR = "base"
-
-
 class OptionsFlowError(HomeAssistantError):
     """Complete-restore failure with submission knowledge for reconciliation."""
 
@@ -74,7 +70,6 @@ class OptionsFlowError(HomeAssistantError):
         flow_id: str | None = None,
         reason: OptionsRestoreReason | None = None,
         fields: tuple[str, ...] = (),
-        unnamed: int = 0,
     ) -> None:
         self.reason = reason
         self.fields = tuple(sorted(set(fields)))
@@ -82,8 +77,6 @@ class OptionsFlowError(HomeAssistantError):
             message = self.reason_messages[reason]
             if self.fields:
                 message += ": " + ", ".join(self.fields)
-            if unnamed:
-                message += f" ({unnamed} the form does not declare)"
         super().__init__(message)
         self.apply_status = apply_status
         self.entry_id = entry_id
@@ -129,15 +122,13 @@ class _OptionsFlowProgress:
             "unknown": f"{self.operation} got no completion reply; the change may have been applied",
             "applied": f"{self.operation} completed but its result could not be processed",
         }
-        named = self._named_fields()
         return self.error_type(
             messages[self.apply_status],
             apply_status=self.apply_status,
             entry_id=self.entry_id,
             flow_id=self.flow_id,
             reason=self.reason,
-            fields=named,
-            unnamed=len(set(self.fields) - {_FORM_ERROR, *named}),
+            fields=self._named_fields(),
         )
 
     def _named_fields(self) -> tuple[str, ...]:

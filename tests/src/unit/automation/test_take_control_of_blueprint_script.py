@@ -84,22 +84,6 @@ def _spy_upsert(client: HomeAssistantClient) -> Any:
     )
 
 
-async def test_with_the_component_the_script_keeps_every_setting_it_had(
-    hass: HomeAssistant, component_core_client: HomeAssistantClient
-) -> None:
-    own = {"mode": "restart", "icon": "mdi:bell", "trace": {"stored_traces": 7}}
-    await _scripts(hass, {**_BLUEPRINT_SCRIPT, **own})
-
-    await ConfigScriptTools(component_core_client).ha_config_set_script(
-        script_id=_SID, take_control_of_blueprint=True, wait=False
-    )
-
-    stored = await _stored(component_core_client)
-    assert "use_blueprint" not in stored
-    assert {key: stored[key] for key in own} == own
-    assert stored["sequence"][0]["data"] == _INPUT
-
-
 async def test_saves_cores_rendering_in_place_of_the_blueprint_link(
     tools: ConfigScriptTools, component_core_client: HomeAssistantClient
 ) -> None:

@@ -105,8 +105,17 @@ REFUSAL_CODES = frozenset(
 )
 # Answering "not found" for a name missing from a list is a verdict too.
 VERDICT_CODES = REFUSAL_CODES | {"ENTITY_NOT_FOUND", "RESOURCE_NOT_FOUND"}
-ERROR_BUILDERS = frozenset({"create_error_response", "create_validation_error"})
+# The errors our code raises with a text of its own, and the argument holding it.
+ERROR_BUILDERS = {
+    "create_error_response": 1,
+    "create_validation_error": 0,
+    "ToolError": 0,
+    "HomeAssistantError": 0,
+    "send_error": 2,
+}
 NO_COMPONENT_DECORATOR = "no_component_only"
+# What the component raises for input it judges invalid.
+INVALID_ERRORS = frozenset({"Invalid", "ServiceValidationError"})
 # Lists Python itself reads, never data.
 PYTHON_NAMES = frozenset({"__all__", "__slots__"})
 

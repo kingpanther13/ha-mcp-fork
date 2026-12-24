@@ -93,27 +93,6 @@ def _raise_refusal(
     )
 
 
-def _render_outcome(
-    failure: TemplateRenderError | TemplateRenderTimeout,
-    report_errors: bool,
-    diagnosis: dict[str, Any] | None,
-) -> tuple[str, bool]:
-    """The error to report for a failed render, and whether it timed out."""
-    error = str(failure)
-    if isinstance(failure, TemplateRenderError):
-        return error, False
-    # HA sent no verdict. With report_errors it always sends one, so the render
-    # outran the wait; without it, silence is how HA answers a failed render.
-    # The in-process render, when there is one, is the only place the actual
-    # outcome is known.
-    if diagnosis is not None:
-        if diagnosis.get("error"):
-            return diagnosis["error"], False
-        if diagnosis.get("stage") == "timeout":
-            return error, True
-    return error, report_errors
-
-
 class UtilityTools:
     def __init__(self, client: Any) -> None:
         self._client = client
@@ -198,7 +177,7 @@ class UtilityTools:
             rendered = await self._client.run_ws_command(message)
         except (TemplateRenderError, TemplateRenderTimeout) as failure:
             await self._raise_render_failure(
-                template, variables, strict, timeout, report_errors, failure
+                template, variables, strict, timeout, failure
             )
         return {"success": True, "template": template, **rendered}
 
@@ -208,7 +187,6 @@ class UtilityTools:
         variables: dict[str, Any] | None,
         strict: bool,
         timeout: int,
-        report_errors: bool,
         failure: TemplateRenderError | TemplateRenderTimeout,
     ) -> NoReturn:
         context: dict[str, Any] = {"template": template}
@@ -217,25 +195,23 @@ class UtilityTools:
         if failure.warnings:
             context["warnings"] = failure.warnings
 
-        if (
-            isinstance(failure, TemplateRenderError)
-            and failure.code == "template_error"
+        # Core answers every render it ends, so none means it outran the wait;
+        # a second render would only time out again.
+        if isinstance(failure, TemplateRenderTimeout) or (
+            failure.code == "template_error"
             and render_timed_out(str(failure), timeout)
         ):
-            # A second render would only time out again.
-            raise_tool_error(
-                create_error_response(
-                    ErrorCode.TIMEOUT_OPERATION,
-                    str(failure),
-                    context=context,
-                    suggestions=TEMPLATE_TIMEOUT_SUGGESTIONS,
-                )
+            code, suggestions = (
+                ErrorCode.TIMEOUT_OPERATION,
+                TEMPLATE_TIMEOUT_SUGGESTIONS,
             )
         else:
             code, suggestions = ErrorCode.VALIDATION_FAILED, TEMPLATE_ERROR_SUGGESTIONS
             await self._locate_error(template, variables, strict, timeout, context)
         raise_tool_error(
-            create_error_response(code, error, context=context, suggestions=suggestions)
+            create_error_response(
+                code, str(failure), context=context, suggestions=suggestions
+            )
         )
 
     async def _locate_error(
@@ -256,7 +232,6 @@ class UtilityTools:
             # own error is a note on it and never replaces it.
             diagnosis = None
             unavailable = f"line lookup failed: {extract_tool_error_message(failed)}"
-        error, timed_out = _render_outcome(failure, report_errors, diagnosis)
         if diagnosis is not None and isinstance(diagnosis.get("line"), int):
             context["line"] = diagnosis["line"]
             if diagnosis.get("source_line"):

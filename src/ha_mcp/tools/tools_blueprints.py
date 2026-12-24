@@ -30,7 +30,7 @@ from .blueprint_write import (
     write_blueprint,
 )
 from .coercion import JSON_STRING_COERCION
-from .component_advice import COMPONENT_INSTALL_HINT
+from .component_advice import COMPONENT_INSTALL_HINT, component_unusable_warning
 from .component_api import ask_component, component_failed
 from .core_refusals import raise_core_refusal
 from .helpers import (
@@ -595,10 +595,7 @@ class BlueprintTools:
             data["used_by"] = consumers.entity_ids
         else:
             result.setdefault("warnings", []).append(
-                "Neither the ha_mcp_tools component nor Home Assistant's "
-                "reference lookup answered, so what uses this blueprint is "
-                "unknown — 'used_by' is omitted rather than reported as empty. "
-                f"{COMPONENT_INSTALL_HINT}"
+                component_unusable_warning(None, "what uses this blueprint is unknown")
             )
         return result
 
@@ -691,12 +688,10 @@ class BlueprintTools:
             )
         else:
             detail = "reported as in use by Home Assistant"
-            suggestions.insert(
-                0,
-                "What uses it could not be looked up: neither the ha_mcp_tools "
-                "component nor Home Assistant's reference lookup answered. Try "
-                f'ha_search(query="{path}"). {COMPONENT_INSTALL_HINT}',
-            )
+            suggestions[:0] = [
+                f'Look for what uses it: ha_search(query="{path}")',
+                component_unusable_warning(None, "what uses this blueprint is unknown"),
+            ]
         raise_core_refusal(
             f"Blueprint '{path}' cannot be deleted",
             refusal,

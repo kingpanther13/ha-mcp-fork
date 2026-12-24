@@ -13,7 +13,7 @@ from pydantic import Field
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.tools import tool
 
-from ..client.exceptions import HomeAssistantCommandError, HomeAssistantError
+from ..client.exceptions import HomeAssistantCommandError
 from ..errors import ErrorCode, create_error_response
 from ..utils.config_hash import compute_config_hash
 from .coercion import JSON_STRING_COERCION
@@ -22,7 +22,7 @@ from .core_contract import (
     include_core_contract,
     validate_energy_proposal,
 )
-from .core_refusals import failure_text, raise_core_refusal
+from .core_refusals import raise_core_refusal
 from .energy_preferences import (
     compute_per_key_hashes,
     get_energy_prefs,
@@ -423,26 +423,18 @@ class EnergyTools:
                     )
                 )
 
-    async def _post_save_validate(self) -> tuple[list[dict[str, Any]], str | None, Any]:
-        """Call ``energy/validate`` and return ``(errors, failure, native result)``.
-
-        A failed validate is non-fatal — a save it follows already succeeded —
-        so the failure comes back as a message rather than raised.
-        """
-        post_save_errors: list[dict[str, Any]] = []
-        native_validation: Any = None
-        post_save_validate_error: str | None = None
-        try:
-            native_validation = await self._client.run_ws_command(
-                {"type": "energy/validate"}
-            )
-            post_save_errors = _flatten_validation_errors(native_validation)
-        except HomeAssistantError as e:
-            # Post-save validate failure is non-fatal — the save itself
-            # succeeded. Log and continue.
-            logger.warning("Post-save energy/validate failed", exc_info=True)
-            post_save_validate_error = failure_text(e)
-        return post_save_errors, post_save_validate_error, native_validation
+    async def _validate_stored(
+        self, warnings: list[str]
+    ) -> tuple[list[dict[str, Any]], Any]:
+        """The errors in Core's ``energy/validate`` answer, and the answer whole.
+        A failed read warns: a save it follows already succeeded."""
+        native = await read_or_warn(
+            self._client.run_ws_command({"type": "energy/validate"}),
+            None,
+            warnings,
+            "energy/validate",
+        )
+        return _flatten_validation_errors(native) if native else [], native
 
 
 def register_energy_tools(mcp: Any, client: Any, **kwargs: Any) -> None:

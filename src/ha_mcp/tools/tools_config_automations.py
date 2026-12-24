@@ -52,9 +52,8 @@ from .best_practice_checker import (
 )
 from .blueprint_substitute import (
     TakenControl,
-    report_taken_control,
+    take_control_config,
     validate_write_modes,
-    without_blueprint,
 )
 from .coercion import JSON_STRING_COERCION, parse_json_param
 from .component_automation import automation_lookup, automation_validate
@@ -422,9 +421,9 @@ class AutomationConfigTools:
                 description="Convert a blueprint-backed automation into an editable "
                 'standalone one -- the UI\'s "Take control". Renders the blueprint '
                 "with its current inputs and saves the result over the same "
-                "automation, which keeps its entity_id and the settings it has "
-                "beside the blueprint, and then has its own "
-                "triggers/conditions/actions and no 'use_blueprint'. Requires entity_id; mutually exclusive with "
+                "automation, which keeps its entity_id, alias and description and "
+                "then has its own triggers/conditions/actions and no "
+                "'use_blueprint'. Requires entity_id; mutually exclusive with "
                 "config and python_transform.",
                 default=False,
             ),
@@ -840,7 +839,7 @@ class AutomationConfigTools:
             entity_id
         )
 
-        taken, blueprint_path = await without_blueprint(
+        taken, blueprint_path = await take_control_config(
             self._client, "automation", entity_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
@@ -1138,7 +1137,7 @@ class AutomationConfigTools:
             **_strip_redundant_identifier_echo(result),
         }
         if detached_blueprint:
-            report_taken_control(self._client, response, detached_blueprint)
+            response["took_control_of_blueprint"] = detached_blueprint
         merge_validation_meta(response, references)
         # Last, so skill_content_hint leads the response (BAT: small models miss it).
         attach_skill_content(

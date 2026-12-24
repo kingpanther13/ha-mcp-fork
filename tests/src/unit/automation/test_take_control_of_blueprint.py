@@ -179,7 +179,7 @@ async def test_a_frontend_without_the_editor_is_an_error_not_a_guess(
             entity_id=_ID, take_control_of_blueprint=True, wait=False
         )
 
-    assert "Take control did not run" in error_of(exc)["message"]
+    assert "the frontend build has no editor" in error_of(exc)["message"]
     upsert.assert_not_awaited()
 
 

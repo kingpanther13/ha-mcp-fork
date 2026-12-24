@@ -40,6 +40,7 @@ from ..errors import ErrorCode, create_error_response
 from .coercion import JSON_STRING_COERCION
 from .component_todo import todo_call, todo_write
 from .core_refusals import raise_core_refusal
+from .frontend_text import entity_unavailable_error
 from .helpers import (
     clearable_value,
     exception_to_structured_error,

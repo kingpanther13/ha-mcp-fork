@@ -11,7 +11,6 @@ from ..client.rest_client import (
     HomeAssistantAuthError,
     HomeAssistantCommandError,
     HomeAssistantConnectionError,
-    HomeAssistantError,
 )
 from .core_refusals import failure_text
 
@@ -105,7 +104,10 @@ async def _explain_not_found(client: Any, domain: str, result: dict[str, Any]) -
         )
         result["handlers"] = dumpable["handlers"]
     except (HomeAssistantConnectionError, HomeAssistantCommandError) as e:
-        result["error"] += f"; diagnostics/get for {domain}: {failure_text(e)}"
+        result["handlers_error"] = {
+            "code": getattr(e, "code", None),
+            "message": failure_text(e),
+        }
 
 
 async def fetch_integration_diagnostics(

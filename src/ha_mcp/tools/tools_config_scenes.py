@@ -69,8 +69,6 @@ from .scene_capture import merge_captures, read_captures
 from .scene_checks import (
     category_problems,
     entity_form_create_problems,
-    not_one_scene_warnings,
-    not_queryable_warning,
     raise_bare_id_of_another_key,
     raise_problems,
     raise_scene_id_refusal,
@@ -895,9 +893,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             )
             reloaded = await wait_for_reload()
         storage_key: str = result.get("scene_id", resolved_id)
-        if warnings := not_one_scene_warnings(config, storage_key):
-            result.setdefault("warnings", []).extend(warnings)
-        activate = _activate_once_reloaded(result, reloaded, activate, scene_id)
+        activate = await self._reloaded_for(result, reloaded, activate)
         return result, storage_key, activate
 
     @staticmethod

@@ -16,7 +16,6 @@ from typing import Any, Literal, NoReturn, overload
 from ha_mcp._vendor.fastmcp import Context
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 
-from ..client.exceptions import HomeAssistantCommandError
 from ..client.rest_client import (
     HomeAssistantAPIError,
     HomeAssistantAuthError,
@@ -667,17 +666,15 @@ async def read_or_warn[T](
     """
     try:
         return await read
-    except HomeAssistantCommandError as err:
-        warnings.append(
-            f"Could not read {what}: {err} (Core code: {err.code or 'none'})"
-        )
+    except HomeAssistantError as err:
+        note_unread(warnings, what, err)
         return default
 
 
 def note_unread(warnings: list[str], what: str, err: Exception) -> None:
     """Add the error of a read the answer does without, as Home Assistant gave it."""
     code = getattr(err, "code", None)
-    reason = extract_structured_error_reason(err) or core_error_message(err)
+    reason = extract_structured_error_reason(err) or str(err)
     warnings.append(
         f"{what}: {reason or type(err).__name__}" + (f" ({code})" if code else "")
     )
