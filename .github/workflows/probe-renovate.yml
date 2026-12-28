@@ -1,0 +1,42 @@
+name: Probe - Renovate rule (fork only)
+permissions:
+  contents: read
+on:
+  push:
+    branches: ["probe/ha-2027.1-renovate"]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        rule: ["!tests/zwave_mock/**"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Extract and look up with the pinned engine
+        env:
+          RULE: ${{ matrix.rule }}
+        run: |
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          jq --arg r "$RULE" '(.packageRules[] | select(.enabled == false and .matchManagers == ["npm"]) | .matchFileNames) = [$r] | .enabledManagers = ["npm"]' renovate.json > r.json && mv r.json renovate.json
+          jq -c '.packageRules[:2]' renovate.json
+          # An older mock, so that there is an update to offer.
+          (cd tests/zwave_mock && npm install --package-lock-only --ignore-scripts --no-audit --no-fund --save-exact @zwave-js/server@3.12.0 zwave-js@15.33.0 @zwave-js/testing@15.33.0) || true
+          cat tests/zwave_mock/package.json
+          chmod -R a+rwX .
+          docker run --rm -v "$PWD:/repo" -w /repo -e LOG_LEVEL=debug -e LOG_FORMAT=json "ghcr.io/renovatebot/renovate:$engine" renovate --platform=local --dry-run=lookup 2>&1 | grep '^{' > out.log || true
+          echo "== package files"
+          jq -c 'select(.msg|test("packageFiles with updates"))|.config.npm[]|{packageFile, managerData: .managerData.npmLock, lockFiles, deps: [.deps[]|{depName, currentValue, skipReason, updates: [.updates[]?.newVersion]}]}' out.log | cut -c1-900
+          tail -3 out.log | cut -c1-400
+      - name: The repository's policy fixtures in the pinned engine
+        run: |
+          engine=$(sed -n 's/^ *renovate-version: \([0-9.]*\)$/\1/p' .github/workflows/renovate.yml)
+          git checkout -q -- .
+          run() { docker run --rm -v "$PWD:/source:ro" --entrypoint bash "ghcr.io/renovatebot/renovate:$engine" -c 'RENOVATE_TEST_ROOT=/usr/local/renovate node /source/tests/renovate/policy.mjs' 2>&1 | grep -vE "^(Unable|Pulling|[0-9a-f]+: )" | tail -4 | cut -c1-300; }
+          echo "== policy with the fix"; run
+          sed -i 's#"!tests/zwave_mock/\*\*"#"!tests/zwave_mock/package.json"#' renovate.json
+          echo "== policy with the old rule"; run
