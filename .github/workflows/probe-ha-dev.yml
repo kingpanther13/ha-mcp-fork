@@ -1,0 +1,113 @@
+name: Probe - HA 2027.1 dev (fork only)
+permissions:
+  contents: read
+  actions: read
+on:
+  push:
+    branches: ["probe/ha-2027.1-dev-units"]
+
+env:
+  PYTHON_VERSION: "3.14"
+  UV_CACHE_DIR: /tmp/.uv-cache
+  # renovate: datasource=docker depName=ghcr.io/home-assistant/home-assistant
+  HA_IMAGE_GHCR: "ghcr.io/home-assistant/home-assistant:2026.12.3"
+  # Disable Testcontainers' Ryuk reaper: it has been reported to leave
+  # zombie containers on GHA runners (see #366, Ilya0527 2026-05-18).
+  # The E2E fixture in tests/src/e2e/conftest.py relies instead on the
+  # enclosing ``with container:`` context manager — Python guarantees
+  # its ``__exit__`` fires on both normal and exception flows, so the
+  # Ryuk safety net is not needed for deterministic cleanup. Refs #366.
+  TESTCONTAINERS_RYUK_DISABLED: "true"
+
+jobs:
+  unit-tests-beta:
+    name: Unit Tests (HA 2027.1 dev, ${{ matrix.shard }})
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The same split as the stable unit job above.
+        shard: ["1/1"]
+    container:
+      # renovate: datasource=docker depName=ghcr.io/astral-sh/uv
+      image: ghcr.io/astral-sh/uv:0.13.13-python3.14-trixie-slim
+    timeout-minutes: 35
+
+    steps:
+    - name: Restore apt download cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: /var/cache/apt/archives
+        key: apt-trixie-git-jq-gpp-v1
+
+    - name: Install git, jq and g++
+      run: |
+        rm -f /etc/apt/apt.conf.d/docker-clean
+        echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' \
+          > /etc/apt/apt.conf.d/keep-downloaded
+        apt-get update -qq
+        apt-get install -y -qq git jq g++ >/dev/null
+
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      with:
+        persist-credentials: false
+        submodules: true
+
+    - name: Drop the probe workflow from the tree the tests read
+      run: rm .github/workflows/probe-ha-dev.yml
+
+    - name: Install Python dependencies with the nightly Core
+      id: install
+      env:
+        BETA_CORE: 2027.1.0b0
+      run: |
+        uv sync --all-extras --dev
+        uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE"
+        uv run --no-sync python scripts/sync_dev_integration_pins.py --installed-requirements > "$RUNNER_TEMP/dev-requirements.txt"
+        cat "$RUNNER_TEMP/dev-requirements.txt"
+        uv pip install "homeassistant==$BETA_CORE" "pytest-homeassistant==$BETA_CORE" -r "$RUNNER_TEMP/dev-requirements.txt"
+        uv run --no-sync python -c 'import os; from homeassistant.const import __version__ as v; assert v == os.environ["BETA_CORE"], v; print("Core under test:", v)'
+
+    - name: Set up Node.js
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+      with:
+        # Corepack is bundled only through Node 24; `corepack npm ci` enforces packageManager.
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: |
+          tests/js/package-lock.json
+          tests/zwave_mock/package-lock.json
+
+    - name: Install JS test dependencies (jsdom, esbuild)
+      run: cd tests/js && corepack npm ci
+
+    - name: Install the Z-Wave mock's packages (zwave-js)
+      run: cd tests/zwave_mock && npm ci --no-audit --no-fund
+
+    # --no-sync throughout: a plain `uv run` re-syncs the venv to the lock and
+    # would quietly test the stable Core again.
+    - name: Build the component for the beta Core tests
+      run: |
+        git config --global --add safe.directory "$GITHUB_WORKSPACE"
+        uv run --no-sync python scripts/bundle_component.py --check --archives build
+
+    - name: Install Chromium for viewport regression tests
+      env:
+        PLAYWRIGHT_BROWSERS_PATH: "0"
+      run: uv run --no-sync playwright install --with-deps chromium
+
+    - name: Run unit tests on the beta Core
+      env:
+        # Tells the pin-sync tests that the Core differs from the pin on purpose.
+        BETA_CORE: 2027.1.0b0
+        UNIT_TEST_SHARD: ${{ matrix.shard }}
+        PLAYWRIGHT_BROWSERS_PATH: "0"
+      run: uv run --no-sync pytest tests/src/unit/backup tests/src/unit/integrations/test_flow_snapshot_restore.py tests/src/unit/integrations/test_options_restore_reasons.py tests/src/unit/integrations/test_options_restore_review.py tests/src/unit/automation/test_automation_enabled_writes.py -n logical --tb=short -q -rf -o log_cli=false
+
+
+    - name: Type-check against the beta Core
+      if: success() || failure()
+      run: |
+        uv run --no-sync mypy src/ custom_components/ || true
+        uv run --no-sync mypy tests/src/unit/ tests/addon/ || true
