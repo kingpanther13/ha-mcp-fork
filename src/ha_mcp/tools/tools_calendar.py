@@ -23,6 +23,8 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
+from .component_advice import component_unusable_warning
+from .component_api import ask_component, get_component_caps
 from .core_refusals import raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
@@ -43,6 +45,10 @@ _THIS_AND_FUTURE = "THISANDFUTURE"
 _FIND_CALENDARS_HINT = (
     "Use ha_search(query='calendar', domain_filter='calendar') to find "
     "calendar entities"
+)
+
+_WITHOUT_WRITE_FLAGS = (
+    "the answer does not say whether the calendar can update and delete events"
 )
 
 # Core's calendar view gives no reason with these statuses.
@@ -261,8 +267,10 @@ class CalendarTools:
 
         Returns each event's summary, start, end, description and location,
         plus the uid, recurrence_id and rrule when the calendar provides them
-        (the edit and remove tools use uid and recurrence_id). To find calendar
-        entities, use ha_search(domain_filter='calendar').
+        (the edit and remove tools use uid and recurrence_id). With the
+        ha_mcp_tools component, can_update_events and can_delete_events tell
+        whether the calendar takes those edits. To find calendar entities, use
+        ha_search(domain_filter='calendar').
 
         EXAMPLES:
         - Next week (defaults): ha_config_get_calendar_events("calendar.family")
@@ -293,10 +301,18 @@ class CalendarTools:
             )
             events = response if isinstance(response, list) else []
             limited_events = events[:max_results]
+            writes = await ask_component(
+                self._client, "calendar_writes", entity_id=entity_id
+            )
+            if writes is None:
+                caps = await get_component_caps(self._client)
+                unread = component_unusable_warning(caps, _WITHOUT_WRITE_FLAGS)
+                writes = {"warnings": [unread]}
 
             return {
                 "success": True,
                 "entity_id": entity_id,
+                **writes,
                 "events": limited_events,
                 "count": len(limited_events),
                 "total_available": len(events),

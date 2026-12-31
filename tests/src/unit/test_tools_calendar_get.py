@@ -21,7 +21,13 @@ from ha_mcp.client.rest_client import HomeAssistantClient, HomeAssistantConnecti
 from ha_mcp.tools import tools_calendar
 from ha_mcp.tools.tools_calendar import CalendarTools
 
-from ._calendars import calendar_config_dir, local_calendar, write_event
+from ._calendars import (
+    NO_EVENTS,
+    calendar_config_dir,
+    local_calendar,
+    remote_calendar,
+    write_event,
+)
 from ._error_log_core import expired_token_client
 from ._ha_timezone import unresolvable_zone
 from ._module_clock import set_module_clock
@@ -57,6 +63,36 @@ async def test_the_default_window_is_the_next_seven_days(
     )
 
     assert [event["summary"] for event in listed["events"]] == ["Soon", "Late"]
+
+
+async def test_the_answer_says_which_edits_the_calendar_takes(
+    hass: HomeAssistant, component_core_client: HomeAssistantClient
+) -> None:
+    await local_calendar(hass, "Test")
+    await remote_calendar(hass, "Read only", NO_EVENTS)
+    read = CalendarTools(component_core_client).ha_config_get_calendar_events
+
+    editable = await read("calendar.test")
+    fixed = await read("calendar.read_only")
+
+    assert (editable["can_update_events"], editable["can_delete_events"]) == (
+        True,
+        True,
+    )
+    assert (fixed["can_update_events"], fixed["can_delete_events"]) == (False, False)
+
+
+async def test_without_the_component_the_events_come_with_a_warning(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    await local_calendar(hass, "Test")
+
+    listed = await CalendarTools(core_client).ha_config_get_calendar_events(
+        "calendar.test"
+    )
+
+    assert listed["events"] == []
+    assert "can update and delete events" in listed["warnings"][0]
 
 
 @pytest.mark.parametrize("given", ["start", "end"])
