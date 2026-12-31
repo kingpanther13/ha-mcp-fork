@@ -84,3 +84,25 @@ async def test_no_route_controls_a_device(
     assert error["error"]["code"] == "READ_ONLY_MODE"
     assert "llm_api" in error["error"]["message"]
     assert devices.calls == []
+
+
+@pytest.mark.usefixtures("devices")
+async def test_the_read_proxy_runs_no_writing_llm_tool_with_the_mode_off(
+    monkeypatch: pytest.MonkeyPatch, component_core_client: HomeAssistantClient
+) -> None:
+    """Clients approve the read proxy by itself, as its annotation says it only
+    reads; whether an LLM API tool does is known in the call alone."""
+    monkeypatch.setenv("HOMEASSISTANT_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("HOMEASSISTANT_TOKEN", "unused")
+    monkeypatch.setenv("ENABLE_TOOL_SEARCH", "true")
+    monkeypatch.setenv("ENABLE_STRICT_MANDATORY_BPS", "false")
+    server = build_server(monkeypatch, component_core_client)
+    sort = {"llm_api": "made_up", "tool": "sort", "data": {}}
+
+    read = await _call(server, "ha_call_read_tool", sort | {"tool": "count"})
+    written = await _call(server, "ha_call_read_tool", sort)
+    by_write_proxy = await _call(server, "ha_call_write_tool", sort)
+
+    assert not read.is_error, read
+    assert written.is_error, written
+    assert not by_write_proxy.is_error, by_write_proxy
