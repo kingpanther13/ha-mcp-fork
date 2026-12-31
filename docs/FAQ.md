@@ -871,6 +871,19 @@ entities are disabled or absent. The first reads the Z-Wave JS cache; the
 second asks the device for one full root parameter.
 See [parameter reads, freshness, and examples](zwave-parameter-reads.md).
 
+`ha_manage_radio(radio="lorawan", command="lorawan/devices/list")` lists the
+LoRaWAN devices the connected network servers report, with their latest radio
+data, also those Home Assistant has no device for.
+
+### Devices on the network, serial ports and the web server
+
+From Home Assistant 2027.1 and with `ha_mcp_tools`, `ha_get_system_health` also
+reads what Home Assistant's own tools say about these. Ask for a section in
+`include`: `dhcp_devices`, `ssdp_devices` and `zeroconf_services` (what Home
+Assistant has seen on the local network, set up or not), `serial_ports`,
+`network_adapters`, `http_config`, `ip_bans` and `webhooks` (without their
+secret IDs).
+
 ### Entity visibility filter (opt-in)
 
 By default the agent sees every entity. If auto-generated diagnostic or helper
