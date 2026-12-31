@@ -138,6 +138,7 @@ BLOCKED_WS_WRITE_COMMANDS: dict[str, str] = {
     # remove the dashboard itself.
     "lovelace/config/delete": "ha_config_set_dashboard",
     "ha_mcp_tools/dashboard_edit": "ha_config_set_dashboard",
+    "ha_mcp_tools/dashboard_view_edit": "ha_config_set_dashboard",
     "lovelace/dashboards/create": "ha_config_set_dashboard",
     "lovelace/dashboards/delete": "ha_config_delete_dashboard",
     "lovelace/dashboards/update": "ha_config_set_dashboard",
@@ -164,6 +165,9 @@ BLOCKED_WS_WRITE_COMMANDS: dict[str, str] = {
     "config/category_registry/create": "ha_config_set_category",
     "config/category_registry/delete": "ha_config_remove_category",
     "config/category_registry/update": "ha_config_set_category",
+    "ha_mcp_tools/config_editor": (
+        "ha_config_set_automation, ha_config_set_script or ha_config_set_scene"
+    ),
     # Written as given: the restore takes the safety backup and reads them back.
     "ha_mcp_tools/stored_entry_recreate": "ha_manage_backup",
     "ha_mcp_tools/stored_options_restore": "ha_manage_backup",
@@ -292,6 +296,15 @@ _POLICY_REFUSAL_SUGGESTIONS: list[str] = [
 ]
 
 
+def credential_refusal(what: str) -> WsRefusal:
+    """The refusal of ``what``, which manages users or credentials."""
+    return WsRefusal(
+        f"{what} is refused by policy: it mints, "
+        "lists or revokes credentials, manages users, or adds host SSH keys.",
+        list(_POLICY_REFUSAL_SUGGESTIONS),
+    )
+
+
 def component_service_refusal(rest_path: str) -> str | None:
     """Why a raw REST call to an ``ha_mcp_tools`` service is refused, or ``None``.
 
@@ -347,11 +360,7 @@ def raw_ws_refusal(
             [f"Use {tool} instead."],
         )
     if is_credential_ws_command(command, params):
-        return WsRefusal(
-            f"WebSocket command {command!r} is refused by policy: it mints, "
-            "lists or revokes credentials, manages users, or adds host SSH keys.",
-            list(_POLICY_REFUSAL_SUGGESTIONS),
-        )
+        return credential_refusal(f"WebSocket command {command!r}")
     return redacted_values_refusal(params)
 
 
@@ -395,10 +404,9 @@ def refuse_redacted_values(
 
 async def core_repairs(client: Any, *, include_ignored: bool) -> dict[str, Any] | None:
     """Core's own ``repairs__get_issues`` answer, called in process through the
-    component's ``llm_tool_call``: ``{"issues": [...], "warnings": [...]}`` with
-    the title and description Core translates and, for a statistics repair,
-    ``statistics_issue`` (``add_statistics_issues``), or ``{"error": text}`` for
-    what Core's tool raised. ``None`` when no component answers, as for
+    component's ``llm_tool_call``: ``{"issues": [...]}`` with the title and
+    description Core translates, or ``{"error": text}`` for what Core's tool
+    raised. ``None`` when no component answers, as for
     ``ask_component``; any other reply is ``component_failed``, which raises
     unless the legacy fallback is on, and then this is ``None`` too.
     """
@@ -415,10 +423,7 @@ async def core_repairs(client: Any, *, include_ignored: bool) -> dict[str, Any] 
         case None:
             return None
         case {"result": {"data": {"issues": list() as issues}, "error": False}}:
-            return {
-                "issues": issues,
-                "warnings": await add_statistics_issues(client, issues),
-            }
+            return {"issues": issues}
         case {"raised": {"error": kind, **rest}}:
             return {"error": str(rest.get("error_text", kind))}
     component_failed("ha_mcp_tools/llm_tool_call", "answered without Core's repairs")
@@ -450,28 +455,6 @@ async def core_config(client: Any) -> dict[str, Any] | None:
             raise HomeAssistantError(str(rest.get("error_text", kind)))
     component_failed("ha_mcp_tools/llm_tool_call", "answered without Core's config")
     return None
-
-
-async def add_statistics_issues(client: Any, issues: list[dict[str, Any]]) -> list[str]:
-    """Give each of Core's statistics repairs ``statistics_issue``: the
-    frontend's title, text and fixes for it, read through the component, which
-    knows Core's pattern for them, when any repair is listed.
-    Each fix is the ``ha_manage_logs`` call that sends the dialog's command.
-    Returns the warning of a frontend that lacks the dialogs; a component that
-    fails is the tool's error.
-    """
-    from .core_contract import statistics_issues
-
-    if not issues:
-        return []
-    listing = await statistics_issues(client, [i["issue_id"] for i in issues])
-    if listing["status"] != "available":
-        return [listing["reason"]]
-    for issue in issues:
-        if found := listing["issues"].get(issue["issue_id"]):
-            fixes = [{"tool": "ha_manage_logs", **fix} for fix in found["fixes"]]
-            issue["statistics_issue"] = found | {"fixes": fixes}
-    return []
 
 
 def filter_active_repairs(
