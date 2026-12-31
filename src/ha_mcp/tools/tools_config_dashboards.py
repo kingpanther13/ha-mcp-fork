@@ -2458,9 +2458,8 @@ class DashboardConfigTools:
             writes_config = (config, python_transform, patch) != (None, None, None)
             if overview_preferences is not None:
                 registry.check_overview_call(url_path, writes_config)
-            if url_path == "lovelace" and writes_config:
-                _, listed = await self._lookup_existing_dashboards(url_path, None)
-                await registry.refuse_unshown_default_write(self._client, listed)
+            if writes_config:
+                await self._check_default_dashboard_write(url_path)
 
             if action != "set" and (
                 set_default
@@ -2543,6 +2542,12 @@ class DashboardConfigTools:
             augment_error_dict_with_skill_content(error, bp_warnings=None)
             raise_tool_error(error)
             return None
+
+    async def _check_default_dashboard_write(self, url_path: str) -> None:
+        """Refuse a config for the default dashboard where none would show it."""
+        if url_path == "lovelace":
+            _, listed = await self._lookup_existing_dashboards(url_path, None)
+            await registry.refuse_unshown_default_write(self._client, listed)
 
     async def _resolve_set_dashboard_url_path(
         self, url_path: str, *, action: str = "set", literal: bool = False
