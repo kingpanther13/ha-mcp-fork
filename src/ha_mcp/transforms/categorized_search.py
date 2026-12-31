@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
@@ -893,14 +894,15 @@ class CategorizedSearchTransform(BM25SearchTransform):
             if not _admits(transform, category, name, arguments):
                 _raise_wrong_category_error(name, transform, proxy_name)
 
+            call = ctx.fastmcp.call_tool(name, arguments)
             if category == "read" and name in transform._write_tools:
                 from ..read_only import call_as_read
 
-                result = await call_as_read(ctx.fastmcp.call_tool(name, arguments))
-                if result is None:
-                    _raise_wrong_category_error(name, transform, proxy_name)
-            else:
-                result = await ctx.fastmcp.call_tool(name, arguments)
+                refuse = partial(
+                    _raise_wrong_category_error, name, transform, proxy_name
+                )
+                call = call_as_read(call, refuse)
+            result = await call
             if renames:
                 add_stale_list_warning(result, renames)
             return result

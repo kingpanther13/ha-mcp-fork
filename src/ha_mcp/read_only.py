@@ -80,9 +80,9 @@ def read_only_request() -> Iterator[None]:
         _request_read_only.reset(token)
 
 
-async def call_as_read[T](call: Awaitable[T]) -> T | None:
-    """A mixed tool's call through the read proxy, or ``None`` when it turned
-    out to write: some of them know that only in the call."""
+async def call_as_read[T](call: Awaitable[T], refuse: Callable[[], NoReturn]) -> T:
+    """A mixed tool's call through the read proxy; ``refuse`` answers one that
+    turns out to write, which some of them know only in the call."""
     if is_read_only():
         return await call
     try:
@@ -91,7 +91,7 @@ async def call_as_read[T](call: Awaitable[T]) -> T | None:
     except ToolError as refused:
         if tool_error_code(refused) != ErrorCode.READ_ONLY_MODE:
             raise
-        return None
+        refuse()
 
 
 def read_only_remedy_hint() -> str:
