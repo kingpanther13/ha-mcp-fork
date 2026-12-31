@@ -261,7 +261,8 @@ class OverviewMixin(SearchToolsBase):
         With the component they are Core's own ``repairs__get_issues`` answer,
         whole: Core leaves the dismissed ("ignored") ones out unless asked for
         and translates each title and description; a statistics repair also gets
-        the frontend's ``statistics_issue``. Without it, a frozen route,
+        Core's validation of its statistic (``statistics_issues``). Without it, a
+        frozen route,
         they are Core's ``repairs/list_issues`` rows without the texts and a
         warning says so; the dismissed ones are left out unless asked for, as
         on the Repairs page, and ``dismissed_repair_count`` counts them. A
@@ -368,8 +369,7 @@ class OverviewMixin(SearchToolsBase):
         ``None`` fetches the entity data from Core. System info (REST
         ``/api/config``, also the summary's version) and notifications are read
         from Core either way, the repairs through ``core_repairs``. The URLs in
-        use (``core_config``), the repairs' ``statistics_issue``
-        (``statistics_issues``), ``ai_insights`` and ``home_summaries``
+        use (``core_config``), ``ai_insights`` and ``home_summaries``
         (``overview_insights``) need the component. Each is read only when
         ``fields=`` asks for its keys.
         """
