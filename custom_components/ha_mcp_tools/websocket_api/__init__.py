@@ -142,6 +142,11 @@ server uses them only when the component's version equals its own.
   Core but ha-mcp's own, as the connection's user, and returns Core's
   ``ToolResult`` whole. ``read_only`` refuses a tool Core does not annotate as
   read-only. See ``core_tool.py``.
+* ``ha_mcp_tools/core_tools`` — several calls of the tools of Core's Home
+  Assistant LLM API, each with its own answer, refusal or word that the tool is
+  missing. See ``core_reads.py``.
+* ``ha_mcp_tools/calendar_writes`` — whether a calendar can update and delete
+  events. See ``core_reads.py``.
 * ``ha_mcp_tools/update_entities`` — every update state, restored ones
   included, with its integration, the names of its ``UpdateEntityFeature``
   flags and, for a loaded hassio entity, the kind its Core class gives it,
@@ -372,6 +377,7 @@ from .. import (
     core_contract,
     core_log_records,
     core_log_window,
+    core_reads,
     core_tool,
     dashboard_cards_ws,
     dashboard_view,
@@ -444,6 +450,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     core_contract,
     core_log_records,
     core_log_window,
+    core_reads,
     core_tool,
     dashboard_cards_ws,
     dashboard_view,

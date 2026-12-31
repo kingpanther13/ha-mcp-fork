@@ -362,6 +362,8 @@ RADIO_READS = frozenset(
         "matter/subscribe_network_topology",
         "thread/list_datasets",
         "otbr/info",
+        "lorawan/devices/list",
+        "lorawan/devices/subscribe",
     }
 )
 
@@ -428,7 +430,7 @@ READ_ONLY_EXEMPT_TOOLS: dict[str, ReadOnlyExemption] = {
         "parameter reads, statistics streams and zwave_js.ping, ZHA device, "
         "group, network settings and cluster reads, Matter node diagnostics, "
         "ping and topology, the Thread datasets and border routers "
-        "('otbr/info')",
+        "('otbr/info'), and the LoRaWAN devices",
     ),
     # Update listing/details exist only here — ha_get_updates was merged
     # into this tool (issue #1726), so hiding it would remove the read
