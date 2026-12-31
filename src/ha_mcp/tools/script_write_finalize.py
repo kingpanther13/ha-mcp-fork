@@ -50,6 +50,8 @@ async def finalize_script_write(
     category: str | None,
 ) -> None:
     """Resolve the saved script's entity, wait for it and apply a category."""
+    if not wait and not category:
+        return
     entity_id = result.get("entity_id") or await post_write_entity(
         client,
         result["script_id"],
