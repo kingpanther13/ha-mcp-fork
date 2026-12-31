@@ -799,6 +799,7 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             resolved_id,
             config_hash,
             activate,
+            read_back=True,
         )
 
         await self._finish_scene_write(result, resolved_id, wait, category, activate)

@@ -22,10 +22,14 @@ async def _save_over_rest(
             config, scene_id, resolved_id=key
         )
         reloaded = await wait_for_reload()
-    warnings: list[str] = []
     # With the component, Core's scene schema refused such a body unwritten.
-    if component_absent(client):
-        warnings += not_one_scene_warnings(config, key)
+    if component_absent(client) and (warnings := not_one_scene_warnings(config, key)):
+        result["warnings"] = warnings
+    return result, bool(reloaded)
+
+
+async def _read_back(client: Any, key: str, result: dict[str, Any]) -> None:
+    warnings: list[str] = result.pop("warnings", [])
     stored = await read_or_warn(
         read_stored(client, "scene", key),
         None,
@@ -36,7 +40,6 @@ async def _save_over_rest(
     result["config_hash"] = stored.version if stored else None
     if warnings:
         result["warnings"] = warnings
-    return result, bool(reloaded)
 
 
 async def save_scene(
@@ -46,6 +49,8 @@ async def save_scene(
     key: str,
     version: str | None,
     activate: bool,
+    *,
+    read_back: bool = False,
 ) -> tuple[dict[str, Any], bool]:
     """Save ``config`` under ``key``, over ``version`` alone when one is given,
     through Core's editor or else its REST API. ``scene_id`` names a scene
@@ -53,17 +58,20 @@ async def save_scene(
 
     Returns the result and whether to activate the scene: before the reload the
     save started, it would still set its previous states, so without that
-    reload's end the scenes are reloaded here.
+    reload's end the scenes are reloaded here. The editor answers with the new
+    ``config_hash``; the REST API costs another read for it (``read_back``).
     """
     config.setdefault("name", scene_id.removeprefix("scene."))
     saved = await save_stored(client, "scene", key, config, version)
-    if saved is None:
+    if saved is not None:
+        result = {"scene_id": key, "config_hash": saved.version}
+        reloaded = saved.reloaded
+    else:
         result, reloaded = await _save_over_rest(
             client, config, scene_id, key, activate
         )
-    else:
-        result = {"scene_id": key, "config_hash": saved.version}
-        reloaded = saved.reloaded
+        if read_back:
+            await _read_back(client, key, result)
     if activate and not reloaded:
         try:
             await client.call_service("scene", "reload")
