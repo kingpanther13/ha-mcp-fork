@@ -21,13 +21,14 @@ async def save_script(
     without an alias."""
     config.setdefault("alias", script_id.removeprefix("script."))
     saved = await save_stored(client, "script", key, config, version)
+    result: dict[str, Any] = {"script_id": key}
     if saved is not None:
-        result: dict[str, Any] = {"script_id": key, "config_hash": saved.version}
+        result["config_hash"] = saved.version
         if saved.entity_id:
             result["entity_id"] = saved.entity_id
         saved.warn_not_loaded(result)
         return result
-    result = await client.upsert_script_config(config, script_id, resolved_id=key)
+    result |= await client.upsert_script_config(config, script_id, resolved_id=key)
     warnings: list[str] = []
     stored = await read_or_warn(
         read_stored(client, "script", key),

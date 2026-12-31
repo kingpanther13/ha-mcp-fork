@@ -85,12 +85,6 @@ class RadioTools:
                 out["entries"][domain] = entries.rows
                 if entries.warnings:
                     out.setdefault("warnings", []).extend(entries.warnings)
-            if domain == "lorawan" and not out["entries"][domain]:
-                # Its network servers are entries of other integrations.
-                out["hint"] = (
-                    "HA-MCP hint: command='lorawan/devices/list' returns the "
-                    "connected network servers and their devices"
-                )
             if domain in services:
                 out["services"][domain] = services[domain]
             listing = await list_ws_commands(self._client, domain)
@@ -212,7 +206,8 @@ class RadioTools:
         zha.remove). Core validates each call against the command's schema
         and answers with its own error text. The listing needs the ha_mcp_tools
         component for the commands, and also gives each integration's services
-        and config entries. Controller commands take the entry_id from the
+        and config entries (LoRaWAN has none: lorawan/devices/list names its
+        network servers). Controller commands take the entry_id from the
         listing in data; the tool does not fill it in. ha_get_device gives a
         Zigbee device's ieee.
 

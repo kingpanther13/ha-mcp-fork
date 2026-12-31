@@ -16,11 +16,12 @@ from typing import Annotated, Any, NamedTuple, NoReturn
 from pydantic import Field
 
 from ..client.exceptions import ConfigRejected
-from ..client.rest_client import HomeAssistantAPIError
+from ..client.rest_client import HomeAssistantAPIError, HomeAssistantError
 from ..errors import ErrorCode, create_error_response
 from ..utils.config_hash import compute_config_hash
 from .component_advice import raise_component_unusable
 from .component_api import ask_component, component_serves, write_through_component
+from .core_refusals import failure_warning
 from .helpers import raise_tool_error
 
 _COMMAND = "config_editor"
@@ -50,15 +51,15 @@ class SavedItem(NamedTuple):
     started has ended, so the item's entity is the one it describes."""
 
     version: str | None
-    reload_error: str | None
+    reload_error: HomeAssistantError | None
     entity_id: str | None
 
     def warn_not_loaded(self, result: dict[str, Any]) -> None:
-        """Say in ``result`` that Home Assistant still runs what it had loaded."""
+        """Pass on why Home Assistant still runs what it had loaded."""
         if self.reload_error is not None:
-            result.setdefault("warnings", []).append(
-                f"Saved, but Home Assistant has not loaded it: {self.reload_error}"
-            )
+            what = "Saved, but Home Assistant has not loaded it"
+            warning = failure_warning(what, self.reload_error)
+            result.setdefault("warnings", []).append(warning)
 
 
 async def _rest_item(client: Any, domain: str, key: str) -> StoredItem | None:
@@ -124,10 +125,10 @@ async def save_stored(
         raise ConfigRejected(reply["invalid_key"], key_refused=True)
     if "invalid" in reply:
         raise ConfigRejected(reply["invalid"], reply["errors"])
-    saved = reply["saved"]
+    saved, problem = reply["saved"], reply["reload_error"]
     return SavedItem(
         saved["config_version"] if saved else None,
-        reply["reload_error"],
+        HomeAssistantError(problem) if problem else None,
         reply["entity_id"],
     )
 
