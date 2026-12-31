@@ -40,6 +40,7 @@ from ..utilities.assertions import (
     tool_error_to_result,
 )
 from ..utilities.cleanup import CleanupSteps
+from ..utilities.topology import component_surface_available
 
 
 async def _expect_read_only_blocked(
@@ -302,6 +303,24 @@ async def test_exempt_tool_read_action_works(readonly_mcp):
     )
     body = parse_mcp_result(result)
     assert body.get("success") is True, body
+
+
+@pytest.mark.asyncio
+async def test_assist_control_is_blocked_and_the_llm_apis_are_not(readonly_mcp):
+    client, _server = readonly_mcp
+    await _expect_read_only_blocked(
+        client,
+        "ha_call_assist",
+        {"tool": "intent__HassTurnOn", "data": {"name": "light.bed_light"}},
+    )
+    if component_surface_available():
+        render = {
+            "llm_api": "homeassistant",
+            "tool": "homeassistant__render_template",
+            "data": {"template": "{{ 6 * 7 }}"},
+        }
+        body = parse_mcp_result(await client.call_tool("ha_call_assist", render))
+        assert "42" in str(body["result"]), body
 
 
 @pytest.mark.asyncio
