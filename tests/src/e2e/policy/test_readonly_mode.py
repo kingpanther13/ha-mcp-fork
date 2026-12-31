@@ -211,6 +211,7 @@ async def test_write_tools_hidden_exempt_and_read_tools_listed(readonly_mcp):
         "ha_search",
         "ha_manage_backup",
         "ha_manage_pipeline",
+        "ha_call_assist",
         "ha_manage_energy_prefs",
         "ha_manage_radio",
     ):

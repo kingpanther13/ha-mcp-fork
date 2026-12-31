@@ -217,9 +217,14 @@ PIPELINE_READS = frozenset(
 
 #: What Read Only Mode leaves of ha_manage_pipeline.
 PIPELINE_ALLOWED = (
-    "listing (no command), Assist's read commands, such as "
-    "'assist_pipeline/pipeline/list', and the LLM API tools Home Assistant "
-    "annotates as read-only"
+    "listing (no command) and Assist's read commands, such as "
+    "'assist_pipeline/pipeline/list'"
+)
+
+#: What Read Only Mode leaves of ha_call_assist.
+ASSIST_ALLOWED = (
+    "listing the tools and the LLM APIs (no tool or data), and with llm_api "
+    "describing its tools and calling those Home Assistant annotates as read-only"
 )
 
 
@@ -231,13 +236,15 @@ def _command_write(args: dict[str, Any], reads: frozenset[str]) -> str | None:
     return f"command={command!r}"
 
 
-def _pipeline_write(args: dict[str, Any]) -> str | None:
+def _assist_write(args: dict[str, Any]) -> str | None:
     """An LLM API tool (``llm_api``) is judged in the call: the tool sends it
     with Read Only Mode named, and the component refuses one Core does not
-    annotate as read-only."""
+    annotate as read-only. Every other tool controls devices."""
     if args.get("llm_api") is not None:
         return None
-    return _command_write(args, reads=PIPELINE_READS)
+    if args.get("tool") is None and args.get("data") is None:
+        return None
+    return f"tool={args.get('tool')!r}"
 
 
 def _security_policy_write(args: dict[str, Any]) -> str | None:
@@ -372,8 +379,8 @@ WS_READS = RADIO_READS | PIPELINE_READS
 
 # Mixed read/write tools whose read surface has no pure-read duplicate
 # (verified per tool: ha_get_app cannot proxy-read addon-internal
-# APIs; energy prefs and assist pipelines are reachable only through
-# these tools; edit-backup listing exists nowhere else; the saved-tools
+# APIs; energy prefs, assist pipelines and Core's LLM APIs are reachable only
+# through these tools; edit-backup listing exists nowhere else; the saved-tools
 # cache is only listable here; most of ha_manage_radio's reads (RADIO_READS)
 # have no pure-read duplicate elsewhere, while its node and network status
 # reads overlap ha_get_device / ha_get_system_health but stay reachable here
@@ -414,9 +421,10 @@ READ_ONLY_EXEMPT_TOOLS: dict[str, ReadOnlyExemption] = {
         "previews (mode='set', dry_run=true)",
     ),
     "ha_manage_pipeline": ReadOnlyExemption(
-        _pipeline_write,
+        partial(_command_write, reads=PIPELINE_READS),
         PIPELINE_ALLOWED,
     ),
+    "ha_call_assist": ReadOnlyExemption(_assist_write, ASSIST_ALLOWED),
     "ha_manage_custom_tool": ReadOnlyExemption(
         _custom_tool_write,
         "listing saved tools (list_saved=True)",

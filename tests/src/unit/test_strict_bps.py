@@ -124,13 +124,17 @@ GENERIC_RUNS: dict[str, dict[str, Any]] = {
         "service": "trigger",
         "entity_id": "automation.strict",
     },
-    "ha_manage_pipeline": {
+    "ha_call_assist": {
         "llm_api": "homeassistant",
-        "command": "homeassistant__call_action",
+        "tool": "homeassistant__call_action",
         "data": {
             "action": "automation.trigger",
             "target": {"entity_id": "automation.strict"},
         },
+    },
+    "ha_manage_pipeline": {
+        "command": "conversation/process",
+        "data": {"text": "run the strict automation"},
     },
 }
 
@@ -736,7 +740,7 @@ class TestTheGenericTools:
     """#3517: an agent without the key ran an automation with
     ``automation.trigger`` instead of reading the guide."""
 
-    @pytest.mark.parametrize("tool", GENERIC_RUNS)
+    @pytest.mark.parametrize("tool", ["ha_call_service", "ha_call_assist"])
     async def test_running_an_automation_through_a_generic_tool_needs_the_key(
         self, hass: HomeAssistant, strict_server: Server, tool: str
     ) -> None:
@@ -751,6 +755,16 @@ class TestTheGenericTools:
         assert not result.is_error, result
         assert _last_run(hass) is not None
 
+    async def test_assists_own_device_control_needs_no_key(
+        self, strict_server: Server
+    ) -> None:
+        """It reaches no automation, so it was never gated."""
+        result = await _call(
+            strict_server, "ha_call_assist", {"tool": "intent__HassTurnOn"}
+        )
+
+        assert "BPS_ACKNOWLEDGMENT_REQUIRED" not in str(result)
+
     async def test_tools_the_operator_took_out_need_no_key_and_the_rest_do(
         self,
         hass: HomeAssistant,
@@ -759,7 +773,8 @@ class TestTheGenericTools:
     ) -> None:
         # The space is how the app's free-text option is written by hand.
         monkeypatch.setenv(
-            "STRICT_BPS_UNGATED_TOOLS", "ha_manage_pipeline, ha_call_service"
+            "STRICT_BPS_UNGATED_TOOLS",
+            "ha_manage_pipeline, ha_call_service,ha_call_assist",
         )
         reset_global_settings()
         assert await async_setup_component(hass, "homeassistant", {})

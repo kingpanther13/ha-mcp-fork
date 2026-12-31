@@ -431,7 +431,7 @@ omitted:
   - reason: "ha_manage_hacs(action='connect_github') signs in through the Marketplace entry's reconfigure flow."
     commands:
       - marketplace/github/connect
-  - reason: "ha_manage_pipeline lists the LLM APIs through the component."
+  - reason: "ha_call_assist lists the LLM APIs through the component."
     commands:
       - llm/api/list
   - reason: "Guesses the home's location and units from its public IP address, to fill in the settings form; ha_set_zone and config/core/update take the real values."
