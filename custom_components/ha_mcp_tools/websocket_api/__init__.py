@@ -88,6 +88,9 @@ server uses them only when the component's version equals its own.
 * ``ha_mcp_tools/entity_aliases`` — Core's own names for a set of entity_ids
   (``er.async_get_entity_aliases``), which the statistics listing's query
   matches.
+* ``ha_mcp_tools/dashboard_edit`` and ``ha_mcp_tools/dashboard_view_edit`` — save
+  a whole dashboard, or one view with Core's own tools. See ``dashboard_edit.py``
+  and ``dashboard_view.py``.
 * ``ha_mcp_tools/dashboards`` — Lovelace dashboards read in-process, four modes.
   ``list`` returns each dashboard's ``LovelaceConfig.config`` as Core's
   ``lovelace/dashboards/list`` sends it, with an additive per-row ``mode`` so the
@@ -114,6 +117,9 @@ server uses them only when the component's version equals its own.
   automation's or, with ``domain: "script"``, a
   script's registry row, validation repair issue and references (``lookup``).
   See ``automation_config.py``.
+* ``ha_mcp_tools/config_editor`` — a stored automation, script or scene read,
+  saved or deleted through Core's own config editor, which checks the version
+  the caller read and writes under one lock. See ``config_editor.py``.
 * ``ha_mcp_tools/config_references`` — a proposed automation, script or scene
   validated by Core, its references collected by Core's own helpers and
   checked against Core's registries, and each entity target put to Core's
@@ -137,8 +143,12 @@ server uses them only when the component's version equals its own.
   their arguments and answers passed through. See ``core_tool.py``.
 * ``ha_mcp_tools/llm_tool_call`` — calls a tool of any LLM API registered in
   Core but ha-mcp's own, as the connection's user, and returns Core's
-  ``ToolResult`` whole. ``read_only`` refuses a tool Core does not annotate as
-  read-only. See ``core_tool.py``.
+  ``ToolResult`` whole. It refuses the tools that manage users and tokens, and
+  with ``read_only`` a tool Core does not annotate as read-only. See
+  ``core_tool.py``.
+* ``ha_mcp_tools/core_tools`` — several calls of the tools of Core's Home
+  Assistant LLM API, each with its own answer, refusal or word that the tool is
+  missing. It refuses the same user and token tools. See ``core_reads.py``.
 * ``ha_mcp_tools/update_entities`` — every update state, restored ones
   included, with its integration, the names of its ``UpdateEntityFeature``
   flags and, for a loaded hassio entity, the kind its Core class gives it,
@@ -165,9 +175,9 @@ server uses them only when the component's version equals its own.
 * ``ha_mcp_tools/scene_config`` — a loaded scene's config from Core's own
   ``scene__get_config`` tool, secrets redacted: Core's config API reads only the
   scenes stored in ``scenes.yaml``. See ``scene_editor.py``.
-* ``ha_mcp_tools/scene_ignored_domains`` — the domains the scene editor leaves
-  out of a picked device's entities, read from the installed frontend build,
-  the only place the list exists. See ``scene_editor.py``.
+* ``ha_mcp_tools/scene_device_entities`` — the entities of a device a scene can
+  hold: those Core's target expansion gives for it, in a domain Core restores
+  (a ``reproduce_state`` platform). See ``scene_editor.py``.
 * ``ha_mcp_tools/config_keys`` — the top-level keys an automation or script
   config takes, read from Core's schema for the domain and the blueprint
   instance fields. See ``config_keys.py``.
@@ -181,10 +191,6 @@ server uses them only when the component's version equals its own.
   frontend's own rules on Core's states, services and registries, without the
   entities an optional ``visibility`` wire hides. Read only. See
   ``overview_insights.py``.
-* ``ha_mcp_tools/statistics_issues`` — for Core's sensor statistics repairs,
-  the Statistics tab's issue text and the title, text and fixes of the
-  statistics dialog the Repairs page opens, from the installed build. Read
-  only. See ``statistics_issues.py``.
 * ``ha_mcp_tools/theme_values`` — Core's theme name for "no theme", which
   ``frontend.set_theme`` takes and no Core command names. Read only. See
   ``theme_values.py``.
@@ -361,6 +367,7 @@ from .. import (
     backup_agents,
     blueprint_checks,
     blueprint_take_control,
+    config_editor,
     config_entry_health,
     config_file_items,
     config_keys,
@@ -368,8 +375,10 @@ from .. import (
     core_contract,
     core_log_records,
     core_log_window,
+    core_reads,
     core_tool,
     dashboard_cards_ws,
+    dashboard_view,
     energy_suggestions,
     entity_restore,
     entity_settings,
@@ -386,7 +395,6 @@ from .. import (
     overview_insights,
     recorder_status,
     scene_editor,
-    statistics_issues,
     stored_config,
     supervisor_log,
     system_log_entries,
@@ -430,6 +438,7 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     blueprint_take_control,
     call_event,
     call_service,
+    config_editor,
     config_entries,
     config_entry_health,
     config_file_items,
@@ -438,8 +447,10 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     core_contract,
     core_log_records,
     core_log_window,
+    core_reads,
     core_tool,
     dashboard_cards_ws,
+    dashboard_view,
     dashboards,
     energy_suggestions,
     entity_restore,
@@ -464,7 +475,6 @@ FEATURE_MODULES: tuple[ModuleType, ...] = (
     scene_editor,
     search,
     services,
-    statistics_issues,
     stored_config,
     supervisor_log,
     system,
