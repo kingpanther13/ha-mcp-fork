@@ -269,8 +269,11 @@ class CalendarTools:
         (the edit and remove tools use uid and recurrence_id). From Home
         Assistant 2027.1, with the ha_mcp_tools component, the events come from
         Home Assistant's own calendar tool, and can_update_events and
-        can_delete_events tell whether the calendar takes those edits. To find
-        calendar entities, use ha_search(domain_filter='calendar').
+        can_delete_events tell whether the calendar takes those edits. That tool
+        returns only part of a window with many events and then sets truncated
+        (total_available counts what it returned): call again with start at
+        the last event's start. To find calendar entities, use
+        ha_search(domain_filter='calendar').
 
         EXAMPLES:
         - Next week (defaults): ha_config_get_calendar_events("calendar.family")

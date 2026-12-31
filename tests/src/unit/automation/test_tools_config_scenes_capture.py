@@ -501,6 +501,35 @@ class TestDeviceCapture:
         assert saved["captured_devices"] == {lamp: ["light.lamp"]}
         assert "hint" not in saved
 
+    async def test_a_device_gives_its_child_devices_entities_too(
+        self,
+        hass: HomeAssistant,
+        entity_registry: er.EntityRegistry,
+        tools: ConfigSceneTools,
+    ) -> None:
+        """An action on a device reaches its child devices, so a capture of the
+        device holds their entities as well."""
+        lamp = _lamp(hass, entity_registry)
+        [entry] = hass.config_entries.async_entries("test")
+        child = dr.async_get(hass).async_get_or_create_child(
+            config_entry_id=entry.entry_id,
+            identifiers={("test", "lamp_socket")},
+            parent_device_id=lamp,
+        )
+        entity_registry.async_get_or_create(
+            "switch", "test", "socket", suggested_object_id="socket", device_id=child.id
+        )
+        hass.states.async_set("switch.socket", "on")
+
+        saved = await tools.ha_config_set_scene(
+            scene_id="movie",
+            config={"name": "Movie"},
+            capture_devices=[lamp],
+            wait=False,
+        )
+
+        assert saved["captured_devices"] == {lamp: ["light.lamp", "switch.socket"]}
+
     async def test_an_entity_also_picked_on_its_own_is_entity_only(
         self,
         hass: HomeAssistant,

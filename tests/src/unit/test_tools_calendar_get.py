@@ -95,6 +95,32 @@ async def test_the_answer_says_which_edits_the_calendar_takes(
 
 
 @since_2027_1
+async def test_a_window_core_cuts_short_is_read_on_from_its_last_event(
+    hass: HomeAssistant,
+    component_core_client: HomeAssistantClient,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Core's tool returns only part of a window with many events and says so;
+    a call that starts at the last event returned reaches the later ones."""
+    await set_up_core_apis(hass)
+    await local_calendar(hass, "Test")
+    now = dt_util.now()
+    first = now.replace(tzinfo=None) + dt.timedelta(hours=1)
+    ws = await hass_ws_client(hass)
+    await write_event(ws, "calendar.test", "Daily", first, rrule="FREQ=DAILY")
+    read = CalendarTools(component_core_client).ha_config_get_calendar_events
+    end = (now + dt.timedelta(days=200)).isoformat()
+
+    cut = await read("calendar.test", start=now.isoformat(), end=end, max_results=500)
+    last = cut["events"][-1]["start"]
+    rest = await read("calendar.test", start=last, end=end, max_results=500)
+
+    assert cut["truncated"] is True
+    assert len(cut["events"]) < 200
+    assert rest["events"][-1]["start"] > last
+
+
+@since_2027_1
 async def test_a_calendar_core_does_not_have_is_refused_in_cores_words(
     hass: HomeAssistant, component_core_client: HomeAssistantClient
 ) -> None:
