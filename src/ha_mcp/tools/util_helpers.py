@@ -292,6 +292,16 @@ _POLICY_REFUSAL_SUGGESTIONS: list[str] = [
 ]
 
 
+def credential_refusal(what: str, parameter: str = "ws_command") -> WsRefusal:
+    """The refusal of ``what``, which manages users or credentials."""
+    return WsRefusal(
+        f"{what} is refused by policy: it mints, "
+        "lists or revokes credentials, manages users, or adds host SSH keys.",
+        list(_POLICY_REFUSAL_SUGGESTIONS),
+        parameter,
+    )
+
+
 def component_service_refusal(rest_path: str) -> str | None:
     """Why a raw REST call to an ``ha_mcp_tools`` service is refused, or ``None``.
 
@@ -347,11 +357,7 @@ def raw_ws_refusal(
             [f"Use {tool} instead."],
         )
     if is_credential_ws_command(command, params):
-        return WsRefusal(
-            f"WebSocket command {command!r} is refused by policy: it mints, "
-            "lists or revokes credentials, manages users, or adds host SSH keys.",
-            list(_POLICY_REFUSAL_SUGGESTIONS),
-        )
+        return credential_refusal(f"WebSocket command {command!r}")
     return redacted_values_refusal(params)
 
 
