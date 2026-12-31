@@ -79,13 +79,6 @@ class TestCalendarEvents:
             assert isinstance(data["can_delete_events"], bool)
 
         logger.info(f"Retrieved {data['count']} event(s) from {calendar_entity}")
-        logger.info(f"Time range: {data['time_range']}")
-
-        # Validate event structure if events exist
-        for event in data["events"]:
-            logger.info(f"  - Event: {event.get('summary', 'Untitled')}")
-
-        logger.info("ha_config_get_calendar_events default range test completed")
 
     async def test_get_calendar_events_custom_range(self, mcp_client):
         """
