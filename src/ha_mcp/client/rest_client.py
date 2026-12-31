@@ -163,6 +163,34 @@ class SceneStorageConfigNotFoundError(HomeAssistantAPIError):
         super().__init__(msg, status_code=404)
 
 
+def automation_body(
+    config: dict[str, Any], unique_id: str, *, new: bool = False
+) -> dict[str, Any]:
+    """The config with its storage key as ``id``. One that holds another id is
+    refused: Core stores by the inner id, so the write would overwrite the
+    automation that has it (#1404)."""
+    config_id = config.get("id")
+    if config_id is None or str(config_id) == str(unique_id):
+        return config if "id" in config else {**config, "id": unique_id}
+    if new:
+        raise HomeAssistantAPIError(
+            "Cannot create automation with explicit config['id']="
+            f"{config_id!r}: Home Assistant stores by the inner id, "
+            "which would silently overwrite an existing automation. "
+            "Omit 'id' from config to auto-generate, or pass entity_id "
+            "to update an existing automation.",
+            status_code=400,
+        )
+    raise HomeAssistantAPIError(
+        f"Mismatched automation id: the target's config id is "
+        f"{unique_id!r}, but config['id']={config_id!r}. "
+        "Refusing to write to prevent overwriting the wrong automation. "
+        f"Remove 'id' from config or set it to the target's config id "
+        f"({unique_id!r}).",
+        status_code=400,
+    )
+
+
 class HomeAssistantClient:
     """Authenticated HTTP client for Home Assistant API."""
 
@@ -1196,9 +1224,7 @@ class HomeAssistantClient:
         Args:
             config: Automation configuration dictionary, sent as given
             identifier: Optional automation entity_id or config id (None = create new)
-            _resolved: When True, ``identifier`` is already the config id (the
-                caller resolved it), so the entity_id lookup is skipped. The
-                #1404 config-id mismatch guard below still applies.
+            _resolved: ``identifier`` is the config id; skip the entity_id lookup.
             wait_for_entity: Poll for the entity the write registers, as a
                 creation does, and report it as ``entity_id``.
 
@@ -1217,33 +1243,7 @@ class HomeAssistantClient:
                 else await self._resolve_automation_id(identifier)
             )
 
-        # Reject mismatch between resolved storage key and inner ``config["id"]``.
-        # HA stores by the inner id field even though the URL carries one too —
-        # a divergence silently overwrites the automation whose unique_id matches
-        # the inner id, while reporting success for the URL target (#1404).
-        config_id = config.get("id")
-        if config_id is not None and str(config_id) != str(unique_id):
-            if identifier is None:
-                raise HomeAssistantAPIError(
-                    "Cannot create automation with explicit config['id']="
-                    f"{config_id!r}: Home Assistant stores by the inner id, "
-                    "which would silently overwrite an existing automation. "
-                    "Omit 'id' from config to auto-generate, or pass entity_id "
-                    "to update an existing automation.",
-                    status_code=400,
-                )
-            raise HomeAssistantAPIError(
-                f"Mismatched automation id: the target's config id is "
-                f"{unique_id!r}, but config['id']={config_id!r}. "
-                "Refusing to write to prevent overwriting the wrong automation. "
-                f"Remove 'id' from config or set it to the target's config id "
-                f"({unique_id!r}).",
-                status_code=400,
-            )
-
-        # Core stores by the body's id, so it carries the target's.
-        if unique_id and "id" not in config:
-            config = {**config, "id": unique_id}
+        config = automation_body(config, unique_id, new=identifier is None)
 
         try:
             response = await self._request(
@@ -1871,28 +1871,26 @@ class HomeAssistantClient:
         self,
         scene_id: str,
         resolved_id: str,
-        resolution: SceneResolution | None,
+        resolution: SceneResolution,
     ) -> NoReturn:
         """Translate a scene config-API 404 into the right exception.
 
         A ``registry_hit``, or a state (:meth:`_scene_state_exists`) on a miss
         that is no ``leftover``, is a scene without editable storage config
         (:class:`SceneStorageConfigNotFoundError`, issue #1971); else the 404 is
-        a missing scene. ``resolution`` None (the ``_resolved`` re-fetch) skips
-        the state check: a 404 there is a disappearance.
+        a missing scene.
         """
-        if resolution is not None:
-            if resolution.registry_hit:
-                raise SceneStorageConfigNotFoundError(
-                    resolution.entity_id or scene_id,
-                    platform=resolution.platform,
-                    storage_key=resolved_id,
-                    disabled=resolution.disabled,
-                )
-            if not resolution.leftover and await self._scene_state_exists(resolved_id):
-                raise SceneStorageConfigNotFoundError(
-                    scene_id, platform=None, storage_key=resolved_id
-                )
+        if resolution.registry_hit:
+            raise SceneStorageConfigNotFoundError(
+                resolution.entity_id or scene_id,
+                platform=resolution.platform,
+                storage_key=resolved_id,
+                disabled=resolution.disabled,
+            )
+        if not resolution.leftover and await self._scene_state_exists(resolved_id):
+            raise SceneStorageConfigNotFoundError(
+                scene_id, platform=None, storage_key=resolved_id
+            )
         msg = f"Scene not found: {scene_id}"
         if resolved_id != scene_id:
             msg += f" (resolved storage key: {resolved_id})"
@@ -1902,7 +1900,6 @@ class HomeAssistantClient:
         self,
         scene_id: str,
         *,
-        _resolved: bool = False,
         resolution: SceneResolution | None = None,
     ) -> dict[str, Any]:
         """Get Home Assistant scene configuration by scene_id.
@@ -1910,24 +1907,11 @@ class HomeAssistantClient:
         ``resolution`` lets a caller that already ran :meth:`_resolve_scene` pass
         the full outcome through: the endpoint uses its ``storage_key`` and its
         ``registry_hit``/``platform`` drive the config-404 classification (issue
-        #1971) with no extra lookup. It takes precedence over ``_resolved``.
-
-        ``_resolved=True`` signals ``scene_id`` is already the resolved storage
-        key (the caller ran :meth:`resolve_scene_id`), skipping the redundant
-        registry lookup. ``resolve_scene_id`` is idempotent, so the result is
-        identical either way. This fast path is the internal re-fetch of an
-        already-resolved scene (its sole caller is the post-write re-fetch), where
-        a subsequent 404 is a genuine disappearance, not the not-storage-scene
-        case; the ``registry_hit``/``platform`` signals a config 404 needs are
-        deliberately unavailable there.
+        #1971) with no extra lookup.
         """
-        if resolution is not None:
-            resolved_id = resolution.storage_key
-        elif _resolved:
-            resolved_id = scene_id
-        else:
+        if resolution is None:
             resolution = await self._resolve_scene(scene_id)
-            resolved_id = resolution.storage_key
+        resolved_id = resolution.storage_key
         try:
             endpoint = self.config_path("scene", resolved_id)
             response = await self._request("GET", endpoint)

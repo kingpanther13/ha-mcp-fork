@@ -138,6 +138,7 @@ BLOCKED_WS_WRITE_COMMANDS: dict[str, str] = {
     # remove the dashboard itself.
     "lovelace/config/delete": "ha_config_set_dashboard",
     "ha_mcp_tools/dashboard_edit": "ha_config_set_dashboard",
+    "ha_mcp_tools/dashboard_view_edit": "ha_config_set_dashboard",
     "lovelace/dashboards/create": "ha_config_set_dashboard",
     "lovelace/dashboards/delete": "ha_config_delete_dashboard",
     "lovelace/dashboards/update": "ha_config_set_dashboard",
@@ -164,6 +165,9 @@ BLOCKED_WS_WRITE_COMMANDS: dict[str, str] = {
     "config/category_registry/create": "ha_config_set_category",
     "config/category_registry/delete": "ha_config_remove_category",
     "config/category_registry/update": "ha_config_set_category",
+    "ha_mcp_tools/config_editor": (
+        "ha_config_set_automation, ha_config_set_script or ha_config_set_scene"
+    ),
     # Written as given: the restore takes the safety backup and reads them back.
     "ha_mcp_tools/stored_entry_recreate": "ha_manage_backup",
     "ha_mcp_tools/stored_options_restore": "ha_manage_backup",
@@ -292,6 +296,15 @@ _POLICY_REFUSAL_SUGGESTIONS: list[str] = [
 ]
 
 
+def credential_refusal(what: str) -> WsRefusal:
+    """The refusal of ``what``, which manages users or credentials."""
+    return WsRefusal(
+        f"{what} is refused by policy: it mints, "
+        "lists or revokes credentials, manages users, or adds host SSH keys.",
+        list(_POLICY_REFUSAL_SUGGESTIONS),
+    )
+
+
 def component_service_refusal(rest_path: str) -> str | None:
     """Why a raw REST call to an ``ha_mcp_tools`` service is refused, or ``None``.
 
@@ -347,11 +360,7 @@ def raw_ws_refusal(
             [f"Use {tool} instead."],
         )
     if is_credential_ws_command(command, params):
-        return WsRefusal(
-            f"WebSocket command {command!r} is refused by policy: it mints, "
-            "lists or revokes credentials, manages users, or adds host SSH keys.",
-            list(_POLICY_REFUSAL_SUGGESTIONS),
-        )
+        return credential_refusal(f"WebSocket command {command!r}")
     return redacted_values_refusal(params)
 
 
