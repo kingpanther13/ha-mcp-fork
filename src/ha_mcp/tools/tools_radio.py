@@ -85,12 +85,6 @@ class RadioTools:
                 out["entries"][domain] = entries.rows
                 if entries.warnings:
                     out.setdefault("warnings", []).extend(entries.warnings)
-            if domain == "lorawan" and not out["entries"][domain]:
-                # Its network servers are entries of other integrations.
-                out["hint"] = (
-                    "HA-MCP hint: command='lorawan/devices/list' returns the "
-                    "connected network servers and their devices"
-                )
             if domain in services:
                 out["services"][domain] = services[domain]
             listing = await list_ws_commands(self._client, domain)

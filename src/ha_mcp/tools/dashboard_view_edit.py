@@ -18,7 +18,6 @@ from .component_api import ask_core_tool, get_component_caps
 from .component_dashboard_edit import edit_view_via_component
 from .dashboard_edit_errors import raise_dashboard_edit_error
 from .dashboard_list_checks import reject_malformed_view_lists
-from .response_helpers import warn_ignored
 
 ReadViewIndexParam = Annotated[
     int | None,
@@ -75,15 +74,6 @@ class ViewEdit:
             "config_version": self.config_version,
         }
         return {name: value for name, value in args.items() if value is not None}
-
-
-def note_view_index_ignored(
-    result: dict[str, Any], view_index: int | None
-) -> dict[str, Any]:
-    """``result`` of a list or a search, which read no view by its index."""
-    if view_index is not None:
-        warn_ignored(result, ["view_index"], "a list or a search reads no single view")
-    return result
 
 
 async def read_dashboard_view(

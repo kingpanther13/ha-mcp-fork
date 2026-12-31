@@ -756,7 +756,9 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         )
         # Capture the scene's own ``id`` BEFORE the transform mutates the
         # config in place — it is the stable identity the id-change guard
-        # compares against.
+        # compares against (in production it equals ``resolved_id``; it is
+        # also correct when ``resolved_id`` is None because the envelope
+        # omitted ``scene_id``).
         original_id = actual_config.get("id")
 
         try:

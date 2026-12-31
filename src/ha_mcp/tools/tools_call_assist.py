@@ -237,7 +237,7 @@ class CallAssistTools:
         tags={"Service & Device Control"},
         annotations=write_hints(
             # open_world: an LLM API can hold the tools of a remote MCP server.
-            "Control Devices and Call Assistant Tools",
+            "Control Devices",
             destructive=True,
             idempotent=False,
             open_world=True,
@@ -338,9 +338,10 @@ class CallAssistTools:
 
         Caveats: without 'name', 'area' or 'floor' a call can act on every
         exposed entity of the tool's device type, or of the given 'domain', and
-        Home Assistant takes a blank field as one not given. In Read Only
-        Mode only the LLM API tools Home Assistant annotates read_only are
-        called. Tools that manage users, sessions or tokens are refused. Needs the ha_mcp_tools
+        Home Assistant takes a blank field as one not given. An LLM API tool
+        does what its annotations say (tool without data); in Read Only Mode
+        only those Home Assistant annotates read_only are called. Tools that
+        manage users, sessions or tokens are refused. Needs the ha_mcp_tools
         component.
 
         Examples:

@@ -14,12 +14,7 @@ from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ..errors import ErrorCode
 from .coercion import JSON_STRING_COERCION
 from .core_reads import CoreCall, ask_core_tools
-from .helpers import (
-    extract_tool_error_message,
-    structured_error_body,
-    tool_error_code,
-    tool_error_from_response,
-)
+from .helpers import extract_tool_error_message, tool_error_code
 from .related_items import related_call, unavailable
 from .response_helpers import warn_ignored
 
@@ -51,11 +46,6 @@ class CoreParts(NamedTuple):
     related_type: str | None
     related_offset: int
 
-    @property
-    def asked(self) -> list[str]:
-        """The names of the parameters given."""
-        return [name for name, value in self._asdict().items() if value]
-
     def calls(self, entity_id: str) -> dict[str, CoreCall]:
         calls: dict[str, CoreCall] = {
             part: CoreCall(_TOOLS[part], {"entity_id": entity_id})
@@ -78,9 +68,9 @@ async def with_core_parts(
 
     Core also has details of an entity without a registry entry, and finds what
     still uses one that is gone, so a refused lookup of a single entity fails the
-    call only when Core has nothing either, and then says why.
+    call only when Core has nothing either.
     """
-    if not parts.asked:
+    if not parts.include and parts.related_type is None:
         return await read
     refused: ToolError | None = None
     try:
@@ -94,30 +84,20 @@ async def with_core_parts(
         refused = err
         response = {"success": True, "entity_id": entity_id, "entity_entry": None}
         response["warnings"] = [extract_tool_error_message(err)]
-    targets = _targets(entity_id, response)
-    if len(targets) != 1:
-        warn_ignored(response, parts.asked, "for one entity only")
-        return response
-    if parts.related_type is None and parts.related_offset:
-        warn_ignored(response, ["related_offset"], "it needs related_type")
-    answers = await ask_core_tools(client, parts.calls(targets[0]))
-    problems = [
-        unavailable(key, answer.problem)
-        for key, answer in answers.items()
-        if answer.data is None
+    found = [
+        row["entity_id"]
+        for row in response.get("entity_entries", [response])
+        if "entity_id" in row
     ]
-    if refused and len(problems) == len(answers):
-        body = structured_error_body(refused) or {}
-        raise tool_error_from_response({**body, "warnings": problems})
-    response |= {key: a.data for key, a in answers.items() if a.data is not None}
-    if problems:
-        response.setdefault("warnings", []).extend(problems)
+    if len(found) != 1:
+        warn_ignored(response, ["include, related_type"], "they take one entity")
+        return response
+    answers = await ask_core_tools(client, parts.calls(found[0]))
+    if refused and all(answer.data is None for answer in answers.values()):
+        raise refused
+    for key, answer in answers.items():
+        if answer.data is not None:
+            response[key] = answer.data
+        else:
+            response.setdefault("warnings", []).append(unavailable(key, answer.problem))
     return response
-
-
-def _targets(entity_id: str | list[str] | None, response: dict[str, Any]) -> list[str]:
-    """The entities asked for; without an ID, those a unique_id found."""
-    if entity_id is not None:
-        return [entity_id] if isinstance(entity_id, str) else entity_id
-    rows = response.get("entity_entries", [response])
-    return [row["entity_id"] for row in rows if "entity_id" in row]

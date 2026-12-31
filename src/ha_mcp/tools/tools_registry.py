@@ -761,7 +761,6 @@ class RegistryTools:
         **Matter:** integration="matter". Returns node_diagnostics (network type,
         reachability, IPs, fabrics). For management use ha_manage_radio.
         """
-        related = (related_type, related_offset)
         try:
             # entity_id -> device_id is a single native entity read (no dump).
             if entity_id and not device_id:
@@ -786,7 +785,9 @@ class RegistryTools:
                     detail_level,
                     warnings,
                 )
-                return await add_related_items(self._client, found, device_id, *related)
+                return await add_related_items(
+                    self._client, found, device_id, related_type, related_offset
+                )
 
             # List mode: the device rows come from the component's device_list (or
             # legacy list). The entity registry is read only for the full-detail
@@ -811,7 +812,7 @@ class RegistryTools:
                 detail_level,
             )
             listed |= {"warnings": unread} if unread else {}
-            return await add_related_items(self._client, listed, None, *related)
+            return await add_related_items(self._client, listed, None, related_type, 0)
 
         except ToolError:
             raise

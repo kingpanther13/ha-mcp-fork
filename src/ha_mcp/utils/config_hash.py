@@ -1,8 +1,6 @@
 """Shared config hash utility for optimistic locking.
 
-Dashboards and the energy settings detect concurrent modifications with it, and
-automations, scripts and scenes where Core's config editor gives no version
-(``tools/stored_items.py``).
+Used by automation, script, and dashboard tools to detect concurrent modifications.
 """
 
 import hashlib
