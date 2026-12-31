@@ -75,7 +75,6 @@ _BASELINE_FREE = {
     "dead_entities",
     "config_flows",
     "config_entry_health",
-    *CORE_TOOL_SECTIONS,
 }
 
 # The ha_mcp_tools/system_snapshot WS command: one consistent in-process read of
@@ -497,7 +496,7 @@ class SystemTools:
                 # when a requested section is served without the health
                 # WebSocket (REST or the client's own WebSocket bridge);
                 # otherwise the baseline was the deliverable, so re-raise.
-                if not (includes & _BASELINE_FREE):
+                if not (includes & (_BASELINE_FREE | CORE_TOOL_SECTIONS)):
                     raise
                 logger.warning("system_health baseline unavailable: %s", health_err)
                 ws_client = None

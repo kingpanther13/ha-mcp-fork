@@ -4,8 +4,8 @@ details and what uses an entity or a device."""
 from typing import Any
 
 import pytest
-from homeassistant.config_entries import ConfigEntryNotReady
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -194,11 +194,10 @@ async def test_an_older_core_answers_the_entry_and_names_the_version_it_needs(
     result = await tools.ha_get_entity(LAMP, include=["details"], related_type="all")
 
     assert result["entity_entry"]["entity_id"] == LAMP
+    needs = "needs Home Assistant 2027.1 or newer"
     assert result["warnings"] == [
-        "details unavailable: config__get_entity_details needs Home Assistant "
-        "2027.1 or newer",
-        "related_items unavailable: search__get_related needs Home Assistant "
-        "2027.1 or newer",
+        f"details unavailable: config__get_entity_details {needs}",
+        f"related_items unavailable: search__get_related {needs}",
     ]
 
 

@@ -15,6 +15,7 @@ from .component_api import get_component_caps, write_through_component
 from .core_reads import core_answer
 from .core_refusals import failure_warning
 from .helpers import raise_tool_error
+from .response_helpers import warn_ignored
 
 VacuumAreas = Annotated[
     list[dict[str, Any]] | None,
@@ -70,7 +71,9 @@ async def write_vacuum_areas(
         )
     updates_made.append(f"vacuum_areas={answer.data['areas']}")
     if options and "vacuum" in options:
-        notes.append("options.vacuum ignored: vacuum_areas sets the same options")
+        said: dict[str, Any] = {}
+        warn_ignored(said, ["options.vacuum"], "vacuum_areas sets the same options")
+        notes += said["warnings"]
     entry: dict[str, Any] = {}
     try:
         entry = await client.run_ws_command(

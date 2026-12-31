@@ -1,7 +1,6 @@
 """A vacuum's rooms: ha_get_entity(include=["vacuum_segments"]) reads them and
 ha_set_entity(vacuum_areas=...) maps areas to them, both with Core's own tools."""
 
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -28,6 +27,7 @@ from .._core_llm_tools import before_2027_1, since_2027_1
 from .._core_setup import add_test_entry
 from .._llm_api_helpers import set_up_core_apis
 from .._tool_errors import error_of
+from ..backup._entity_backup_core import backup_dir, backup_files
 from ._entity_tools_core import stored_entry
 
 
@@ -62,9 +62,8 @@ def tools(component_core_client: HomeAssistantClient) -> EntityTools:
 
 
 def _mapping(registry: er.EntityRegistry, entity_id: str) -> Any:
-    return (stored_entry(registry, entity_id).options.get("vacuum") or {}).get(
-        "area_mapping"
-    )
+    options: dict[str, Any] = dict(stored_entry(registry, entity_id).options)
+    return options.get("vacuum", {}).get("area_mapping")
 
 
 @since_2027_1
@@ -133,10 +132,10 @@ async def test_the_backup_restores_the_mapping_there_was(
     await tools.ha_set_entity(
         vacuum, vacuum_areas=[{"area_id": kitchen, "segment_ids": ["1"]}]
     )
-    [backup] = Path(backup_settings.auto_backup_dir).glob("*.yaml")
+    [backup] = backup_files(backup_dir(backup_settings))
 
     await manage_backup(
-        component_core_client, scope="edits", action="restore", backup_name=backup.name
+        component_core_client, scope="edits", action="restore", backup_name=backup
     )
 
     assert _mapping(entity_registry, vacuum) == before
