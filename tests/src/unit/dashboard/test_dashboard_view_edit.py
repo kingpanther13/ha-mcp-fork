@@ -92,6 +92,26 @@ async def test_a_view_read_has_every_version_and_one_config(
 
 
 @CORE_HAS_VIEW_TOOLS
+async def test_a_view_is_read_by_the_dashboards_internal_id(
+    client: HomeAssistantClient,
+) -> None:
+    result = await read_view(client, 1, URL.replace("-", "_"))
+
+    assert result["view_config"] == OFFICE
+
+
+@pytest.mark.parametrize("mode", [{"list_only": True}, {"query": "Office"}])
+async def test_a_list_or_search_says_it_reads_no_view(
+    client: HomeAssistantClient, mode: dict[str, Any]
+) -> None:
+    result = await DashboardConfigTools(client).ha_config_get_dashboard(
+        view_index=1, **mode
+    )
+
+    assert "view_index ignored" in " ".join(result["warnings"])
+
+
+@CORE_HAS_VIEW_TOOLS
 @pytest.mark.parametrize(
     "edit",
     [

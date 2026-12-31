@@ -15,10 +15,11 @@ RelatedType = Annotated[
     Field(
         description=(
             "Add related_items: the items related to this one (what uses it, and "
-            "where it belongs), per type with total and each item's ID and name, "
-            "disabled ones included. 'all', or one type such as 'automation', "
-            "'script', 'scene' or 'group'. Not dashboards. Config entry IDs are "
-            "in Home Assistant's short form."
+            "where it belongs), per type with total and each item's ID and name. "
+            "'all', or one type such as 'automation', 'script', 'scene' or "
+            "'group'. Home Assistant does not search dashboards, nor automations "
+            "disabled in the entity registry, so an empty answer does not prove "
+            "that nothing uses it. Config entry IDs are in its short form."
         ),
         default=None,
     ),
@@ -59,6 +60,8 @@ async def add_related_items(
 ) -> dict[str, Any]:
     """Add ``related_items`` to ha_get_device's answer for one device."""
     if related_type is None:
+        if offset:
+            warn_ignored(response, ["related_offset"], "it needs related_type")
         return response
     if device_id is None:
         warn_ignored(response, ["related_type"], "it takes one device")

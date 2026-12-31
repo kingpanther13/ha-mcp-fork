@@ -9,9 +9,8 @@ Core has said which of them it takes as given (``as_given``).
 
 With ``llm_api`` the call runs any tool of an LLM API, whose arguments say
 nothing certain about what it acts on: an entity condition holds for each of
-them. A gate on
-``FORMER_LLM_TOOL`` still holds these calls, and an approval of device control
-does not extend to them (``covers_llm_calls``).
+them. A gate on ``FORMER_LLM_TOOL`` still holds these calls, and an approval of
+device control does not extend to them (``covers_llm_calls``).
 """
 
 from __future__ import annotations

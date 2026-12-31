@@ -588,7 +588,10 @@ class TestSystemTools:
 
         # Core's own tools serve these from 2027.1, through the component.
         for section, key in (("network_adapters", "adapters"), ("webhooks",) * 2):
-            assert data[section].keys() & {key, "error"}, data[section]
+            unread = data[section].get("error", "")
+            assert (
+                key in data[section] or "2027.1" in unread or "ha_mcp_tools" in unread
+            ), data[section]
 
         usage = data["database_usage"]
         assert usage["total_bytes"] > 0

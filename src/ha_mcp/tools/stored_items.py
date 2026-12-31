@@ -11,18 +11,19 @@ too. Only for the 2027.1 beta: remove once 2027.1 is released.
 
 from __future__ import annotations
 
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, NamedTuple, NoReturn
 
 from pydantic import Field
 
 from ..client.exceptions import ConfigRejected
 from ..client.rest_client import HomeAssistantAPIError
+from ..errors import ErrorCode, create_error_response
 from ..utils.config_hash import compute_config_hash
 from .component_advice import raise_component_unusable
 from .component_api import ask_component, component_serves, write_through_component
+from .helpers import raise_tool_error
 
 _COMMAND = "config_editor"
-_CONFLICT = 409
 
 DeleteHashParam = Annotated[
     str | None,
@@ -45,12 +46,19 @@ class StoredItem(NamedTuple):
 
 
 class SavedItem(NamedTuple):
-    """What Core's editor stored. ``reloaded``: the reload the save started has
-    ended without an error, so the item's entity is the one it describes."""
+    """What Core's editor stored. Without a ``reload_error`` the reload the save
+    started has ended, so the item's entity is the one it describes."""
 
     version: str | None
-    reloaded: bool
+    reload_error: str | None
     entity_id: str | None
+
+    def warn_not_loaded(self, result: dict[str, Any]) -> None:
+        """Say in ``result`` that Home Assistant still runs what it had loaded."""
+        if self.reload_error is not None:
+            result.setdefault("warnings", []).append(
+                f"Saved, but Home Assistant has not loaded it: {self.reload_error}"
+            )
 
 
 async def _rest_item(client: Any, domain: str, key: str) -> StoredItem | None:
@@ -74,11 +82,23 @@ async def read_stored(client: Any, domain: str, key: str) -> StoredItem | None:
     return StoredItem(stored["config"], stored["config_version"])
 
 
+def _raise_changed(domain: str, key: str, message: str) -> NoReturn:
+    """The item is no longer at the version the caller read."""
+    raise_tool_error(
+        create_error_response(
+            ErrorCode.SERVICE_CALL_FAILED,
+            message,
+            suggestions=[f"ha_config_get_{domain} returns the new config_hash"],
+            context={f"{domain}_id": key},
+        )
+    )
+
+
 async def _edit(
     client: Any, domain: str, key: str, version: str | None, **fields: Any
 ) -> dict[str, Any] | None:
     """The editor's answer to a write; None when no editor was there to ask.
-    A version that is no longer the stored one is Core's refusal, a 409."""
+    Core's refusal of a version that is no longer the stored one is raised."""
     if version is not None:
         fields["config_version"] = version
     context = {"action": fields["action"], f"{domain}_id": key}
@@ -88,7 +108,7 @@ async def _edit(
     if reply is None or not reply["editor"]:
         return None
     if "changed" in reply:
-        raise HomeAssistantAPIError(reply["changed"], _CONFLICT)
+        _raise_changed(domain, key, reply["changed"])
     return reply
 
 
@@ -107,7 +127,7 @@ async def save_stored(
     saved = reply["saved"]
     return SavedItem(
         saved["config_version"] if saved else None,
-        reply["reloaded"],
+        reply["reload_error"],
         reply["entity_id"],
     )
 
@@ -117,7 +137,8 @@ async def delete_stored(
 ) -> dict[str, Any] | None:
     """Delete the item through Core's editor, only at ``version`` when one is
     given, and return its config; a 404 when there is no item. None when there
-    is no editor: nothing was deleted, and the stored item is at ``version``."""
+    is no editor: nothing was deleted, and an item stored at another version
+    than a given one was refused."""
     reply = await _edit(client, domain, key, version, action="delete")
     if reply is not None:
         deleted: dict[str, Any] | None = reply["deleted"]
@@ -131,9 +152,10 @@ async def delete_stored(
             raise_component_unusable(None, "config_hash cannot be checked on a delete")
         stored = await _rest_item(client, domain, key)
         if stored is not None and stored.version != version:
-            raise HomeAssistantAPIError(
+            _raise_changed(
+                domain,
+                key,
                 f"The {domain} changed since its config_hash was read, so it was "
                 "not deleted. Read it again before deleting it.",
-                _CONFLICT,
             )
     return None

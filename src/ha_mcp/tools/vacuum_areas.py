@@ -41,8 +41,8 @@ async def write_vacuum_areas(
     updates_made: list[str],
     notes: list[str],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any]]:
-    """The vacuum options written and the registry entry then; both empty
-    without ``areas``. What Core's tool refuses raises before anything is
+    """The vacuum options as Core now stores them and the registry entry; both
+    empty without ``areas``. What Core's tool refuses raises before anything is
     written. The mapping is itself one of the entity's vacuum options, so
     ``options`` for that domain are left out with a note."""
     if areas is None:
@@ -81,4 +81,4 @@ async def write_vacuum_areas(
         )
     except HomeAssistantError as unread:
         notes.append(failure_warning("The areas were set, but not read back", unread))
-    return {"vacuum": {"areas": answer.data["areas"]}}, entry
+    return {"vacuum": entry.get("options", {}).get("vacuum", {})}, entry

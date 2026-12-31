@@ -125,6 +125,27 @@ async def test_details_also_come_for_an_entity_without_a_registry_entry(
 
 
 @since_2027_1
+async def test_a_list_of_one_entity_gets_the_parts_too(
+    hass: HomeAssistant, tools: EntityTools
+) -> None:
+    hass.states.async_set("sensor.yaml_only", "unavailable")
+
+    result = await tools.ha_get_entity(["sensor.yaml_only"], include=["details"])
+
+    assert result["details"]["result"]["entity"]["state"] == "unavailable"
+    assert "warnings" not in result
+
+
+@since_2027_1
+async def test_the_parts_come_for_the_entity_a_unique_id_finds(
+    tools: EntityTools,
+) -> None:
+    result = await tools.ha_get_entity(unique_id="kitchen", include=["details"])
+
+    assert result["details"]["result"]["entity"]["entity_id"] == LAMP
+
+
+@since_2027_1
 async def test_the_automations_using_an_entity_come_in_pages(
     hass: HomeAssistant, tools: EntityTools
 ) -> None:
@@ -206,6 +227,30 @@ async def test_an_older_core_answers_the_entry_and_names_the_version_it_needs(
     ]
 
 
+@before_2027_1
+async def test_an_older_core_says_why_it_cannot_tell_what_uses_a_removed_entity(
+    tools: EntityTools,
+) -> None:
+    """The bare not-found read as "nothing uses it"."""
+    with pytest.raises(ToolError) as exc:
+        await tools.ha_get_entity("light.removed", related_type="automation")
+
+    assert error_of(exc)["code"] == "ENTITY_NOT_FOUND"
+    assert "needs Home Assistant 2027.1" in str(exc.value)
+
+
+async def test_an_offset_without_its_type_is_not_ignored_silently(
+    tools: EntityTools, component_core_client: HomeAssistantClient
+) -> None:
+    entity = await tools.ha_get_entity(LAMP, related_offset=50)
+    devices = await RegistryTools(component_core_client).ha_get_device(
+        related_offset=50
+    )
+
+    for result in (entity, devices):
+        assert "related_offset ignored" in result["warnings"][0]
+
+
 async def test_without_the_component_the_entry_comes_with_the_install_advice(
     _core: None, core_client: HomeAssistantClient
 ) -> None:
@@ -228,15 +273,15 @@ async def test_an_entity_core_does_not_know_at_all_stays_not_found(
 
 
 async def test_a_list_of_entities_says_the_parts_were_left_out(
-    tools: EntityTools, entity_registry: er.EntityRegistry
+    hass: HomeAssistant, tools: EntityTools
 ) -> None:
-    registry_entity(entity_registry, "light.hall")
+    """Also when only one of them has a registry entry."""
+    hass.states.async_set("sensor.yaml_only", "on")
 
-    result = await tools.ha_get_entity([LAMP, "light.hall"], include=["details"])
+    result = await tools.ha_get_entity([LAMP, "sensor.yaml_only"], include=["details"])
 
-    assert result["count"] == 2
     assert "details" not in result
-    assert "one entity" in result["warnings"][0]
+    assert result["warnings"] == ["include ignored: for one entity only"]
 
 
 async def test_a_device_list_says_related_type_was_left_out(

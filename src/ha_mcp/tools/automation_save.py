@@ -22,9 +22,10 @@ async def _save(
     config_id: str,
     version: str | None,
     created: bool,
+    acts: bool,
 ) -> tuple[dict[str, Any], bool]:
     """Write through Core's editor, else its REST API: the result, and whether
-    the reload the write started is known to have ended."""
+    the caller, when it ``acts`` on the entity next, has to reload it first."""
     body = automation_body(config, config_id)
     saved = await save_stored(client, "automation", config_id, body, version)
     if saved is not None:
@@ -35,7 +36,9 @@ async def _save(
         }
         if created and saved.entity_id is None:
             result["entity_not_verified"] = True
-        return result, saved.reloaded
+        if not acts:
+            saved.warn_not_loaded(result)
+        return result, acts and saved.reload_error is not None
     result = await client.upsert_automation_config(
         config, config_id, _resolved=True, wait_for_entity=created
     )
@@ -50,7 +53,7 @@ async def _save(
     if warnings:
         result["warnings"] = warnings
     result["config_hash"] = stored.version if stored else None
-    return result, False
+    return result, acts
 
 
 async def save_automation(
@@ -73,12 +76,13 @@ async def save_automation(
     still holds: before the reload, the entity would run the old config.
     """
     try:
-        result, reloaded = await _save(
+        result, reload = await _save(
             client,
             config,
             config_id or str(int(time.time() * 1000)),
             version,
             operation == "created",
+            enabled is not None or run_actions,
         )
     except HomeAssistantAPIError as e:
         await raise_if_core_rejected(
@@ -90,9 +94,10 @@ async def save_automation(
         )
         raise
     result["operation"] = operation
-    if not reloaded and (enabled is not None or run_actions):
+    if reload:
         # Queued behind the reload the write started, so the new entity is in
-        # place when this one returns; it finds the config unchanged.
+        # place when this one returns; it finds the config unchanged, or tries
+        # again a reload that failed.
         try:
             await client.call_service(
                 "automation", "reload", {"id": result["unique_id"]}

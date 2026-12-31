@@ -287,7 +287,7 @@ async def test_the_registry_entry_of_a_removed_yaml_scene_blocks_no_create(
     )
 
     assert "warnings" not in result
-    stored = await component_core_client.get_scene_config(key, _resolved=True)
+    stored = await component_core_client.get_scene_config(key)
     assert stored["config"]["name"] == name
 
 

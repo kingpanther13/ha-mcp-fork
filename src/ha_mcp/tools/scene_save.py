@@ -65,7 +65,9 @@ async def save_scene(
     saved = await save_stored(client, "scene", key, config, version)
     if saved is not None:
         result: dict[str, Any] = {"scene_id": key, "config_hash": saved.version}
-        reloaded = saved.reloaded
+        reloaded = saved.reload_error is None
+        if not activate:
+            saved.warn_not_loaded(result)
     else:
         result, reloaded = await _save_over_rest(
             client, config, scene_id, key, activate

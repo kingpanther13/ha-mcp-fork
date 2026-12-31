@@ -24,4 +24,5 @@ async def test_the_listing_and_its_command_need_no_config_entry(
         row["command"] for row in listing["commands"]["lorawan"]
     ]
     assert listing["entries"] == {"lorawan": []}
+    assert "lorawan/devices/list" in listing["hint"]
     assert devices["result"] == {"devices": [], "connections": []}

@@ -477,9 +477,12 @@ class TestEntityManagement:
         get_data = assert_mcp_success(get_result, "Get single entity")
 
         # Core has these tools from 2027.1; before, a warning names each.
-        warned = " ".join(get_data.get("warnings", []))
         for part in ("details", "related_items"):
-            assert part in get_data or f"{part} unavailable" in warned, get_data
+            assert part in get_data or any(
+                warning.startswith(f"{part} unavailable")
+                and ("2027.1" in warning or "ha_mcp_tools" in warning)
+                for warning in get_data.get("warnings", [])
+            ), get_data
 
         # Verify response structure
         assert get_data.get("entity_id") == entity_id, f"entity_id mismatch: {get_data}"
@@ -747,22 +750,22 @@ class TestSetEntityNegativeInputs:
         either, the refusal says which is missing and nothing is written."""
         vacuum = "vacuum.demo_vacuum_0_ground_floor"
         areas = [{"area_id": "kitchen", "segment_ids": ["kitchen"]}]
-        data = await safe_call_tool(
-            mcp_client, "ha_set_entity", {"entity_id": vacuum, "vacuum_areas": areas}
-        )
-        if not data.get("success"):
-            error = data["error"]
-            assert (
-                "2027.1" in error["message"]
-                or error["code"] == "COMPONENT_NOT_INSTALLED"
-            ), data
-            return
+        rooms = {"entity_id": vacuum, "include": ["vacuum_segments"]}
+        write = {"entity_id": vacuum, "vacuum_areas": areas}
         async with MCPAssertions(mcp_client) as mcp:
+            before = await mcp.call_tool_success("ha_get_entity", rooms)
+            if "vacuum_segments" not in before:
+                [reason] = before["warnings"]
+                assert "2027.1" in reason or "ha_mcp_tools" in reason
+                error = (await mcp.call_tool_failure("ha_set_entity", write))["error"]
+                assert (
+                    "2027.1" in error["message"]
+                    or error["code"] == "COMPONENT_NOT_INSTALLED"
+                ), error
+                return
             try:
-                read = await mcp.call_tool_success(
-                    "ha_get_entity",
-                    {"entity_id": vacuum, "include": ["vacuum_segments"]},
-                )
+                await mcp.call_tool_success("ha_set_entity", write)
+                read = await mcp.call_tool_success("ha_get_entity", rooms)
                 assert read["vacuum_segments"]["areas"] == areas
             finally:
                 await mcp.call_tool_success(

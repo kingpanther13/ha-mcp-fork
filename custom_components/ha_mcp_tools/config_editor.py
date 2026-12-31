@@ -65,15 +65,15 @@ async def _changed(editor: Any, key: str, version: str | None) -> bool:
     return stored is None or stored["config_version"] != version
 
 
-async def _reloaded(reload: asyncio.Task[None]) -> bool:
-    """Whether the reload a save started has ended, and without an error."""
+async def _reload_error(reload: asyncio.Task[None]) -> str | None:
+    """Why the reload a save started did not load it; None once it has."""
     done, _ = await asyncio.wait([reload], timeout=_RELOAD_TIMEOUT_S)
     if not done:
-        return False
+        return f"not finished after {_RELOAD_TIMEOUT_S} seconds"
     if (err := reload.exception()) is not None:
         _LOGGER.warning("The reload after a saved config failed", exc_info=err)
-        return False
-    return True
+        return str(err) or type(err).__name__
+    return None
 
 
 async def _save(
@@ -93,10 +93,10 @@ async def _save(
         if await _changed(editor, key, version):
             return {"changed": str(err)}
         raise
-    reloaded = await _reloaded(reload)
+    reload_error = await _reload_error(reload)
     return {
         "saved": await _stored(editor, key),
-        "reloaded": reloaded,
+        "reload_error": reload_error,
         "entity_id": er.async_get(hass).async_get_entity_id(
             domain, _PLATFORMS[domain], key
         ),

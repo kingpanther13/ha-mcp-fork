@@ -321,6 +321,7 @@ class TestDeviceGet:
         # Core has the tool from 2027.1; before, a warning says so.
         assert "related_items" in get_data or any(
             warning.startswith("related_items unavailable")
+            and ("2027.1" in warning or "ha_mcp_tools" in warning)
             for warning in get_data.get("warnings", [])
         ), get_data
         assert "device" in get_data, "Response should contain device details"

@@ -694,7 +694,7 @@ class EntityTools:
                         ErrorCode.VALIDATION_INVALID_PARAMETER,
                         "No updates specified",
                         suggestions=[
-                            "Provide at least one of: area_id, name, use_device_name, icon, device_class, enabled, hidden, aliases, use_entity_name_alias, categories, labels, options, expose_to, new_entity_id, or new_device_name"
+                            "Provide at least one of: area_id, name, use_device_name, icon, device_class, enabled, hidden, aliases, use_entity_name_alias, categories, labels, options, expose_to, vacuum_areas, new_entity_id, or new_device_name"
                         ],
                     )
                 )

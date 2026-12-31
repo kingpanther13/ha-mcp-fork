@@ -26,9 +26,9 @@ from .._backup_core import manage_backup
 from .._core_llm_tools import before_2027_1, since_2027_1
 from .._core_setup import add_test_entry
 from .._llm_api_helpers import set_up_core_apis
-from .._tool_errors import error_of
+from .._tool_errors import error_body, error_of
 from ..backup._entity_backup_core import backup_dir, backup_files
-from ._entity_tools_core import stored_entry
+from ._entity_tools_core import registry_entity, stored_entry
 
 
 class _Vacuum(StateVacuumEntity):
@@ -98,6 +98,24 @@ async def test_a_room_the_vacuum_does_not_have_changes_nothing(
     assert "9" in error_of(exc)["message"]
     assert stored_entry(entity_registry, vacuum).name is None
     assert _mapping(entity_registry, vacuum) is None
+
+
+@since_2027_1
+async def test_a_refused_rename_names_the_mapping_saved_before_it(
+    tools: EntityTools, vacuum: str, kitchen: str, entity_registry: er.EntityRegistry
+) -> None:
+    """In the form Core stores, which ``options`` takes back."""
+    registry_entity(entity_registry, "vacuum.taken")
+
+    with pytest.raises(ToolError) as exc:
+        await tools.ha_set_entity(
+            vacuum,
+            vacuum_areas=[{"area_id": kitchen, "segment_ids": ["1"]}],
+            new_entity_id="vacuum.taken",
+        )
+
+    saved = error_body(exc)["options_succeeded"]["vacuum"]
+    assert saved["area_mapping"] == {kitchen: ["1"]}
 
 
 @since_2027_1

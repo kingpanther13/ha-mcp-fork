@@ -74,10 +74,14 @@ async def test_replacing_an_existing_automation_requires_its_hash(
 
     # A delete that names a version is never a delete of another one: refused as
     # changed, or, without the component, as a check it cannot make.
-    await mcp.call_tool_failure(
+    refused = await mcp.call_tool_failure(
         "ha_config_remove_automation",
         {"entity_id": identifier, "config_hash": before["config_hash"]},
     )
+    assert (
+        "Read it again" in refused["error"]["message"]
+        or refused["error"]["code"] == "COMPONENT_NOT_INSTALLED"
+    ), refused
     kept = await mcp.call_tool_success(
         "ha_config_get_automation", {"entity_id": identifier}
     )

@@ -13,8 +13,10 @@ Tools are categorized by their existing MCP annotations:
 A ``manage`` tool combines several operations behind one name, so it is
 reachable from every proxy — read-approved calls only on the read proxy,
 the whole tool on the write and delete proxies (see ``_admits``) — and
-search results point each kind of action at its own proxy. In Read Only
-Mode only the read proxy is listed.
+search results point each kind of action at its own proxy. Another write
+tool with read actions (``ha_call_assist``) is on the read and write
+proxies; a call that turns out to write is refused on the read proxy
+(``call_as_read``). In Read Only Mode only the read proxy is listed.
 """
 
 from __future__ import annotations
@@ -310,8 +312,8 @@ def _admits(
 
     Membership in the category set is the rule. A ``manage`` tool (#2358) is
     the exception: it is reachable from every proxy. The read proxy is the
-    one hard boundary — it carries ``readOnlyHint`` — so it admits only a
-    call the read-only predicate approves. The write and delete proxies both
+    one hard boundary — it carries ``readOnlyHint`` — so of any write tool it
+    admits only a call the read-only predicate approves. The write and delete proxies both
     carry ``destructiveHint`` and run the whole tool: its delete actions are
     not statically enumerable (``ha_manage_radio`` takes a free-form
     ``command``, ``ha_manage_updates`` a free-form ``action``), so neither
@@ -349,7 +351,8 @@ def _advertised_routes(name: str, category: Capability) -> list[Capability]:
 
     A manage tool lists every proxy it is reachable through (see
     ``_admits``); the read route exists only when the read-only predicate can
-    approve calls to it. In Read Only Mode the destructive proxies are not
+    approve calls to it. Another write tool with read actions is on the read
+    and write proxies. In Read Only Mode the destructive proxies are not
     listed, so only the read route remains. The ``["write", "delete"]`` case
     cannot occur in that mode: ``ReadOnlyToolsTransform`` drops every
     non-exempt write tool from the catalog before the search index is built,

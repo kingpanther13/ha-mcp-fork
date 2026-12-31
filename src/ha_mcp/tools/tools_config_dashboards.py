@@ -109,6 +109,7 @@ from .dashboard_view_edit import (
     ViewIndexParam,
     check_view_call,
     edit_dashboard_view,
+    note_view_index_ignored,
     read_dashboard_view,
 )
 from .helpers import (
@@ -1492,10 +1493,11 @@ class DashboardConfigTools:
         resolved_url_path: list[str | None] = [url_path]
         try:
             if list_only and not search_mode:
-                return await self._get_dashboard_list_mode(
+                listed = await self._get_dashboard_list_mode(
                     include_screenshot=include_screenshot,
                     screenshot_options=screenshot_options,
                 )
+                return note_view_index_ignored(listed, view_index)
 
             # ``url_path`` is optional in this tool (omitted with
             # ``list_only=True`` lists all dashboards — handled above; omitted
@@ -1517,7 +1519,7 @@ class DashboardConfigTools:
                 )
 
             if search_mode:
-                return await self._get_dashboard_search_mode(
+                found = await self._get_dashboard_search_mode(
                     url_path,
                     resolved_url_path=resolved_url_path,
                     criteria=criteria,
@@ -1526,8 +1528,13 @@ class DashboardConfigTools:
                     include_screenshot=include_screenshot,
                     screenshot_options=screenshot_options,
                 )
+                return note_view_index_ignored(found, view_index)
 
             if view_index is not None:
+                if url_path is not None:
+                    url_path, _, _ = await self._resolve_set_dashboard_url_path(
+                        url_path, action="get"
+                    )
                 view = await read_dashboard_view(self._client, url_path, view_index)
                 view_result = {"success": True, "action": "get", **view}
                 note_screenshot_ignored(
@@ -2356,8 +2363,8 @@ class DashboardConfigTools:
         - config: new dashboards only, or a full restructure. Replaces everything.
           Omit it to create a dashboard without initial config.
         - one view: view_index with config_version, and config, python_transform
-          or view_action="delete"; or view_action="save" with config to add one.
-          The reply's `views` has the new config_version of every view.
+          or view_action, which also adds one. The reply's `views` has the new
+          config_version of every view.
 
         Use ha_config_get_dashboard(entity_id=...) to get the path of any card,
         and ha_search / ha_get_overview to find entity IDs — never guess them.

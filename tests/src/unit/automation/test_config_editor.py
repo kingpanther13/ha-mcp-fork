@@ -29,6 +29,7 @@ from ha_mcp.tools.tools_config_scripts import ConfigScriptTools
 from .._config_dir_yaml import setup_from_configuration, write_config_files
 from .._receipt_faults import on_receipt
 from .._tool_errors import error_body
+from ._refused_reload import allow_refused_reload
 
 since_2027_1 = pytest.mark.skipif(
     not hasattr(automation, "async_get_config_editor"),
@@ -204,7 +205,9 @@ async def test_a_delete_with_a_hash_deletes_only_that_version(
         assert (await call)["success"] is True
         assert await item.stored_name() is None
     else:
-        assert "gain before" in (await _refused(call))["error"]["message"]
+        error = (await _refused(call))["error"]
+        assert "Read it again before" in error["message"]
+        assert "config_hash" in error["suggestion"]
         assert await item.stored_name() == "Theirs"
 
 
@@ -230,14 +233,100 @@ async def test_a_config_core_refuses_is_its_error_and_writes_nothing(
     assert await item.stored_name() == "Morning"
 
 
+async def _break_another_file(item: _Item) -> None:
+    """From now on Core refuses every reload."""
+    allow_refused_reload(item.hass)
+    path = Path(item.hass.config.path("configuration.yaml"))
+    text = await item.hass.async_add_executor_job(path.read_text)
+    broken = f"{text}sensor: !include missing.yaml\n"
+    await write_config_files(item.hass, {path.name: broken})
+
+
 @since_2027_1
-async def test_an_automation_turned_off_with_its_write_is_reloaded_once(
+async def test_a_save_home_assistant_could_not_load_says_so(item: _Item) -> None:
+    """The entity still runs the previous version, which a plain success hid."""
+    current = await item.get(_KEY)
+    await _break_another_file(item)
+
+    result = await item.set(
+        config=item.body("Evening"),
+        config_hash=current["config_hash"],
+        **_named(item),
+    )
+
+    assert result["success"] is True
+    assert "missing.yaml" in " ".join(result["warnings"])
+    assert await item.stored_name() == "Evening"
+
+
+@since_2027_1
+@pytest.mark.parametrize(
+    ("item", "act", "done"),
+    [
+        ("automation", "run_actions", "actions_triggered"),
+        ("scene", "activate", "activated"),
+    ],
+    indirect=["item"],
+)
+async def test_what_home_assistant_could_not_load_is_not_run(
+    item: _Item, act: str, done: str
+) -> None:
+    """A run would use the previous actions or states."""
+    current = await item.get(_KEY)
+    await _break_another_file(item)
+
+    result = await item.set(
+        config=item.body("Evening"),
+        config_hash=current["config_hash"],
+        **{act: True},
+        **_named(item),
+    )
+
+    assert result[done] is False
+    assert "missing.yaml" in str(result)
+
+
+@since_2027_1
+@pytest.mark.parametrize("item", ["script"], indirect=True)
+async def test_a_key_core_refuses_is_named_as_what_failed(item: _Item) -> None:
+    body = await _refused(item.set(script_id="Bad-Key", config=item.body()))
+
+    assert body["failed_section"] == "id"
+
+
+@pytest.mark.parametrize("item", ["automation", "script"], indirect=True)
+async def test_deleting_a_missing_item_is_not_found(item: _Item) -> None:
+    body = await _refused(item.remove("gone"))
+
+    assert body["error"]["code"] == "RESOURCE_NOT_FOUND"
+
+
+async def test_without_the_component_a_delete_with_a_hash_deletes_nothing(
+    hass: HomeAssistant, core_client: HomeAssistantClient
+) -> None:
+    stored = _stored_in_file("script", _BODIES["script"])
+    files = {"configuration.yaml": "script: !include scripts.yaml\n"}
+    await write_config_files(hass, {**files, "scripts.yaml": stored})
+    await setup_from_configuration(hass, "script")
+    scripts = ConfigScriptTools(core_client)
+    current = await scripts.ha_config_get_script(_KEY)
+
+    body = await _refused(
+        scripts.ha_config_remove_script(_KEY, config_hash=current["config_hash"])
+    )
+
+    assert body["error"]["code"] == "COMPONENT_NOT_INSTALLED"
+    again = await scripts.ha_config_get_script(_KEY)
+    assert again["config_hash"] == current["config_hash"]
+
+
+@since_2027_1
+@pytest.mark.parametrize("item", ["automation", "scene"], indirect=True)
+async def test_a_write_that_acts_on_its_entity_sends_no_second_reload(
     item: _Item, component_core_client: HomeAssistantClient
 ) -> None:
     """Core's editor hands back the reload the save started, so the tool needs
     no reload of its own before it acts on the new entity."""
-    if item.domain == "script":
-        pytest.skip("a script write runs nothing")
     act = {"activate": True} if item.domain == "scene" else {"enabled": False}
     current = await item.get(_KEY)
 

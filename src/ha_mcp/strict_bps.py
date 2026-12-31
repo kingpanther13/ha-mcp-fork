@@ -5,9 +5,10 @@ the caller passes ``MandatoryBPS=false`` — purely advisory. This module
 adds a HARD GATE modeled on the Hubitat MCP server's acknowledgment gate:
 when strict mode is effective, those tools and the generic ones that reach
 the same actions (``ha_call_service``, ``ha_manage_pipeline``,
-``ha_call_assist`` with ``llm_api``, #3517) are BLOCKED unless the call carries an acknowledgment key that is published ONLY
-inside the best-practices skill content served by ``ha_get_skill_guide``.
-The block error tells the model exactly how to obtain the key but never the
+``ha_call_assist`` with ``llm_api``, #3517) are BLOCKED unless the call
+carries an acknowledgment key that is published ONLY inside the
+best-practices skill content served by ``ha_get_skill_guide``. The block
+error tells the model exactly how to obtain the key but never the
 key itself, forcing it to actually fetch/read the best practices first. It
 also pre-arms the model with a recovery hint for clients that validate tool
 calls against a stale cached tool schema and reject the ``BestPracticeKey``

@@ -23,6 +23,7 @@ from custom_components.ha_mcp_tools import llm_api
 from custom_components.ha_mcp_tools.const import DOMAIN
 
 from ._component_core import ws_result
+from ._core_llm_tools import since_2027_1
 from ._llm_api_helpers import (
     LooseTool,
     SpoiledTool,
@@ -292,6 +293,7 @@ async def test_a_tool_that_lists_users_is_marked_and_not_called_under_any_name(
     }
 
 
+@since_2027_1
 @pytest.mark.usefixtures("core_apis")
 async def test_cores_user_and_session_tools_are_refused(
     hass: HomeAssistant, component_ws: Any, hass_read_only_user: Any
@@ -299,9 +301,6 @@ async def test_cores_user_and_session_tools_are_refused(
     """They listed the users and signed another one out."""
     assert await async_setup_component(hass, "config", {})
     tools = (await _apis(component_ws, api="homeassistant"))["homeassistant"]["tools"]
-    names = {tool["name"] for tool in tools}
-    if "config__list_users" not in names:
-        pytest.skip("this Core has no user tools (added in 2027.1)")
     session = await hass.auth.async_create_refresh_token(
         hass_read_only_user, "https://example.com"
     )
