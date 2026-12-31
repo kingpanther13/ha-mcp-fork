@@ -75,7 +75,7 @@ class _Item:
 
     async def stored_name(self) -> str | None:
         """The stored item's name; None when it is gone."""
-        items = await self.hass.async_add_executor_job(load_yaml, self.path)
+        items: Any = await self.hass.async_add_executor_job(load_yaml, self.path)
         if isinstance(items, dict):
             item = items.get(_KEY)
         else:
