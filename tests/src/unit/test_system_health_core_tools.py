@@ -96,7 +96,7 @@ async def test_an_offset_for_sections_without_pages_is_not_ignored_silently(
         include=["webhooks"], discovery_offset=50
     )
 
-    assert "discovery_offset ignored" in result["warnings"][0]
+    assert "discovery_offset ignored" in " ".join(result["warnings"])
 
 
 @before_2027_1
