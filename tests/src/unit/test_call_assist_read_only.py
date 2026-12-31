@@ -105,4 +105,5 @@ async def test_the_read_proxy_runs_no_writing_llm_tool_with_the_mode_off(
 
     assert not read.is_error, read
     assert written.is_error, written
+    assert "Use ha_call_write_tool" in str(written)
     assert not by_write_proxy.is_error, by_write_proxy

@@ -38,6 +38,7 @@ from contextvars import ContextVar
 from functools import partial
 from typing import TYPE_CHECKING, Any, NamedTuple, NoReturn
 
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.fastmcp.server.middleware.middleware import (
     CallNext,
     Middleware,
@@ -51,7 +52,7 @@ from .errors import ErrorCode, create_error_response
 from .mcp_client_context import refresh_client_tool_list
 from .renamed_tools import current_tool_name
 from .tool_dispatch import CALL_PROXY_META_TOOLS, coerce_proxy_arguments
-from .tools.helpers import raise_tool_error
+from .tools.helpers import raise_tool_error, tool_error_code
 
 if TYPE_CHECKING:
     from ha_mcp._vendor.fastmcp.server.transforms import GetToolNext
@@ -77,6 +78,20 @@ def read_only_request() -> Iterator[None]:
         yield
     finally:
         _request_read_only.reset(token)
+
+
+async def call_as_read[T](call: Awaitable[T]) -> T | None:
+    """A mixed tool's call through the read proxy, or ``None`` when it turned
+    out to write: some of them know that only in the call."""
+    if is_read_only():
+        return await call
+    try:
+        with read_only_request():
+            return await call
+    except ToolError as refused:
+        if tool_error_code(refused) != ErrorCode.READ_ONLY_MODE:
+            raise
+        return None
 
 
 def read_only_remedy_hint() -> str:

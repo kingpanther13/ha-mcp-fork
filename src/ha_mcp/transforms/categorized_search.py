@@ -354,8 +354,10 @@ def _advertised_routes(name: str, category: Capability) -> list[Capability]:
     non-exempt write tool from the catalog before the search index is built,
     and every exempt tool has read actions.
     """
-    if category != "write" or not _is_manage_tool(name):
+    if category != "write" or not (_is_manage_tool(name) or _has_read_actions(name)):
         return [category]
+    if not _is_manage_tool(name):
+        return ["read"] if _read_only_mode() else ["read", "write"]
     if _has_read_actions(name):
         return ["read"] if _read_only_mode() else ["read", "write", "delete"]
     return ["write", "delete"]
@@ -891,7 +893,14 @@ class CategorizedSearchTransform(BM25SearchTransform):
             if not _admits(transform, category, name, arguments):
                 _raise_wrong_category_error(name, transform, proxy_name)
 
-            result = await ctx.fastmcp.call_tool(name, arguments)
+            if category == "read" and name in transform._write_tools:
+                from ..read_only import call_as_read
+
+                result = await call_as_read(ctx.fastmcp.call_tool(name, arguments))
+                if result is None:
+                    _raise_wrong_category_error(name, transform, proxy_name)
+            else:
+                result = await ctx.fastmcp.call_tool(name, arguments)
             if renames:
                 add_stale_list_warning(result, renames)
             return result
