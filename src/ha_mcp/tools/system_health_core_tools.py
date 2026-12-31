@@ -24,7 +24,7 @@ CORE_TOOL_SECTIONS = _SECTIONS.keys()
 async def add_core_tool_sections(
     client: Any, result: dict[str, Any], includes: set[str], offset: int
 ) -> None:
-    # Core's tool says whether it takes an offset: one that does not refuses it.
+    # Core's tools that answer in pages take the offset; its others ignore it.
     page = {"offset": offset} if offset else {}
     calls = {
         section: CoreCall(tool, page)

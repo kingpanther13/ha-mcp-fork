@@ -89,17 +89,6 @@ async def test_a_section_whose_integration_is_not_loaded_says_so_beside_the_rest
     assert result["config_flows"] == {"flows": [], "count": 0}
 
 
-@since_2027_1
-async def test_an_offset_a_section_does_not_take_is_refused_by_core(
-    health: SystemTools,
-) -> None:
-    result = await health.ha_get_system_health(
-        include=["webhooks"], discovery_offset=50
-    )
-
-    assert "offset" in result["webhooks"]["error"]
-
-
 @before_2027_1
 async def test_an_older_core_names_the_version_a_section_needs(
     health: SystemTools,
