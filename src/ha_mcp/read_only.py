@@ -89,9 +89,9 @@ async def call_as_read[T](call: Awaitable[T], refuse: Callable[[], NoReturn]) ->
         with read_only_request():
             return await call
     except ToolError as refused:
-        if tool_error_code(refused) != ErrorCode.READ_ONLY_MODE:
-            raise
-        refuse()
+        if tool_error_code(refused) == ErrorCode.READ_ONLY_MODE:
+            refuse()
+        raise
 
 
 def read_only_remedy_hint() -> str:

@@ -4,6 +4,7 @@ details and what uses an entity or a device."""
 from typing import Any
 
 import pytest
+from homeassistant.config_entries import ConfigFlow
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import device_registry as dr
@@ -13,6 +14,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
+    mock_config_flow,
     mock_integration,
     mock_platform,
 )
@@ -77,7 +79,8 @@ async def unreachable(
     mock_platform(hass, "made_up.config_flow", None)
     entry = MockConfigEntry(domain="made_up", title="Hub")
     entry.add_to_hass(hass)
-    await hass.config_entries.async_setup(entry.entry_id)
+    with mock_config_flow("made_up", ConfigFlow):
+        await hass.config_entries.async_setup(entry.entry_id)
     device = device_registry.async_get_or_create(
         config_entry_id=entry.entry_id, identifiers={("made_up", "1")}, name="Lamp"
     )

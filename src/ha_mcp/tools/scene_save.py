@@ -64,7 +64,7 @@ async def save_scene(
     config.setdefault("name", scene_id.removeprefix("scene."))
     saved = await save_stored(client, "scene", key, config, version)
     if saved is not None:
-        result = {"scene_id": key, "config_hash": saved.version}
+        result: dict[str, Any] = {"scene_id": key, "config_hash": saved.version}
         reloaded = saved.reloaded
     else:
         result, reloaded = await _save_over_rest(

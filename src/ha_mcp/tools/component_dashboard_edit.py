@@ -179,16 +179,15 @@ async def edit_view_via_component(
     result = raw.get("result") if isinstance(raw, dict) else None
     if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
         _raise_malformed_reply(url_path, label, ["result"])
-    if result["ok"]:
-        return result
-    error, committed = result["error"], result["write_committed"]
-    if committed is None:
-        reason = "write_outcome_unknown"
-    else:
-        reason = "core_refused" if result["offered"] else "view_tools_missing"
-    raise_dashboard_edit_error(
-        url_path, reason, error.get("error_text") or error["error"], committed, label
-    )
+    if not result["ok"]:
+        error, committed = result["error"], result["write_committed"]
+        if committed is None:
+            reason = "write_outcome_unknown"
+        else:
+            reason = "core_refused" if result["offered"] else "view_tools_missing"
+        said = error.get("error_text") or error["error"]
+        raise_dashboard_edit_error(url_path, reason, said, committed, label)
+    return result
 
 
 async def _send_write(
