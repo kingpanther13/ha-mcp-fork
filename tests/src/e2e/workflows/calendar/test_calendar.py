@@ -24,6 +24,7 @@ from ...utilities.assertions import (
     parse_mcp_result,
     safe_call_tool,
 )
+from ...utilities.topology import component_surface_available
 from ...utilities.wait_helpers import wait_for_tool_result
 
 logger = logging.getLogger(__name__)
@@ -73,6 +74,9 @@ class TestCalendarEvents:
         assert "count" in data, "Response should contain 'count' key"
         assert "time_range" in data, "Response should contain 'time_range' key"
         assert isinstance(data["events"], list), "Events should be a list"
+        if component_surface_available():
+            assert isinstance(data["can_update_events"], bool)
+            assert isinstance(data["can_delete_events"], bool)
 
         logger.info(f"Retrieved {data['count']} event(s) from {calendar_entity}")
         logger.info(f"Time range: {data['time_range']}")

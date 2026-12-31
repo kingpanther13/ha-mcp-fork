@@ -82,10 +82,10 @@ async def test_the_next_page_of_discovered_services_is_read_by_offset(
 async def test_a_section_whose_integration_is_not_loaded_says_so_beside_the_rest(
     health: SystemTools,
 ) -> None:
-    result = await health.ha_get_system_health(include=["dhcp_devices", "config_check"])
+    result = await health.ha_get_system_health(include=["dhcp_devices", "config_flows"])
 
     assert result["dhcp_devices"] == {"error": "The dhcp integration is not loaded"}
-    assert result["config_check"]["result"] == "valid"
+    assert result["config_flows"] == {"flows": [], "count": 0}
 
 
 @before_2027_1

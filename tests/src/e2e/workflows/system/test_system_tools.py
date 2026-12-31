@@ -575,10 +575,20 @@ class TestSystemTools:
             data = await mcp.call_tool_success(
                 "ha_get_system_health",
                 {
-                    "include": ["integration_startup", "supervisor", "database_usage"],
+                    "include": [
+                        "integration_startup",
+                        "supervisor",
+                        "database_usage",
+                        "network_adapters",
+                        "webhooks",
+                    ],
                     "refresh_database_usage": True,
                 },
             )
+
+        # Core's own tools serve these from 2027.1, through the component.
+        for section, key in (("network_adapters", "adapters"), ("webhooks",) * 2):
+            assert data[section].keys() & {key, "error"}, data[section]
 
         usage = data["database_usage"]
         assert usage["total_bytes"] > 0
