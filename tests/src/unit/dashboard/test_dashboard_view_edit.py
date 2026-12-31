@@ -235,25 +235,37 @@ async def test_an_older_core_says_which_version_a_view_edit_needs(
     assert await stored(client) == TWO_VIEWS
 
 
+@CORE_HAS_VIEW_TOOLS
 @pytest.mark.parametrize(
     ("edit", "named"),
     [
-        ({"view_index": 0, "config": LAB, "config_hash": "a"}, "config_hash"),
-        ({"view_index": 0, "config": LAB, "title": "New"}, "title"),
-        ({"view_action": "delete", "view_index": 0, "config": LAB}, "config"),
+        ({"view_index": 0, "config": LAB}, "config_version"),
         ({"view_index": 0, "python_transform": "config['a'] = 1"}, "config_version"),
-        ({"config_version": "a", "config": LAB}, "view_index"),
+        ({"view_action": "save", "python_transform": "config['a'] = 1"}, "view_config"),
     ],
 )
-async def test_a_view_edit_with_parameters_it_does_not_take_writes_nothing(
+async def test_what_a_view_edit_lacks_is_refused_by_core_and_writes_nothing(
     client: HomeAssistantClient, edit: dict[str, Any], named: str
 ) -> None:
-    """The last would otherwise add the view a second time."""
     body = await refused(client, **edit)
 
-    assert body["reason"] == "view_parameters"
+    assert body["reason"] == "core_refused"
     assert named in body["error"]["message"]
     assert await stored(client) == TWO_VIEWS
+
+
+@CORE_HAS_VIEW_TOOLS
+async def test_a_view_edit_names_the_parameters_it_did_not_use(
+    client: HomeAssistantClient,
+) -> None:
+    version = await version_of(client, 1)
+
+    result = await set_dashboard(
+        client, view_index=1, config_version=version, config=LAB, title="New"
+    )
+
+    assert "title ignored" in " ".join(result["warnings"])
+    assert (await stored(client))["views"] == [HOME, LAB]
 
 
 async def test_without_the_component_a_view_edit_says_it_needs_it(

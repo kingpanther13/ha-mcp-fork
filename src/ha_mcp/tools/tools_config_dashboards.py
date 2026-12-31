@@ -107,7 +107,6 @@ from .dashboard_view_edit import (
     ViewActionParam,
     ViewEdit,
     ViewIndexParam,
-    check_view_call,
     edit_dashboard_view,
     note_view_index_ignored,
     read_dashboard_view,
@@ -2896,11 +2895,10 @@ class DashboardConfigTools:
         return_screenshot: bool,
         screenshot_options: DashboardScreenshotOptions,
     ) -> dict[str, Any] | ToolResult:
-        """Edit one view; ``other`` holds the parameters such an edit does not take."""
+        """Edit one view; ``other`` holds the parameters such an edit does not use."""
         if edit.action == "delete":
             other |= {"config": config, "python_transform": python_transform}
-        transforms = python_transform is not None
-        check_view_call(url_path, edit, transforms=transforms, other=other)
+        unused = [name for name, value in other.items() if value is not None]
         saved = await edit_dashboard_view(
             self._client,
             url_path,
@@ -2926,6 +2924,7 @@ class DashboardConfigTools:
             result["resolved_from"] = pre_resolved_from
         if saved.get("warnings"):
             result["warnings"] = list(saved["warnings"])
+        warn_ignored(result, unused, "not used in an edit of one view")
         if saved["post_write_verified"]:
             _attach_dashboard_render_paths(result, url_path, saved["config"])
         await _attach_dashboard_skill(result, MandatoryBPS, self._client)

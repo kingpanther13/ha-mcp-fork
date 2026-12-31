@@ -204,7 +204,7 @@ class ConfigScriptTools:
         look = functools.partial(automation_lookup, self._client, domain="script")
         if loaded is None:
             stored, key = await self._read_script(script_id)
-            actual_config, config_hash_value = stored
+            actual_config, config_hash_value = stored.config, stored.version
             lookup = await look(unique_id=key)
         else:
             actual_config = loaded.config
@@ -301,6 +301,8 @@ class ConfigScriptTools:
         stored, resolved_id = await self._read_script(script_id)
         actual_config = stored.config
         refuse_write_by_bare_id_of_another_key("script", script_id, resolved_id)
+        if stored.core_compares:
+            return actual_config, resolved_id
         if stored.version != config_hash:
             raise_tool_error(
                 create_error_response(
@@ -1046,6 +1048,8 @@ class ConfigScriptTools:
                 self._client, script_id, key, unverified, "Deletion not verified"
             )
             deleted = await delete_stored(self._client, "script", key, config_hash)
+            if deleted is None and config_hash is not None:
+                await self._fetch_and_verify_hash(script_id, config_hash, "delete")
             result: dict[str, Any] = (
                 {"script_id": key, "deleted_config": deleted}
                 if deleted is not None

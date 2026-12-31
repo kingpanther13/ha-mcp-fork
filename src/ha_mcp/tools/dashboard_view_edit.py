@@ -16,7 +16,6 @@ from pydantic import Field
 from .component_advice import raise_component_unusable
 from .component_api import ask_core_tool, get_component_caps
 from .component_dashboard_edit import edit_view_via_component
-from .dashboard_edit_errors import raise_dashboard_edit_error
 from .dashboard_list_checks import reject_malformed_view_lists
 from .response_helpers import warn_ignored
 
@@ -111,25 +110,6 @@ async def read_dashboard_view(
     return answer
 
 
-def check_view_call(
-    url_path: str, edit: ViewEdit, *, transforms: bool, other: dict[str, Any]
-) -> None:
-    """Refuse a view edit that also asks for something it does not do, or that
-    Core would take for a new view."""
-    given = [name for name, value in other.items() if value is not None]
-    if given:
-        problem = f"An edit of one view does not take {', '.join(given)}"
-    elif transforms and None in (edit.index, edit.config_version):
-        problem = "python_transform on a view needs view_index and config_version"
-    elif edit.index is None and edit.config_version is not None:
-        problem = "config_version needs the view_index of its view"
-    else:
-        return
-    raise_dashboard_edit_error(
-        url_path, "view_parameters", problem, False, f"{edit.action or 'save'}_view"
-    )
-
-
 async def edit_dashboard_view(
     client: Any,
     url_path: str,
@@ -137,38 +117,23 @@ async def edit_dashboard_view(
     config: dict[str, Any] | None,
     transform: Callable[[dict[str, Any]], dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Add, replace, transform or delete one view; the component's reply."""
+    """Add, replace, transform or delete one view; the component's reply.
+
+    Which parameters a view edit needs, and whether the view is still the one
+    the caller read, is Core's to say: its tools refuse in their own words. A
+    transform with no view to read sends none, which Core refuses as well.
+    """
     args = edit.core_args(url_path)
     if edit.action == "delete":
         return await edit_view_via_component(client, url_path, "delete", args)
     source: Literal["config", "python_transform"] = "config"
     if transform is not None:
-        source = "python_transform"
-        config = transform(await _view_to_transform(client, url_path, edit))
+        source, config = "python_transform", None
+        if edit.index is not None:
+            read = await read_dashboard_view(client, url_path, edit.index)
+            if (view := read.get("view_config")) is not None:
+                config = transform(view)
     if config is not None:
         reject_malformed_view_lists(config, url_path, source=source)
         args["view_config"] = json.dumps(config)
     return await edit_view_via_component(client, url_path, "save", args)
-
-
-async def _view_to_transform(
-    client: Any, url_path: str, edit: ViewEdit
-) -> dict[str, Any]:
-    """The view the caller read. A transform written for another version of it
-    must not run, even where Core would accept the version by the time of the save."""
-    assert edit.index is not None  # check_view_call
-    answer = await read_dashboard_view(client, url_path, edit.index)
-    if "view_config" not in answer:
-        raise_dashboard_edit_error(
-            url_path, "not_found", "Dashboard has no saved config", False, "save_view"
-        )
-    if answer["views"][edit.index]["config_version"] != edit.config_version:
-        raise_dashboard_edit_error(
-            url_path,
-            "view_conflict",
-            f"View {edit.index} modified since last read (conflict)",
-            False,
-            "save_view",
-        )
-    view: dict[str, Any] = answer["view_config"]
-    return view

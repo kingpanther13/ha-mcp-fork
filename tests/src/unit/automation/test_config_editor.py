@@ -165,11 +165,11 @@ def _named(item: _Item) -> dict[str, str]:
 
 @since_2027_1
 @pytest.mark.parametrize("mode", ["config", "python_transform"])
-async def test_an_edit_made_after_the_tools_own_check_is_not_overwritten(
+async def test_an_edit_made_after_the_tools_read_is_not_overwritten(
     item: _Item, mode: str
 ) -> None:
-    """The item changes once the tool has compared the hash and before Core
-    writes: Core refuses the save under its lock, in its own words."""
+    """The item changes once the tool has read it and before Core writes: Core
+    refuses the save under its lock, in its own words."""
     current = await item.get(_KEY)
     edit: dict[str, Any] = (
         {"config": item.body("Mine")}
@@ -205,9 +205,7 @@ async def test_a_delete_with_a_hash_deletes_only_that_version(
         assert (await call)["success"] is True
         assert await item.stored_name() is None
     else:
-        error = (await _refused(call))["error"]
-        assert "Read it again before" in error["message"]
-        assert "config_hash" in error["suggestion"]
+        assert "config_hash" in str((await _refused(call))["error"]["suggestions"])
         assert await item.stored_name() == "Theirs"
 
 

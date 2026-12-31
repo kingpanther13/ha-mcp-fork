@@ -897,10 +897,9 @@ class AutomationConfigTools:
                 )
             )
 
-        current, current_hash, target = await self._get_automation_config_internal(
-            entity_id
+        current, _, target = await self._get_automation_config_internal(
+            entity_id, config_hash
         )
-        self._verify_hash(current_hash, config_hash, entity_id, "python_transform")
 
         try:
             transformed_config, held = transform_config(python_transform, current)
@@ -1106,7 +1105,8 @@ class AutomationConfigTools:
                 await self._raise_automation_not_found(entity_id, target)
             return target, None
         if config_hash is not None:
-            self._verify_hash(stored.version, config_hash, entity_id, "set")
+            if not stored.core_compares:
+                self._verify_hash(stored.version, config_hash, entity_id, "set")
         else:
             # Naming both aliases shows a reused id (#2407) for what it is.
             require_replace_hash(
@@ -1167,16 +1167,21 @@ class AutomationConfigTools:
         )
 
     async def _get_automation_config_internal(
-        self, entity_id: str
+        self, entity_id: str, config_hash: str | None = None
     ) -> tuple[dict[str, Any], str, _Target]:
         """Resolve and read an existing automation: (stored body, its hash, target).
 
-        Raises when nothing is stored under it (see _raise_automation_not_found).
+        Raises when nothing is stored under it (see _raise_automation_not_found),
+        or when it is not at ``config_hash`` and no Core editor will compare that.
         """
         target = await self._resolve_target(entity_id)
         stored = await read_stored(self._client, "automation", target.config_id)
         if stored is None:
             await self._raise_automation_not_found(entity_id, target)
+        if config_hash is not None and not stored.core_compares:
+            self._verify_hash(
+                stored.version, config_hash, entity_id, "python_transform"
+            )
         return stored.config, stored.version, target
 
     @staticmethod
@@ -1297,6 +1302,8 @@ class AutomationConfigTools:
                 deleted = await delete_stored(
                     self._client, "automation", target.config_id, config_hash
                 )
+                if deleted is None and config_hash is not None:
+                    await self._get_automation_config_internal(entity_id, config_hash)
                 result: dict[str, Any] = (
                     {"unique_id": target.config_id, "deleted_config": deleted}
                     if deleted is not None

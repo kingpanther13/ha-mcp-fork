@@ -97,8 +97,8 @@ DiscoveryOffset = Annotated[
     Field(
         description=(
             "The next page of 'dhcp_devices', 'ssdp_devices' or "
-            "'zeroconf_services': that section's next_offset. It applies to each "
-            "of them in include, so ask for one at a time."
+            "'zeroconf_services': that section's next_offset. It goes to each of "
+            "these sections in include, so ask for one at a time."
         ),
         ge=0,
     ),

@@ -40,10 +40,13 @@ DeleteHashParam = Annotated[
 
 
 class StoredItem(NamedTuple):
-    """An item as Core stores it, and the version a write of it names."""
+    """An item as Core stores it, and the version a write of it names.
+    ``core_compares``: Core's editor compares that version as it writes, so
+    the tools do not."""
 
     config: dict[str, Any]
     version: str
+    core_compares: bool = False
 
 
 class SavedItem(NamedTuple):
@@ -80,7 +83,7 @@ async def read_stored(client: Any, domain: str, key: str) -> StoredItem | None:
     stored = reply["stored"]
     if stored is None:
         return None
-    return StoredItem(stored["config"], stored["config_version"])
+    return StoredItem(stored["config"], stored["config_version"], True)
 
 
 def _raise_changed(domain: str, key: str, message: str) -> NoReturn:
@@ -138,8 +141,8 @@ async def delete_stored(
 ) -> dict[str, Any] | None:
     """Delete the item through Core's editor, only at ``version`` when one is
     given, and return its config; a 404 when there is no item. None when there
-    is no editor: nothing was deleted, and an item stored at another version
-    than a given one was refused."""
+    is no editor: nothing was deleted, and ``version`` is the caller's to
+    compare."""
     reply = await _edit(client, domain, key, version, action="delete")
     if reply is not None:
         deleted: dict[str, Any] | None = reply["deleted"]
@@ -148,15 +151,6 @@ async def delete_stored(
                 f"{domain.capitalize()} not found: {key}", status_code=404
             )
         return deleted
-    if version is not None:
-        if not await component_serves(client):
-            raise_component_unusable(None, "config_hash cannot be checked on a delete")
-        stored = await _rest_item(client, domain, key)
-        if stored is not None and stored.version != version:
-            _raise_changed(
-                domain,
-                key,
-                f"The {domain} changed since its config_hash was read, so it was "
-                "not deleted. Read it again before deleting it.",
-            )
+    if version is not None and not await component_serves(client):
+        raise_component_unusable(None, "config_hash cannot be checked on a delete")
     return None

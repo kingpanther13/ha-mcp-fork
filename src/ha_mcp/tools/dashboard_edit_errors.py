@@ -63,14 +63,6 @@ _EDIT_SUGGESTIONS = {
         "Read the dashboard again with ha_config_get_dashboard",
         "Use its fresh config_hash and rebase the edit on the current config",
     ],
-    "view_parameters": [
-        "Send one view: config or python_transform with view_index and config_version",
-        "Leave out view_action, view_index and config_version to edit the whole dashboard",
-    ],
-    "view_conflict": [
-        "Read the view again with ha_config_get_dashboard(view_index=...)",
-        "Use its fresh config_version and rebase the edit on the current view",
-    ],
     "view_tools_missing": [
         "Editing one view needs Home Assistant 2027.1 or newer",
         "Edit the whole dashboard with its config_hash instead",
@@ -117,7 +109,6 @@ def raise_dashboard_edit_error(
         "unauthorized": ErrorCode.AUTH_INSUFFICIENT_PERMISSIONS,
         "invalid_format": ErrorCode.VALIDATION_FAILED,
         "write_not_sent": ErrorCode.CONNECTION_FAILED,
-        "view_parameters": ErrorCode.VALIDATION_INVALID_PARAMETER,
         "core_refused": ErrorCode.VALIDATION_FAILED,
         "view_tools_missing": ErrorCode.VALIDATION_FAILED,
     }.get(code, ErrorCode.SERVICE_CALL_FAILED)

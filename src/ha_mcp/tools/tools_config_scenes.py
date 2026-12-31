@@ -283,9 +283,11 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
         key, or when the stored version is not ``config_hash`` (conflict).
         """
         stored, resolution = await self._read_scene(scene_id)
-        actual_config, current_hash = stored
+        actual_config, current_hash = stored.config, stored.version
         resolved_id = resolution.storage_key
         refuse_write_by_bare_id_of_another_key("scene", scene_id, resolved_id)
+        if stored.core_compares:
+            return actual_config, resolved_id
         if current_hash != config_hash:
             raise_tool_error(
                 create_error_response(
@@ -1113,6 +1115,8 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             raise
         if deleted is not None:
             return {"scene_id": key, "deleted_config": deleted}
+        if config_hash is not None:
+            await self._fetch_and_verify_hash(scene_id, config_hash, "delete")
         return cast(
             dict[str, Any],
             await self._client.delete_scene_config(scene_id, resolution=target),
