@@ -390,11 +390,11 @@ async def _edit_two_views_at_once(mcp_client, path, config_hash):
         )
     except ToolError as exc:
         assert "2027.1" in str(exc)
-        await mcp.call_tool_failure(
+        refused = await mcp.call_tool_failure(
             "ha_config_set_dashboard",
             {**write, "view_action": "save", "config": views[0]},
-            expected_error="2027.1",
         )
+        assert refused["reason"] == "view_tools_missing"
         return
     read = parse_mcp_result(raw)
     await asyncio.gather(
