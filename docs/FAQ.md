@@ -1208,6 +1208,13 @@ Assistant takes it. A rule on `args.data.area` or `args.data.floor` therefore
 judges only an area or floor the call gives: `area` equals `Hall` does not hold a
 call that reaches the hall with a blank area, or with none.
 
+With `llm_api`, `ha_call_assist` runs any tool Home Assistant or an integration
+gives assistants, not only device control. A rule on one entity holds every such
+call and approves none. An allow rule on `ha_call_assist` approves these calls
+only when it has a condition on `args.llm_api`. `ha_manage_pipeline` made them
+before, and a require-approval rule on it still holds them, with `args.command`
+as the tool's name.
+
 ### Getting notified when a tool call is waiting for approval
 
 A held call waits up to `wait_seconds` for your decision. **You approve or

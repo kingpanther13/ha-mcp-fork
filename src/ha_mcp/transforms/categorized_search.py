@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TYPE_CHECKING, Annotated, Any, Literal, NoReturn
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
@@ -354,8 +355,10 @@ def _advertised_routes(name: str, category: Capability) -> list[Capability]:
     non-exempt write tool from the catalog before the search index is built,
     and every exempt tool has read actions.
     """
-    if category != "write" or not _is_manage_tool(name):
+    if category != "write" or not (_is_manage_tool(name) or _has_read_actions(name)):
         return [category]
+    if not _is_manage_tool(name):
+        return ["read"] if _read_only_mode() else ["read", "write"]
     if _has_read_actions(name):
         return ["read"] if _read_only_mode() else ["read", "write", "delete"]
     return ["write", "delete"]
@@ -891,7 +894,15 @@ class CategorizedSearchTransform(BM25SearchTransform):
             if not _admits(transform, category, name, arguments):
                 _raise_wrong_category_error(name, transform, proxy_name)
 
-            result = await ctx.fastmcp.call_tool(name, arguments)
+            call = ctx.fastmcp.call_tool(name, arguments)
+            if category == "read" and name in transform._write_tools:
+                from ..read_only import call_as_read
+
+                refuse = partial(
+                    _raise_wrong_category_error, name, transform, proxy_name
+                )
+                call = call_as_read(call, refuse)
+            result = await call
             if renames:
                 add_stale_list_warning(result, renames)
             return result

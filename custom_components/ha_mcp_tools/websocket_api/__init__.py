@@ -140,11 +140,12 @@ server uses them only when the component's version equals its own.
   their arguments and answers passed through. See ``core_tool.py``.
 * ``ha_mcp_tools/llm_tool_call`` — calls a tool of any LLM API registered in
   Core but ha-mcp's own, as the connection's user, and returns Core's
-  ``ToolResult`` whole. ``read_only`` refuses a tool Core does not annotate as
-  read-only. See ``core_tool.py``.
+  ``ToolResult`` whole. It refuses the tools that manage users and tokens, and
+  with ``read_only`` a tool Core does not annotate as read-only. See
+  ``core_tool.py``.
 * ``ha_mcp_tools/core_tools`` — several calls of the tools of Core's Home
   Assistant LLM API, each with its own answer, refusal or word that the tool is
-  missing. See ``core_reads.py``.
+  missing. It refuses the same user and token tools. See ``core_reads.py``.
 * ``ha_mcp_tools/calendar_writes`` — whether a calendar can update and delete
   events. See ``core_reads.py``.
 * ``ha_mcp_tools/update_entities`` — every update state, restored ones
