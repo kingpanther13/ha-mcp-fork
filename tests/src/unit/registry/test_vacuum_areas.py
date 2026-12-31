@@ -44,7 +44,8 @@ async def vacuum(hass: HomeAssistant, core_registries: None) -> str:
     await set_up_core_apis(hass)
     entity = _Vacuum()
     setup_test_component_platform(hass, "vacuum", [entity], from_config_entry=True)
-    assert await async_setup_component(hass, "vacuum", {})
+    for domain in ("frontend", "vacuum"):
+        assert await async_setup_component(hass, domain, {})
     component = hass.data[DATA_INSTANCES]["vacuum"]
     assert await component.async_setup_entry(add_test_entry(hass))
     await hass.async_block_till_done()
@@ -72,7 +73,7 @@ async def test_the_rooms_and_the_areas_set_for_them_are_read_back(
 ) -> None:
     areas = [{"area_id": kitchen, "segment_ids": ["1"]}]
 
-    written = await tools.ha_set_entity(vacuum, vacuum_areas=areas)
+    written = await tools.ha_set_entity(entity_id=vacuum, vacuum_areas=areas)
     read = await tools.ha_get_entity(vacuum, include=["vacuum_segments"])
 
     assert written["entity_entry"]["options"]["vacuum"]["area_mapping"] == {
@@ -130,7 +131,8 @@ async def test_the_backup_restores_the_mapping_there_was(
             vacuum, "vacuum", {"area_mapping": before, "last_seen_segments": []}
         )
     await tools.ha_set_entity(
-        vacuum, vacuum_areas=[{"area_id": kitchen, "segment_ids": ["1"]}]
+        entity_id=vacuum,
+        vacuum_areas=[{"area_id": kitchen, "segment_ids": ["1"]}],
     )
     [backup] = backup_files(backup_dir(backup_settings))
 

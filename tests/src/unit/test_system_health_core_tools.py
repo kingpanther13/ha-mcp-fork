@@ -18,6 +18,7 @@ from ._llm_api_helpers import set_up_core_apis
 _HAP = "_hap._tcp.local."
 _TYPE_PTR, _CLASS_IN = 12, 1
 WEBHOOK_ID = "secret-webhook-id"
+OTHER_ID = "other-secret-webhook-id"
 
 
 @pytest.fixture
@@ -39,7 +40,7 @@ async def test_the_web_server_and_its_webhooks_are_read_without_the_secret_ids(
     hass: HomeAssistant, health: SystemTools
 ) -> None:
     webhook.async_register(hass, "automation", "Doorbell", WEBHOOK_ID, _unused)
-    webhook.async_register(hass, "made_up", WEBHOOK_ID, WEBHOOK_ID, _unused)
+    webhook.async_register(hass, "made_up", OTHER_ID, OTHER_ID, _unused)
 
     result = await health.ha_get_system_health(
         include=["http_config", "ip_bans", "webhooks", "network_adapters"]

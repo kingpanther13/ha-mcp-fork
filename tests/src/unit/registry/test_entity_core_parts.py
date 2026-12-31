@@ -14,6 +14,7 @@ from pytest_homeassistant.common import (
     MockConfigEntry,
     MockModule,
     mock_integration,
+    mock_platform,
 )
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
@@ -73,6 +74,7 @@ async def unreachable(
         raise ConfigEntryNotReady("The hub does not answer")
 
     mock_integration(hass, MockModule("made_up", async_setup_entry=not_ready))
+    mock_platform(hass, "made_up.config_flow", None)
     entry = MockConfigEntry(domain="made_up", title="Hub")
     entry.add_to_hass(hass)
     await hass.config_entries.async_setup(entry.entry_id)
