@@ -292,13 +292,12 @@ _POLICY_REFUSAL_SUGGESTIONS: list[str] = [
 ]
 
 
-def credential_refusal(what: str, parameter: str = "ws_command") -> WsRefusal:
+def credential_refusal(what: str) -> WsRefusal:
     """The refusal of ``what``, which manages users or credentials."""
     return WsRefusal(
         f"{what} is refused by policy: it mints, "
         "lists or revokes credentials, manages users, or adds host SSH keys.",
         list(_POLICY_REFUSAL_SUGGESTIONS),
-        parameter,
     )
 
 

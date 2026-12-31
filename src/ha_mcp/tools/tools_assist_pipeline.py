@@ -72,6 +72,11 @@ def _domain(command: str) -> str:
     return command.split("/" if "/" in command else ".", 1)[0]
 
 
+def _unlisted(domains: list[str], reason: str) -> str:
+    """What one cause left out of the listing."""
+    return f"{', '.join(domains)} commands not listed: {reason}"
+
+
 def _failed_target_warnings(answer: Any) -> list[str]:
     """A warning when a conversation answer carries failed targets: Core raises
     only when no target succeeded, so the answer otherwise reads as a success."""
@@ -154,10 +159,7 @@ class AssistPipelineTools:
             else:
                 commands[domain] = [row["command"] for row in listing["commands"]]
         out: dict[str, Any] = {"success": True, "commands": commands}
-        warnings += [
-            f"{', '.join(domains)} commands not listed: {reason}"
-            for reason, domains in unlisted.items()
-        ]
+        warnings += [_unlisted(domains, reason) for reason, domains in unlisted.items()]
         if warnings:
             out["warnings"] = warnings
         return out

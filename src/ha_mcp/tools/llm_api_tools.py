@@ -17,7 +17,7 @@ from ..client.rest_client import (
     HomeAssistantCommandNotSent,
     HomeAssistantConnectionError,
 )
-from ..errors import ErrorCode, create_error_response, create_validation_error
+from ..errors import ErrorCode, create_error_response
 from ..read_only import ASSIST_ALLOWED, is_read_only, read_only_error_response
 from .backup_access import guard_snapshot_route
 from .component_advice import raise_component_unusable
@@ -99,15 +99,15 @@ def _not_listed(what: str, context: dict[str, Any], look: str = _LISTING) -> NoR
 
 def llm_tool_refusal(name: str) -> WsRefusal:
     """Why no call reaches a tool the component marks ``refused``."""
-    return credential_refusal(f"LLM API tool {name!r}", "tool")
+    return credential_refusal(f"LLM API tool {name!r}")
 
 
 def _refuse_credentials(name: str, context: dict[str, Any]) -> NoReturn:
     refusal = llm_tool_refusal(name)
     raise_tool_error(
-        create_validation_error(
+        create_error_response(
+            ErrorCode.SERVICE_CALL_FAILED,
             refusal.message,
-            parameter=refusal.parameter,
             context=context,
             suggestions=refusal.suggestions,
         )

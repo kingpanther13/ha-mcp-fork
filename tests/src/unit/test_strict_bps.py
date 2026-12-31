@@ -117,7 +117,7 @@ GATED_WRITES: dict[str, dict[str, Any]] = {
     },
 }
 
-# The other ways to run an automation: Core's own action tool, by both routes.
+# The other ways to run an automation, each with one call.
 GENERIC_RUNS: dict[str, dict[str, Any]] = {
     "ha_call_service": {
         "domain": "automation",
@@ -132,10 +132,7 @@ GENERIC_RUNS: dict[str, dict[str, Any]] = {
             "target": {"entity_id": "automation.strict"},
         },
     },
-    "ha_manage_pipeline": {
-        "command": "conversation/process",
-        "data": {"text": "run the strict automation"},
-    },
+    "ha_manage_pipeline": {"command": "conversation/process"},
 }
 
 # ---------------------------------------------------------------------------
@@ -755,16 +752,6 @@ class TestTheGenericTools:
         assert not result.is_error, result
         assert _last_run(hass) is not None
 
-    async def test_assists_own_device_control_needs_no_key(
-        self, strict_server: Server
-    ) -> None:
-        """It reaches no automation, so it was never gated."""
-        result = await _call(
-            strict_server, "ha_call_assist", {"tool": "intent__HassTurnOn"}
-        )
-
-        assert "BPS_ACKNOWLEDGMENT_REQUIRED" not in str(result)
-
     async def test_tools_the_operator_took_out_need_no_key_and_the_rest_do(
         self,
         hass: HomeAssistant,
@@ -772,10 +759,7 @@ class TestTheGenericTools:
         monkeypatch: pytest.MonkeyPatch,
     ) -> None:
         # The space is how the app's free-text option is written by hand.
-        monkeypatch.setenv(
-            "STRICT_BPS_UNGATED_TOOLS",
-            "ha_manage_pipeline, ha_call_service,ha_call_assist",
-        )
+        monkeypatch.setenv("STRICT_BPS_UNGATED_TOOLS", ", ".join(GENERIC_RUNS))
         reset_global_settings()
         assert await async_setup_component(hass, "homeassistant", {})
 

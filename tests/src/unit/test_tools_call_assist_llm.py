@@ -17,10 +17,13 @@ from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.ha_mcp_tools import llm_api
 from custom_components.ha_mcp_tools.const import DOMAIN
+from ha_mcp import strict_bps
+from ha_mcp._vendor.fastmcp import FastMCP
+from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.client.rest_client import HomeAssistantClient
 from ha_mcp.config import get_global_settings
 from ha_mcp.read_only import read_only_request
-from ha_mcp.tools.tools_call_assist import CallAssistTools
+from ha_mcp.tools.tools_call_assist import CallAssistTools, register_call_assist_tools
 from ha_mcp.utils.usage_logger import get_recent_logs
 
 from ._client_spies import sent_messages
@@ -365,3 +368,26 @@ async def test_a_user_tool_is_refused_as_the_raw_commands_are(
     assert "refused by policy" in body["error"]["message"]
     assert "Home Assistant UI" in str(body["error"]["suggestions"])
     assert api["tools"] == {"count": "Tally"}
+
+
+@pytest.mark.parametrize(
+    ("call", "gated"),
+    [({"tool": "intent__HassTurnOn"}, False), ({"llm_api": "homeassistant"}, True)],
+    ids=["device_control", "llm_api"],
+)
+async def test_only_the_llm_apis_need_the_best_practices_key(
+    core_client: HomeAssistantClient,
+    monkeypatch: pytest.MonkeyPatch,
+    call: dict[str, Any],
+    gated: bool,
+) -> None:
+    """Core's action tool runs automations; Assist's device control cannot."""
+    monkeypatch.setattr(strict_bps, "strict_bps_effective", lambda: True)
+    mcp = FastMCP("test")
+    mcp.add_middleware(strict_bps.StrictBpsMiddleware())
+    register_call_assist_tools(mcp, core_client)
+
+    with pytest.raises(ToolError) as refused:
+        await mcp.call_tool("ha_call_assist", call)
+
+    assert ("BPS_ACKNOWLEDGMENT_REQUIRED" in str(refused.value)) is gated
