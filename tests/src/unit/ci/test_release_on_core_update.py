@@ -1,7 +1,7 @@
 """Run semver-release.yml's own steps for a release on a new monthly Core.
 
-The workflow runs on a schedule, on a push to ``master`` that changes the Core
-pin, or on a dispatch, so a pull request cannot run it.
+The workflow runs when the hourly tick or a maintainer dispatches it, or on a
+push to ``master`` that changes the Core pin, so a pull request cannot run it.
 """
 
 from __future__ import annotations
