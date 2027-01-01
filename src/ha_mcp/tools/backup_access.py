@@ -318,6 +318,26 @@ def guard_snapshot_route(
         refuse_retention_change(ws_params or {})
 
 
+def core_tool_limits() -> dict[str, list[str]]:
+    """What the snapshot controls leave of the tools Core's backup integration
+    gives assistants, as the keys the component's Core-tool commands take."""
+    settings = get_global_settings()
+    if not settings.enable_snapshot_actions:
+        return {"no_tools_of": ["backup"], "read_only_tools_of": []}
+    if settings.backup_read_only is True:
+        return {"no_tools_of": [], "read_only_tools_of": ["backup"]}
+    return {"no_tools_of": [], "read_only_tools_of": []}
+
+
+def refuse_held_core_tool(reason: str) -> None:
+    """Raise the snapshot controls' own refusal for a backup tool the component
+    held back: every one with snapshot actions off, a writing one otherwise."""
+    reads = reason == "integration"
+    _enforce_backup_controls(
+        get_global_settings(), "snapshot", "list" if reads else "create", reads
+    )
+
+
 def snapshot_route_refusal(
     *,
     ws_command: str | None = None,
