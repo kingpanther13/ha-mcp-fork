@@ -985,11 +985,10 @@ class ConfigScriptTools:
         best-practice checks and skill-content attachment as every other
         script write.
         """
-        current_config, fetched_hash, _ = await self._get_script_config_internal(
-            script_id
-        )
+        stored = await self._get_script_config_internal(script_id)
+        current_config, fetched_hash, resolved_id = stored
         taken, blueprint_path = await take_control_config(
-            self._client, "script", script_id, current_config
+            self._client, "script", resolved_id or script_id, current_config
         )
         return TakenControl(taken, blueprint_path, fetched_hash)
 
