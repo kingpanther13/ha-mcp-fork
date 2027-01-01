@@ -311,6 +311,13 @@ jobs:
           name: dev-ha-env-urls
           path: out/dev-ha-env-urls.enc
           retention-days: 1
+      - name: Start an MQTT broker (scratch run only)
+        if: inputs.platform == 'docker'
+        run: |
+          printf 'listener 1883\nallow_anonymous true\n' > "$RUNNER_TEMP/mosquitto.conf"
+          docker run -d --name devenv-mqtt -p 1883:1883 \
+            -v "$RUNNER_TEMP/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro" \
+            eclipse-mosquitto:2 || true
       - name: Start the radio emulators
         if: inputs.emulators && inputs.platform == 'docker'
         # In the background, and only now: building them takes nothing from the boot.
