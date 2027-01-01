@@ -103,8 +103,9 @@ jobs:
               # After that job the tag may exist, and a new run would end green
               # without publishing it: only "Re-run failed jobs" finishes it.
               if [[ "$1 $conclusion" =~ ^semver-release\ (failure|timed_out|startup_failure)$ ]]; then
-                if ! release_job=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" \
-                  --jq '[.jobs[] | select(.name == "Semantic Release") | .conclusion] | first // "skipped"'); then
+                # Every attempt: a full rerun skips the job in the latest one.
+                if ! release_job=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?filter=all&per_page=100" \
+                  --jq '[.jobs[] | select(.name == "Semantic Release") | .conclusion | select(. != "skipped")] | first // "skipped"'); then
                   echo "::error::Could not read the jobs of release run $id."
                   failed=1
                 elif [ "$release_job" = skipped ]; then
@@ -164,3 +165,13 @@ jobs:
           semver-release                    10  01,15  *
           SCHEDULE
           exit "$failed"
+
+  email:
+    needs: tick
+    if: failure()
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/scheduled-failure-email.yml
+    with:
+      workflow: hourly-tick.yml
