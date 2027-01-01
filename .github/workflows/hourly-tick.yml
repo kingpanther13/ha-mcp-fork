@@ -103,8 +103,9 @@ jobs:
               # After that job the tag may exist, and a new run would end green
               # without publishing it: only "Re-run failed jobs" finishes it.
               if [[ "$1 $conclusion" =~ ^semver-release\ (failure|timed_out|startup_failure)$ ]]; then
-                if ! release_job=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?per_page=100" \
-                  --jq '[.jobs[] | select(.name == "Semantic Release") | .conclusion] | first // "skipped"'); then
+                # Every attempt: a full rerun skips the job in the latest one.
+                if ! release_job=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?filter=all&per_page=100" \
+                  --jq '[.jobs[] | select(.name == "Semantic Release") | .conclusion | select(. != "skipped")] | first // "skipped"'); then
                   echo "::error::Could not read the jobs of release run $id."
                   failed=1
                 elif [ "$release_job" = skipped ]; then
@@ -164,3 +165,21 @@ jobs:
           semver-release                    10  01,15  *
           SCHEDULE
           exit "$failed"
+
+  # scheduled-failure-email.yml does this for the other workflows. It never
+  # sees this one, which is started with the workflow token.
+  email:
+    needs: tick
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write  # comment on the commit
+    steps:
+      - name: Mention the maintainers on the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" \
+            -f body="@julienld @kingpanther13 @Patch76 @sergeykad The **hourly tick** failed, so scheduled workflows may not have started: $URL"
