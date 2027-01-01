@@ -755,7 +755,8 @@ class TestSetEntityNegativeInputs:
         async with MCPAssertions(mcp_client) as mcp:
             before = await mcp.call_tool_success("ha_get_entity", rooms)
             if "vacuum_segments" not in before:
-                [reason] = before["warnings"]
+                # Beside what the entry read itself warns of without the component.
+                [reason] = [w for w in before["warnings"] if "vacuum_segments" in w]
                 assert "2027.1" in reason or "ha_mcp_tools" in reason
                 error = (await mcp.call_tool_failure("ha_set_entity", write))["error"]
                 assert (
