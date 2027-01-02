@@ -233,13 +233,14 @@ async def scene_entity_to_activate(client: Any, scene_id: str) -> str:
 async def activate_scene(
     client: Any, response: dict[str, Any], entity_id: str, *, standalone: bool
 ) -> None:
-    """Turn the scene on; raise when standalone, and after a config write put
-    the error in ``activation_error``. ``activated`` is None when the scene may
-    or may not have run: the call got no answer, or the scene did not confirm it."""
+    """Turn the scene on, with Core's answer as ``turn_on``; raise when
+    standalone, and after a config write put the error in ``activation_error``.
+    ``activated`` is None when the scene may or may not have run: the call got
+    no answer, or the scene did not confirm it."""
     activated: bool | None = False
     warnings: list[str] = []
     try:
-        warnings = await turn_on_scene(client, entity_id)
+        response["turn_on"], warnings = await turn_on_scene(client, entity_id)
         activated = None if warnings else True
     except ToolError as exc:
         if standalone:

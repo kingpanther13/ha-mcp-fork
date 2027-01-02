@@ -226,7 +226,7 @@ async def apply_entity_category(
             later_write_warning("Saved", "setting its category", e)
         )
         return
-    result["category"] = category or None
+    result["category"] = updated["entity_entry"]["categories"].get(scope)
     result |= updated
 
 

@@ -214,21 +214,6 @@ class ConfigEntriesMixin(RestTransport):
         )
         return rows
 
-    async def delete_config_subentry(
-        self,
-        entry_id: str,
-        subentry_id: str,
-    ) -> None:
-        """Delete a config subentry."""
-        logger.debug("Deleting config subentry %s for entry %s", subentry_id, entry_id)
-        await self.run_ws_command(
-            {
-                "type": "config_entries/subentries/delete",
-                "entry_id": entry_id,
-                "subentry_id": subentry_id,
-            }
-        )
-
     async def list_config_entries(self, **params: str) -> list[dict[str, Any]]:
         """List Home Assistant's config entries; ``params`` are Core's filters."""
         entries: Any = await self._read("config_entries/get", **params)

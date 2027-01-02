@@ -66,12 +66,13 @@ class GroupTools:
 
     async def _call_group_service(
         self, service: str, service_data: dict[str, Any]
-    ) -> None:
+    ) -> dict[str, Any]:
         """Call group.<service> over WebSocket, where Core's schema rejection keeps
-        its text; the REST endpoint answers it with a bare 400."""
+        its text (the REST endpoint answers it with a bare 400), and return Core's
+        answer."""
         object_id = service_data["object_id"]
         try:
-            await self._client.run_ws_command(
+            answer: dict[str, Any] = await self._client.run_ws_command(
                 {
                     "type": "call_service",
                     "domain": "group",
@@ -79,6 +80,7 @@ class GroupTools:
                     "service_data": service_data,
                 }
             )
+            return answer
         except HomeAssistantCommandNotSent:
             raise
         except HomeAssistantCommandError as refusal:
@@ -353,12 +355,11 @@ class GroupTools:
             # Read first: Core picks create or update by whether the group
             # exists, so the reply can say which.
             existing = await get_entity_state_or_none(self._client, entity_id)
-            await self._call_group_service("set", service_data)
+            result = await self._call_group_service("set", service_data)
 
             action_word = "created" if existing is None else "updated"
             updated_fields = list(passed_fields)
 
-            result: dict[str, Any] = {}
             if existing is None and remove_entities is not None:
                 result["warnings"] = [
                     (
@@ -463,9 +464,8 @@ class GroupTools:
                         ],
                     )
                 )
-            await self._call_group_service("remove", {"object_id": object_id})
-
-            result: dict[str, Any] = {"auto": _auto(existing)}
+            result = await self._call_group_service("remove", {"object_id": object_id})
+            result["auto"] = _auto(existing)
             if wait:
                 await verify_entity_removed(self._client, entity_id, result)
 

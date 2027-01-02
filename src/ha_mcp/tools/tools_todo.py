@@ -134,11 +134,12 @@ class TodoTools:
         message: dict[str, Any],
         context: dict[str, Any],
         applied: str = "",
-    ) -> None:
-        """Send one write; a write that got no answer is reported as unknown,
-        and one never sent after an applied write says what was applied."""
+    ) -> Any:
+        """Send one write and return Core's answer; a write that got none is
+        reported as unknown, and one never sent after an applied write says what
+        was applied."""
         try:
-            await self._client.run_ws_command(message)
+            return await self._client.run_ws_command(message)
         except HomeAssistantCommandError as refusal:
             raise_core_refusal(f"{label} failed", refusal, context, suffix=applied)
         except HomeAssistantCommandNotSent as e:

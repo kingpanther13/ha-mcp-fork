@@ -125,5 +125,5 @@ class FlowRoute(Protocol):
     async def check(self, flow_id: str) -> None:
         """Refuse a flow that is not the target's."""
 
-    async def abort(self, flow_id: str) -> None:
-        """End the flow."""
+    async def abort(self, flow_id: str) -> dict[str, Any]:
+        """End the flow and return what Core answered."""

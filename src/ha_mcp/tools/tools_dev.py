@@ -238,10 +238,9 @@ def _spawn_background(coro: Any) -> None:
 def schedule_deferred_entry_reload(client: Any, entry_id: str) -> None:
     """Reload a config entry after the response-flush delay, fire-and-forget.
 
-    Self-restart path for the embedded server: the reload tears down the
-    very worker answering the current request, so it must not run until the
-    response has flushed. Failures can only be logged — there is no caller
-    left to answer.
+    Self-restart path for the embedded server: the reload tears down the very
+    worker answering the current request, so it must wait for the response to
+    flush. No caller is left then: Core's answer or a failure is only logged.
 
     Uses the ``homeassistant.reload_config_entry`` service, which Core runs to its
     end when the client that asked is gone, as this one will be. The config
@@ -252,13 +251,14 @@ def schedule_deferred_entry_reload(client: Any, entry_id: str) -> None:
     async def _reload() -> None:
         await asyncio.sleep(SELF_ACTION_FLUSH_DELAY_S)
         try:
-            await client.call_service(
+            answer = await client.call_service(
                 "homeassistant",
                 "reload_config_entry",
                 {"entry_id": entry_id},
                 connection_may_close=True,
+                answer=True,
             )
-            logger.info("Deferred reload of entry %s requested", entry_id)
+            logger.info("Deferred reload of entry %s answered: %s", entry_id, answer)
         except Exception as exc:
             # A lost reply is the expected end of a self-restart: the reload
             # killed this client. A command that was not sent or timed out stays

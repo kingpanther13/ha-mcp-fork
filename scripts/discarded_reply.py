@@ -14,6 +14,21 @@ import ast
 
 # The methods that send a command, whatever the object is called (``ws``, ``self``).
 SENDS = frozenset({"call_service", "run_ws_command", "send_command"})
+# The tools' own helpers that return Home Assistant's answer. Add a new one here.
+ANSWERS = frozenset(
+    {
+        "_core",
+        "_registry_ws",
+        "_supervisor",
+        "_supervisor_api_call",
+        "ask_core_tool",
+        "send_settings",
+        "send_settings_write",
+        "send_zone_write",
+        "store_command",
+        "update_registry_fields",
+    }
+)
 # The client's calls that close or release its own connection or subscription.
 NO_ANSWER = frozenset(
     {"aclose", "close", "disconnect", "release_subscription", "unsubscribe_events"}
@@ -21,10 +36,14 @@ NO_ANSWER = frozenset(
 
 
 def discarded_reply(statement: ast.Expr) -> bool:
-    """Whether ``statement`` awaits one of ``SENDS``, or a public method of an
-    object named ``*client*``, and keeps no answer."""
+    """Whether ``statement`` awaits one of ``SENDS`` or ``ANSWERS``, or a public
+    method of an object named ``*client*``, and keeps no answer."""
     call = statement.value.value if isinstance(statement.value, ast.Await) else None
-    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)):
+    if not isinstance(call, ast.Call):
+        return False
+    if isinstance(call.func, ast.Name):
+        return call.func.id in ANSWERS
+    if not isinstance(call.func, ast.Attribute):
         return False
     method, owner = call.func.attr, call.func.value
     if method in SENDS:

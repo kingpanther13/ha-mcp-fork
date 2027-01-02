@@ -129,13 +129,14 @@ _CONTINUE_NEXT_FLOW = (
 )
 
 
-async def _issue_gone(
+async def _after_fix(
     client: Any, target: FlowTarget, warnings: list[str]
-) -> bool | None:
-    """Whether Core no longer holds the issue once its fix flow ended; None,
-    with a warning, when Core's answer could not be read (the flow ran)."""
+) -> dict[str, Any]:
+    """``fixed``: whether Core no longer holds the issue once its fix flow ended,
+    None with a warning when that could not be read (the flow ran). Beside it,
+    Core's answer for an issue it still holds (its ``issue_data``)."""
     try:
-        await client.run_ws_command(
+        held: dict[str, Any] = await client.run_ws_command(
             {
                 "type": "repairs/get_issue_data",
                 "domain": target.domain,
@@ -143,18 +144,18 @@ async def _issue_gone(
             },
             expected_error_codes=frozenset({_UNKNOWN_ISSUE}),
         )
-        return False
+        return {"fixed": False, **held}
     except NO_ANSWER_ERRORS as err:
         reason = str(err) or type(err).__name__
     except HomeAssistantCommandError as refusal:
         if refusal.code == _UNKNOWN_ISSUE:
-            return True
+            return {"fixed": True}
         reason = failure_text(refusal)
     warnings.append(
         f"The fix flow ended, but whether Home Assistant still holds the issue "
         f"could not be read ({reason})"
     )
-    return None
+    return {"fixed": None}
 
 
 async def _finished(
@@ -164,12 +165,11 @@ async def _finished(
     whether Core removed the issue (Core deletes it unless the flow aborted)."""
     step = outcome.step
     warnings = list(outcome.warnings)
-    fixed = await _issue_gone(client, target, warnings)
     response: dict[str, Any] = {
         "success": True,
         "domain": target.domain,
         "issue_id": target.issue_id,
-        "fixed": fixed,
+        **await _after_fix(client, target, warnings),
         "step": step,
     }
     if next_flow := step.get("next_flow"):

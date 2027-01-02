@@ -395,6 +395,7 @@ async def _recreate_config_subentry(
             reason=err.reason,
             fields=list(err.fields),
             **(await recreated_as(err.subentry_id) if err.subentry_id else {}),
+            **({"flow_abort": err.flow_abort} if err.flow_abort else {}),
         ) from err
     named = await recreated_as(result["subentry_id"])
     target = named["entity_id"]

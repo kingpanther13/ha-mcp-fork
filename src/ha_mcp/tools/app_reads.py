@@ -202,6 +202,41 @@ async def list_available_addons(
     }
 
 
+def diff_store_versions(
+    before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Return the apps (add-ons) whose latest-known version moved.
+
+    Both directions of appearance are changes a caller reloads the store
+    to find, so both are reported and the null side says which it is:
+    ``version_before: None`` is newly discovered, ``version_after: None``
+    is gone from the store (its repository was removed or is unreachable).
+    That only holds when each snapshot is a real reading of the store,
+    which is why an unreadable one is ``None`` rather than ``{}`` and
+    skips the diff entirely.
+    """
+    changed: list[dict[str, Any]] = []
+    for slug in sorted(before.keys() | after.keys()):
+        previous = before.get(slug)
+        current = after.get(slug)
+        if (
+            previous is not None
+            and current is not None
+            and previous.get("version") == current.get("version")
+        ):
+            continue
+        known = current if current is not None else previous
+        changed.append(
+            {
+                "slug": slug,
+                "name": (known or {}).get("name"),
+                "version_before": (previous or {}).get("version"),
+                "version_after": (current or {}).get("version"),
+            }
+        )
+    return changed
+
+
 def note_unstored_options(
     response: dict[str, Any], sent: dict[str, Any] | None, stored: dict[str, Any]
 ) -> None:

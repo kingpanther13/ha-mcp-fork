@@ -111,15 +111,20 @@ async def _configure_automatic(
         )
 
 
-async def _configure_default_mount(client: HomeAssistantClient, mount: str) -> None:
+async def _configure_default_mount(
+    client: HomeAssistantClient, mount: str
+) -> dict[str, Any]:
+    """Set Supervisor's default backup location and return its answer."""
     from .app_supervisor_calls import _supervisor_api_call
 
-    await _supervisor_api_call(
+    reply = await _supervisor_api_call(
         client,
         "/mounts/options",
         method="POST",
         data={"default_backup_mount": mount or None},
     )
+    answer: dict[str, Any] = reply["result"]
+    return answer
 
 
 async def _read_back(result: dict[str, Any], key: str, read: Awaitable[Any]) -> None:
@@ -169,7 +174,7 @@ async def configure_backups(
             )
             applied.append("update_backup_settings")
         if default_backup_mount is not None:
-            await _configure_default_mount(client, default_backup_mount)
+            result |= await _configure_default_mount(client, default_backup_mount)
             applied.append("default_backup_mount")
             await _read_back(result, "default_backup_mount", _default_mount(client))
     except (ToolError, HomeAssistantConnectionError) as err:

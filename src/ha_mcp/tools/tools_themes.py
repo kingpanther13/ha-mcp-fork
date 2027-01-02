@@ -242,7 +242,7 @@ class ThemesTools:
         try:
             # Core refuses an unknown or missing theme as invalid_format: the
             # caller's input, answered below, not a server fault to log.
-            await self._client.run_ws_command(
+            answer = await self._client.run_ws_command(
                 {
                     "type": "call_service",
                     "domain": "frontend",
@@ -297,6 +297,7 @@ class ThemesTools:
                 "default_theme": listing.get("default_theme"),
                 "default_dark_theme": listing.get("default_dark_theme"),
             },
+            **answer,
         }
 
     @tool(

@@ -143,20 +143,12 @@ async def _apply_flow_registry_updates(
             )
         )
     )
-    # Echo a top-level convenience key only when it was actually applied to at
-    # least one entity. The per-entity ``applied`` dicts are the source of
-    # truth — a failed entity_registry/update leaves its key out and records a
-    # warning instead — so echoing straight from the inputs would assert
-    # success that the accompanying warnings contradict.
-    applied_keys = {k for entry in applied_per_entity for k in entry}
-    if area_id is not None and "area_id" in applied_keys:
-        extras["area_id"] = area_id if area_id else None
-    if labels_list is not None and "labels" in applied_keys:
-        extras["labels"] = labels_list
-    if category and "category" in applied_keys:
-        extras["category"] = category
-    if icon is not None and "icon" in applied_keys:
-        extras["icon"] = icon if icon else None
+    # A top-level key repeats what Core stored for it on the first entity that
+    # took it; an entity whose update failed has no such key, but a warning.
+    for key in ("area_id", "labels", "category", "icon"):
+        stored = [entry[key] for entry in applied_per_entity if key in entry]
+        if stored:
+            extras[key] = stored[0]
     extras["applied"] = applied_per_entity
 
 

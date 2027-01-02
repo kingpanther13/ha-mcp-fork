@@ -27,16 +27,17 @@ EMBEDDED_RESTART_DELAY_S = 1.0
 RESTART_TASKS: set[asyncio.Task[None]] = set()
 
 
-async def _send_restart(client: Any, data: dict[str, Any]) -> None:
-    """Call ``homeassistant.restart``; under Supervisor it answers only once Core
-    has stopped.
+async def _send_restart(client: Any, data: dict[str, Any]) -> dict[str, Any]:
+    """Call ``homeassistant.restart`` and return Core's answer; under Supervisor
+    it answers only once Core has stopped.
 
     Not over REST: Core closes its WebSockets when it stops but waits about 20
     seconds for an open REST request (#3569).
     """
-    await client.call_service(
-        "homeassistant", "restart", data, connection_may_close=True
+    answer: dict[str, Any] = await client.call_service(
+        "homeassistant", "restart", data, connection_may_close=True, answer=True
     )
+    return answer
 
 
 def _schedule_embedded_restart(client: Any, data: dict[str, Any]) -> None:
@@ -45,7 +46,8 @@ def _schedule_embedded_restart(client: Any, data: dict[str, Any]) -> None:
     async def _restart() -> None:
         await asyncio.sleep(EMBEDDED_RESTART_DELAY_S)
         try:
-            await _send_restart(client, data)
+            answer = await _send_restart(client, data)
+            logger.info("Home Assistant answered the deferred restart: %s", answer)
         except Exception as exc:
             # No caller left to answer; WARNING is the level HA surfaces.
             if isinstance(exc, HomeAssistantConnectionError) and exc.closed_after_send:
@@ -216,7 +218,7 @@ async def restart_home_assistant(
             }
 
         awaiting_restart_reply = True
-        await _send_restart(client, data)
+        answer = await _send_restart(client, data)
 
         return {
             "success": True,
@@ -227,6 +229,7 @@ async def restart_home_assistant(
                     "Wait for Home Assistant to become available again."
                 )
             ],
+            **answer,
         }
 
     except ToolError:

@@ -495,7 +495,13 @@ class IntegrationRemovalTools:
     ) -> dict[str, Any]:
         """Delete one config subentry under a parent config entry."""
         try:
-            await self._client.delete_config_subentry(entry_id, subentry_id)
+            await self._client.run_ws_command(
+                {
+                    "type": "config_entries/subentries/delete",
+                    "entry_id": entry_id,
+                    "subentry_id": subentry_id,
+                }
+            )
         except HomeAssistantCommandError as refusal:
             # A missing subentry is an error too: a silent success would mask
             # a typo in either id.
@@ -678,7 +684,8 @@ class IntegrationRemovalTools:
         # raise carries the structured "typo or removed" hint
         # message rather than a raw 404.
         if await self._state_absent(entity_id):
-            if not await self._registry_still_has_entry(target, entity_id):
+            entry = await self._registry_entry_left(target, entity_id)
+            if entry is None:
                 logger.info(
                     f"Entity {entity_id} absent from state and "
                     "registry; surfacing as ENTITY_NOT_FOUND"
@@ -730,6 +737,7 @@ class IntegrationRemovalTools:
                     context={
                         "target": target,
                         "entity_id": entity_id,
+                        "entity_entry": entry,
                     },
                 )
             )
@@ -778,8 +786,10 @@ class IntegrationRemovalTools:
         """
         return not await get_entity_state_or_none(self._client, entity_id)
 
-    async def _registry_still_has_entry(self, target: str, entity_id: str) -> bool:
-        """Return True if ``entity_id`` still has an entity-registry entry.
+    async def _registry_entry_left(
+        self, target: str, entity_id: str
+    ) -> dict[str, Any] | None:
+        """The entity-registry entry ``entity_id`` still has, if any.
 
         Only Core's ``not_found``, or its ``invalid_format`` for an id that
         cannot name an entity, confirms absence. Any other failed read is
@@ -787,14 +797,14 @@ class IntegrationRemovalTools:
         is not reported as already removed.
         """
         try:
-            await self._client.run_ws_command(
+            entry: dict[str, Any] = await self._client.run_ws_command(
                 {"type": "config/entity_registry/get", "entity_id": entity_id}
             )
         except HomeAssistantCommandError as refusal:
             if refusal.code in ("not_found", "invalid_format"):
-                return False
+                return None
             _raise_registry_read_failure(target, entity_id, refusal)
-        return True
+        return entry
 
     async def _delete_simple_via_unique_id(
         self,

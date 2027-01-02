@@ -255,11 +255,13 @@ class RestFlowRoute:
         return outcome
 
     @no_component_only
-    async def abort(self, flow_id: str) -> None:
+    async def abort(self, flow_id: str) -> dict[str, Any]:
         try:
-            await self._client._request("DELETE", self._url(flow_id))
+            url = self._url(flow_id)
+            answer: dict[str, Any] = await self._client._request("DELETE", url)
         except HomeAssistantAPIError as err:
             if err.status_code in (400, 404):
                 _raise_refusal(err, flow_id)
             raise
         opened_flows.pop(flow_id, None)
+        return answer

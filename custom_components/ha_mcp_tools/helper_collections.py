@@ -261,31 +261,32 @@ def _apply_registry(
     changes: dict[str, Any],
     warnings: list[str],
 ) -> dict[str, Any]:
-    """Apply icon/area/labels/category to the entity registry; return what landed."""
+    """Apply icon/area/labels/category to the entity registry; return what Core
+    stored for them, and its whole entry as ``entity_entry``."""
     entry = registry.async_get(entity_id)
     if entry is None:
         warnings.append(f"Entity registry entry not found for {entity_id}")
         return {}
     # An empty icon/area clears it, as Core's registry update expects None.
-    applied = {key: None if value == "" else value for key, value in changes.items()}
+    update = {key: None if value == "" else value for key, value in changes.items()}
     # The command schema already limits the fields. Only labels and the
     # helper-scoped category need translating for async_update_entity.
-    update = applied.copy()
-    if "labels" in applied:
+    if "labels" in changes:
         update["labels"] = set(changes["labels"])
-    if "category" in applied:
+    if "category" in changes:
         categories = dict(entry.categories)
         categories.pop("helpers", None)
         if category := update.pop("category"):
             categories["helpers"] = category
         update["categories"] = categories
     try:
-        registry.async_update_entity(entity_id, **update)
+        row = registry.async_update_entity(entity_id, **update).extended_dict
     except Exception as err:
         _LOGGER.warning("Registry update of %s failed", entity_id, exc_info=True)
         warnings.append(f"Entity registry update failed: {err}")
         return {}
-    return applied
+    stored = {**row, "category": row["categories"].get("helpers")}
+    return {**{key: stored[key] for key in changes}, "entity_entry": row}
 
 
 async def async_write_item(

@@ -250,8 +250,11 @@ async def _restored(client: Any, entity_id: str) -> bool:
     return bool(state.get("attributes", {}).get("restored"))
 
 
-async def turn_on_scene(client: Any, entity_id: str) -> list[str]:
-    """Activate the scene with Core's own action tool and return its warnings.
+async def turn_on_scene(
+    client: Any, entity_id: str
+) -> tuple[dict[str, Any], list[str]]:
+    """Activate the scene with Core's own action tool and return Core's answer
+    and the warnings.
 
     That tool renders a template, splits a list and answers success for a scene
     it does not have, while a tool policy judges the ``scene_id`` as written. So
@@ -277,8 +280,8 @@ async def turn_on_scene(client: Any, entity_id: str) -> list[str]:
     seen = await send_service_call(client, call, timeout=_SCENE_WRITE_S)
     if seen is None:
         await refuse_unactivatable_scene(client, entity_id)
-        await client.call_service("scene", "turn_on", {"entity_id": entity_id})
-        return []
+        target = {"entity_id": entity_id}
+        return await client.call_service("scene", "turn_on", target, answer=True), []
     try:
         service_call_reply(call, seen, lambda states, _targets: (states, []))
         if seen["not_applicable"]:  # only a restored state, no scene behind it
@@ -289,13 +292,14 @@ async def turn_on_scene(client: Any, entity_id: str) -> list[str]:
         if tool_error_code(refused) == ErrorCode.ENTITY_UNAVAILABLE:
             raise await _with_next_step(client, entity_id, refused) from None
         raise
+    answer = {**seen["answer"], "context_id": seen["context_id"]}
     if not seen["unconfirmed"]:
-        return []
+        return answer, []
     warning = (
         f"Home Assistant took the activation, but {entity_id} reported no "
         f"activation within {_SCENE_WRITE_S:g} s; it may not have run"
     )
-    return [warning]
+    return answer, [warning]
 
 
 async def _with_next_step(client: Any, entity_id: str, refused: ToolError) -> ToolError:

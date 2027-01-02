@@ -582,93 +582,35 @@ async def _get_entities_for_config_entry(
     return [e for e in entries if e["config_entry_id"] == entry_id]
 
 
-async def _entity_registry_update_coro(
-    client: Any,
-    entity_id: str,
-    area_id: str | None,
-    labels: list[str] | None,
-    icon: str | None = None,
-) -> Any:
-    """Build and send a config/entity_registry/update WS message."""
-    update_message: dict[str, Any] = {
-        "type": "config/entity_registry/update",
-        "entity_id": entity_id,
-    }
-    if area_id is not None:
-        update_message["area_id"] = area_id if area_id else None
-    if labels is not None:
-        update_message["labels"] = labels
-    if icon is not None:
-        update_message["icon"] = icon if icon else None
-    async with registry_update_lock("entity", entity_id):
-        return await client.run_ws_command(update_message)
-
-
-async def _category_apply_coro(
-    client: Any, entity_id: str, category: str
+def registry_changes(
+    icon: str | None, area_id: str | None, labels: list[str] | None
 ) -> dict[str, Any]:
-    """Apply category to entity and return the ack dict."""
-    cat_ack: dict[str, Any] = {}
-    await apply_entity_category(client, entity_id, category, "helpers", cat_ack)
-    return cat_ack
+    """The given fields as config/entity_registry/update takes them: an empty
+    icon or area clears it, None leaves it out."""
+    changes: dict[str, Any] = {}
+    if icon is not None:
+        changes["icon"] = icon or None
+    if area_id is not None:
+        changes["area_id"] = area_id or None
+    if labels is not None:
+        changes["labels"] = labels
+    return changes
 
 
-def _process_reg_update_result(
-    reg_result: Any,
-    area_id: str | None,
-    labels: list[str] | None,
-    icon: str | None,
-    applied: dict[str, Any],
-    entity_id: str,
-    warnings: list[str],
-) -> None:
-    """Update applied dict and warnings list based on entity_registry/update outcome."""
-    # area_id/labels/icon share one WS message, so a rejection of any
-    # one sinks the others. Name the batched fields so the caller can
-    # tell which touchups didn't land instead of guessing.
-    sent_fields = [
-        f
-        for f, v in (("area_id", area_id), ("labels", labels), ("icon", icon))
-        if v is not None
-    ]
-    field_note = f" (fields: {', '.join(sent_fields)})" if sent_fields else ""
-    if isinstance(reg_result, HomeAssistantCommandError):
-        warnings.append(
-            failure_warning(
-                f"{entity_id}: entity registry update failed{field_note}", reg_result
-            )
+async def update_registry_fields(
+    client: Any, entity_id: str, changes: dict[str, Any]
+) -> dict[str, Any]:
+    """Send ``changes`` to config/entity_registry/update. Returns Core's answer
+    (``entity_entry``), with what it stored for each changed field beside it."""
+    async with registry_update_lock("entity", entity_id):
+        answer: dict[str, Any] = await client.run_ws_command(
+            {
+                "type": "config/entity_registry/update",
+                "entity_id": entity_id,
+                **changes,
+            }
         )
-    elif isinstance(reg_result, HomeAssistantError):
-        warnings.append(
-            later_write_warning(
-                f"{entity_id}: helper saved",
-                f"entity registry update{field_note}",
-                reg_result,
-            )
-        )
-    elif isinstance(reg_result, BaseException):
-        warnings.append(f"{entity_id}: entity registry update raised: {reg_result}")
-    elif reg_result is not None:
-        if area_id is not None:
-            applied["area_id"] = area_id if area_id else None
-        if labels is not None:
-            applied["labels"] = labels
-        if icon is not None:
-            applied["icon"] = icon if icon else None
-
-
-def _process_cat_apply_result(
-    cat_result: Any,
-    entity_id: str,
-    applied: dict[str, Any],
-    warnings: list[str],
-) -> None:
-    """Update applied dict and warnings list based on category apply outcome."""
-    if isinstance(cat_result, BaseException):
-        warnings.append(f"{entity_id}: category apply raised: {cat_result}")
-    elif cat_result is not None:
-        warnings.extend(f"{entity_id}: {w}" for w in cat_result.pop("warnings", []))
-        applied.update(cat_result)
+    return {**{key: answer["entity_entry"][key] for key in changes}, **answer}
 
 
 async def _apply_registry_updates_to_entity(
@@ -683,36 +625,32 @@ async def _apply_registry_updates_to_entity(
     """Apply area_id/labels/icon (single WS call) and category (shared helper) to one entity.
 
     Appends human-readable warning strings to `warnings` on any failure.
-    Returns a small dict summarizing what was applied (for result building).
+    Returns what Core stored: the changed fields and its ``entity_entry``.
     """
     applied: dict[str, Any] = {"entity_id": entity_id}
-
-    # Run the two independent registry calls concurrently.
-    # `is not None` distinguishes "not provided" from "explicit clear" (empty
-    # string / empty list). A transient raise on either call is captured via
-    # return_exceptions so a multi-entity flow helper can still report partial success.
-    needs_registry = area_id is not None or labels is not None or icon is not None
-    needs_category = category is not None
-    if not (needs_registry or needs_category):
-        return applied
-
-    reg_task = (
-        _entity_registry_update_coro(client, entity_id, area_id, labels, icon)
-        if needs_registry
-        else None
-    )
-    cat_task = (
-        _category_apply_coro(client, entity_id, category)  # type: ignore[arg-type]
-        if needs_category
-        else None
-    )
-    coros = [c for c in (reg_task, cat_task) if c is not None]
-    raw_results: list[Any] = list(await asyncio.gather(*coros, return_exceptions=True))
-    reg_result = raw_results.pop(0) if needs_registry else None
-    cat_result = raw_results.pop(0) if needs_category else None
-
-    _process_reg_update_result(
-        reg_result, area_id, labels, icon, applied, entity_id, warnings
-    )
-    _process_cat_apply_result(cat_result, entity_id, applied, warnings)
+    changes = registry_changes(icon, area_id, labels)
+    if changes:
+        # The fields share one WS message, so a rejection of any one sinks the
+        # others; the warning names them all.
+        sent = f"(fields: {', '.join(changes)})"
+        try:
+            applied |= await update_registry_fields(client, entity_id, changes)
+        except HomeAssistantCommandError as refusal:
+            warnings.append(
+                failure_warning(
+                    f"{entity_id}: entity registry update failed {sent}", refusal
+                )
+            )
+        except HomeAssistantError as failure:
+            warnings.append(
+                later_write_warning(
+                    f"{entity_id}: helper saved",
+                    f"entity registry update {sent}",
+                    failure,
+                )
+            )
+    # After the other fields, so the entry Core returns last holds them all.
+    if category is not None:
+        await apply_entity_category(client, entity_id, category, "helpers", applied)
+        warnings.extend(f"{entity_id}: {w}" for w in applied.pop("warnings", []))
     return applied

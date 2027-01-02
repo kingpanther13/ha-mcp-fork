@@ -129,12 +129,6 @@ async def _resolve_runtime_target(
 _STANDALONE_RUNTIME_ACTIONS = ("set_enabled", "run_actions")
 
 
-async def _set_automation_enabled(client: Any, entity_id: str, enabled: bool) -> Any:
-    """Set an automation's runtime enabled state through Home Assistant."""
-    service = "turn_on" if enabled else "turn_off"
-    return await client.call_service("automation", service, {"entity_id": entity_id})
-
-
 async def apply_runtime_state(
     client: Any,
     response: dict[str, Any],
@@ -187,9 +181,13 @@ async def _apply_enabled_state(
     *,
     target: str | None = None,
 ) -> None:
-    """Turn the resolved automation on or off, then report the state it has."""
+    """Turn the resolved automation on or off, then report Core's answer and
+    the state it has."""
+    service = "turn_on" if enabled else "turn_off"
     try:
-        await _set_automation_enabled(client, entity_id, enabled)
+        answer = await client.call_service(
+            "automation", service, {"entity_id": entity_id}, answer=True
+        )
     except (
         HomeAssistantAPIError,
         HomeAssistantAuthError,
@@ -217,6 +215,7 @@ async def _apply_enabled_state(
         return
     response["enabled"] = enabled
     response["enabled_applied"] = True
+    response[service] = answer
     await _verify_enabled_state(client, response, entity_id, enabled)
 
 
@@ -227,9 +226,12 @@ async def _run_automation_actions(
     *,
     target: str | None = None,
 ) -> None:
-    """Run the automation's actions now via automation.trigger."""
+    """Run the automation's actions now via automation.trigger; Core's answer is
+    ``trigger`` in the reply."""
     try:
-        await client.call_service("automation", "trigger", {"entity_id": entity_id})
+        answer = await client.call_service(
+            "automation", "trigger", {"entity_id": entity_id}, answer=True
+        )
     except (
         HomeAssistantAPIError,
         HomeAssistantAuthError,
@@ -255,6 +257,7 @@ async def _run_automation_actions(
         response["actions_error"] = step_error(exc)
         return
     response["actions_triggered"] = True
+    response["trigger"] = answer
 
 
 async def _verify_enabled_state(

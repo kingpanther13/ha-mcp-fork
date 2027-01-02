@@ -14,7 +14,6 @@ from ...client.exceptions import (
     HomeAssistantError,
 )
 from ...errors import ErrorCode, create_error_response
-from ...utils.registry_update_lock import registry_update_lock
 from ..component_helper_collections import (
     collection_payload,
     native_result,
@@ -30,6 +29,7 @@ from ..ws_waiters import verify_entity_registered
 from .core_payload import merged_update
 from .icon_route import icon_targets, note_hidden_icon
 from .listing import listed_items
+from .registry import registry_changes, update_registry_fields
 from .schemas import (
     _attach_helper_skill,
     _helper_response,
@@ -149,33 +149,17 @@ async def _apply_update_icon_area_labels(
     updated_data: dict[str, Any],
     warnings: list[str],
 ) -> None:
-    """Apply icon/area/labels to the entity registry after a helper update."""
-    if icon is None and area_id is None and labels is None:
+    """Apply icon/area/labels to the entity registry after a helper update; add
+    what Core stored to ``updated_data``."""
+    changes = registry_changes(icon, area_id, labels)
+    if not changes:
         return
-    registry_update: dict[str, Any] = {
-        "type": "config/entity_registry/update",
-        "entity_id": entity_id,
-    }
-    if icon is not None:
-        registry_update["icon"] = icon if icon else None
-    if area_id is not None:
-        registry_update["area_id"] = area_id if area_id else None
-    if labels is not None:
-        registry_update["labels"] = labels
     try:
-        async with registry_update_lock("entity", entity_id):
-            await client.run_ws_command(registry_update)
+        updated_data |= await update_registry_fields(client, entity_id, changes)
     except HomeAssistantError as failure:
         warnings.append(
             later_write_warning("Config updated", "entity registry update", failure)
         )
-        return
-    if icon is not None:
-        updated_data["icon"] = icon if icon else None
-    if area_id is not None:
-        updated_data["area_id"] = area_id if area_id else None
-    if labels is not None:
-        updated_data["labels"] = labels
 
 
 async def _apply_update_registry_and_category(

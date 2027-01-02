@@ -3,7 +3,6 @@
 from typing import Any
 
 from ...client.rest_client import HomeAssistantCommandError, HomeAssistantError
-from ...utils.registry_update_lock import registry_update_lock
 from ..component_helper_collections import (
     collection_payload,
     native_result,
@@ -17,6 +16,7 @@ from .core_payload import (
     with_create_defaults,
 )
 from .icon_route import icon_targets, note_hidden_icon
+from .registry import registry_changes, update_registry_fields
 from .schemas import (
     _attach_helper_skill,
     _helper_response,
@@ -39,41 +39,23 @@ def _build_create_message(
 async def _apply_create_entity_registry(
     client: Any,
     entity_id: str,
-    icon: str | None,
+    registry_icon: str | None,
     area_id: str | None,
     labels: list[str] | None,
     helper_data: dict[str, Any],
     warnings: list[str],
-    registry_icon: str | None = None,
 ) -> None:
     """Write area, labels and ``registry_icon`` to the entity registry after a
-    create; echo icon, area and labels into helper_data once it succeeds."""
-    if area_id is None and labels is None and not registry_icon:
+    create; add what Core stored to ``helper_data``."""
+    changes = registry_changes(registry_icon or None, area_id, labels)
+    if not changes:
         return
-    update_message: dict[str, Any] = {
-        "type": "config/entity_registry/update",
-        "entity_id": entity_id,
-    }
-    if registry_icon:
-        update_message["icon"] = registry_icon
-    if area_id is not None:
-        update_message["area_id"] = area_id if area_id else None
-    if labels is not None:
-        update_message["labels"] = labels
     try:
-        async with registry_update_lock("entity", entity_id):
-            await client.run_ws_command(update_message)
+        helper_data |= await update_registry_fields(client, entity_id, changes)
     except HomeAssistantError as failure:
         warnings.append(
             later_write_warning("Helper created", "entity registry update", failure)
         )
-        return
-    if icon is not None:
-        helper_data["icon"] = icon if icon else None
-    if area_id is not None:
-        helper_data["area_id"] = area_id if area_id else None
-    if labels is not None:
-        helper_data["labels"] = labels
 
 
 async def _apply_create_category(
@@ -170,12 +152,11 @@ async def _execute_create_simple_helper(
         await _apply_create_entity_registry(
             client,
             entity_id,
-            icon,
+            registry_icon,
             area_id,
             labels,
             helper_data,
             warnings,
-            registry_icon,
         )
         await _apply_create_category(client, entity_id, category, helper_data, warnings)
         await note_hidden_icon(client, entity_id, item_icon, warnings)

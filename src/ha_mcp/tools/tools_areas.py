@@ -878,12 +878,14 @@ class AreaTools:
                 id_key: id,
             }
 
-            await self._client.run_ws_command(message)
+            # A status text for an area, nothing for a floor.
+            answer = await self._client.run_ws_command(message)
             return {
                 "success": True,
                 id_key: id,
                 "kind": kind,
                 "message": f"Successfully removed {kind}: {id}",
+                "result": answer,
             }
 
         except ToolError:

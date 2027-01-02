@@ -81,6 +81,8 @@ class RegistryOutcome:
     warning: str | None = None
     # Core's row for a dashboard this call created.
     created: dict[str, Any] | None = None
+    # Core's row for a dashboard whose sidebar settings this call updated.
+    updated: dict[str, Any] | None = None
     # A built-in panel as Core served it before the call: it has no dashboard
     # config to read back, and no edit backup.
     panel: dict[str, Any] | None = None
@@ -181,7 +183,7 @@ async def ensure_dashboard(
             return RegistryOutcome(dashboard_id=dashboard_id)
         if dashboard_id is None:
             return RegistryOutcome(warning=_NO_STORAGE_ID)
-        await _core(
+        updated = await _core(
             client,
             {
                 "type": "lovelace/dashboards/update",
@@ -191,7 +193,9 @@ async def ensure_dashboard(
             "Failed to update dashboard metadata",
             context,
         )
-        return RegistryOutcome(dashboard_id=dashboard_id, metadata_updated=True)
+        return RegistryOutcome(
+            dashboard_id=dashboard_id, metadata_updated=True, updated=updated
+        )
     if panel := (await _panels(client, url_path)).get(url_path):
         if writes_config:
             return RegistryOutcome(panel=panel)
@@ -255,15 +259,15 @@ async def attach_outcome(
     set_default: bool,
     overview_preferences: dict[str, Any] | None,
 ) -> list[str]:
-    """Add Core's row of a created dashboard as ``dashboard``, and make the
-    writes that go to the frontend's settings. ``previous`` holds what this
-    call replaced there and in a built-in panel's settings, which edit backups
-    do not cover.
+    """Add Core's row of a created or updated dashboard as ``dashboard``, and
+    make the writes that go to the frontend's settings. ``previous`` holds what
+    this call replaced there and in a built-in panel's settings, which edit
+    backups do not cover.
 
     Once a part of the call is stored, a refusal of the rest is a warning;
     those are returned."""
-    if outcome.created is not None:
-        result["dashboard"] = outcome.created
+    if row := outcome.created or outcome.updated:
+        result["dashboard"] = row
     previous: dict[str, Any] = {}
     if outcome.panel is not None and outcome.metadata_updated:
         previous["panel"] = outcome.panel

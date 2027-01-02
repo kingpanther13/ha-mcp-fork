@@ -65,6 +65,7 @@ from .entity_registration import (
 from .helpers import (
     bp_warnings_suggestion,
     exception_to_structured_error,
+    get_entity_state_or_none,
     log_tool_usage,
     raise_tool_error,
     register_tool_methods,
@@ -798,12 +799,8 @@ class ConfigScriptTools:
             return await run_script_sequence(self._client, run_sequence, variables)
         entity_id = await self._run_target(script_id, run)
         # HA's script services are a silent no-op on an unknown entity.
-        try:
-            await self._client.get_entity_state(entity_id)
-        except HomeAssistantAPIError as e:
-            if e.status_code == 404:
-                await self._raise_script_not_found(script_id)
-            raise
+        if await get_entity_state_or_none(self._client, entity_id) is None:
+            await self._raise_script_not_found(script_id)
         data: dict[str, Any] = {"entity_id": entity_id}
         if variables:
             data["variables"] = variables

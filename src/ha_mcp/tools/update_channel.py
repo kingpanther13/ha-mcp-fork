@@ -51,7 +51,7 @@ async def supervisor_channel(client: Any) -> str:
 
 async def set_supervisor_channel(client: Any, channel: str | None) -> dict[str, Any]:
     """Write ``channel`` as given (Supervisor validates it), reload, and return
-    the channel Supervisor reports now and the one it reported before."""
+    what Supervisor answered, the channel it reports now and the one before."""
     if channel is None:
         raise_tool_error(
             create_error_response(
@@ -60,11 +60,13 @@ async def set_supervisor_channel(client: Any, channel: str | None) -> dict[str, 
             )
         )
     before = await _supervisor(client, _INFO)
-    await _supervisor(client, "/supervisor/options", "POST", {"channel": channel})
-    await _supervisor(client, "/supervisor/reload", "POST")
+    options = {"channel": channel}
+    answer = await _supervisor(client, "/supervisor/options", "POST", options)
+    answer |= await _supervisor(client, "/supervisor/reload", "POST")
     after = await _supervisor(client, _INFO)
     return {
         "success": True,
         "channel": after.get("channel"),
         "previous_channel": before.get("channel"),
+        **answer,
     }

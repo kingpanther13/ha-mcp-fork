@@ -69,6 +69,8 @@ class OptionsFlowError(HomeAssistantError):
     reason_messages: ClassVar[dict[OptionsRestoreReason, str]] = (
         _RESTORE_REASON_MESSAGES
     )
+    # Core's answer to ending a flow the failure had left open.
+    flow_abort: dict[str, Any] | None = None
 
     def __init__(
         self,

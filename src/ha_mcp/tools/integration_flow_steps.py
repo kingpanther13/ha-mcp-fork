@@ -208,8 +208,10 @@ class _ComponentRoute:
         if record and not record_matches(self._target, record):
             raise_not_opened(self._target, flow_id, unreadable=False)
 
-    async def abort(self, flow_id: str) -> None:
-        await self._call("abort", domain=self._target.domain, flow_id=flow_id)
+    async def abort(self, flow_id: str) -> dict[str, Any]:
+        reply = await self._call("abort", domain=self._target.domain, flow_id=flow_id)
+        step: dict[str, Any] = reply["step"]
+        return step
 
 
 def _outcome(reply: dict[str, Any]) -> FlowOutcome:
@@ -437,14 +439,15 @@ async def advance_flow(
 
 
 async def abort_flow(client: Any, target: FlowTarget, flow_id: str) -> dict[str, Any]:
-    """End the target's open flow ``flow_id``."""
+    """End the target's open flow ``flow_id``; ``step`` is Core's answer."""
     route = await _route(client, target)
     await route.check(flow_id)
-    await route.abort(flow_id)
+    step = await route.abort(flow_id)
     return {
         "success": True,
         "flow_id": flow_id,
         "aborted": True,
+        "step": redacted_step(step),
         "message": "The flow was aborted; nothing it asked for was saved.",
     }
 

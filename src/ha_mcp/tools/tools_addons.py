@@ -70,6 +70,7 @@ from .addon_ws_messages import (
     websocket_call,
 )
 from .app_reads import (
+    diff_store_versions,
     get_addon_details,
     get_addon_info,
     list_addons,
@@ -1384,7 +1385,7 @@ class AddOnTools:
         if key in self._SELF_STOPPING_ACTIONS and is_running_in_addon():
             await self._reject_self_change_in_addon(slug, key)
         try:
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client,
                 endpoint,
                 method="POST",
@@ -1408,6 +1409,7 @@ class AddOnTools:
             "action": key,
             "slug": slug,
             "message": f"App (add-on) {slug} {key} completed.",
+            **reply["result"],
         }
         if key in ("start", "restart"):
             await self._add_state_after_start(result, slug, key)
@@ -1445,7 +1447,7 @@ class AddOnTools:
         """Write to the app's standard input through Core's ``hassio.app_stdin``,
         which judges the payload."""
         try:
-            await self._client.run_ws_command(
+            answer: dict[str, Any] = await self._client.run_ws_command(
                 {
                     "type": "call_service",
                     "domain": "hassio",
@@ -1466,7 +1468,7 @@ class AddOnTools:
                 f"/addons/{slug}/stdin",
                 "POST",
             )
-        return {"success": True, "action": "stdin", "slug": slug}
+        return {"success": True, "action": "stdin", "slug": slug, **answer}
 
     async def _execute_registry_action(
         self, action: str, registry: str | None, login: dict[str, Any] | None
@@ -1486,17 +1488,22 @@ class AddOnTools:
             password = (login or {}).get("password")
             if redaction_enabled() and isinstance(password, str) and password:
                 register_known_secret_values({password})
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client,
                 "/docker/registries",
                 method="POST",
                 data={hostname: login or {}},
             )
-            return {"success": True, "action": key, "registry": hostname}
-        await _supervisor_api_call(
-            self._client, f"/docker/registries/{hostname}", method="DELETE"
-        )
-        return {"success": True, "action": key, "registry": hostname}
+        else:
+            reply = await _supervisor_api_call(
+                self._client, f"/docker/registries/{hostname}", method="DELETE"
+            )
+        return {
+            "success": True,
+            "action": key,
+            "registry": hostname,
+            **reply["result"],
+        }
 
     async def _store_latest_versions(self) -> dict[str, dict[str, Any]]:
         """Snapshot the store's latest-known version per app (add-on) slug.
@@ -1550,41 +1557,6 @@ class AddOnTools:
             }
         return snapshot
 
-    @staticmethod
-    def _diff_store_versions(
-        before: dict[str, dict[str, Any]], after: dict[str, dict[str, Any]]
-    ) -> list[dict[str, Any]]:
-        """Return the apps (add-ons) whose latest-known version moved.
-
-        Both directions of appearance are changes a caller reloads the store
-        to find, so both are reported and the null side says which it is:
-        ``version_before: None`` is newly discovered, ``version_after: None``
-        is gone from the store (its repository was removed or is unreachable).
-        That only holds when each snapshot is a real reading of the store,
-        which is why an unreadable one is ``None`` rather than ``{}`` and
-        skips the diff entirely.
-        """
-        changed: list[dict[str, Any]] = []
-        for slug in sorted(before.keys() | after.keys()):
-            previous = before.get(slug)
-            current = after.get(slug)
-            if (
-                previous is not None
-                and current is not None
-                and previous.get("version") == current.get("version")
-            ):
-                continue
-            known = current if current is not None else previous
-            changed.append(
-                {
-                    "slug": slug,
-                    "name": (known or {}).get("name"),
-                    "version_before": (previous or {}).get("version"),
-                    "version_after": (current or {}).get("version"),
-                }
-            )
-        return changed
-
     async def _execute_check_updates(self) -> dict[str, Any]:
         """Reload the app (add-on) store so Supervisor re-scans its sources.
 
@@ -1603,7 +1575,7 @@ class AddOnTools:
         warnings: list[str] = []
         before = await self._snapshot_store_or_warn(warnings, "before")
         try:
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client,
                 "/store/reload",
                 method="POST",
@@ -1624,7 +1596,7 @@ class AddOnTools:
                 "not be read on both sides of the reload."
             )
         else:
-            changed = self._diff_store_versions(before, after)
+            changed = diff_store_versions(before, after)
         updates_available: list[dict[str, Any]] | None = None
         if after is None:
             warnings.append(
@@ -1662,6 +1634,7 @@ class AddOnTools:
                 "with action='update', or action='rebuild' for a local app "
                 "whose source changed but whose version did not."
             ),
+            **reply["result"],
         }
         if warnings:
             result["warnings"] = warnings
@@ -1747,7 +1720,7 @@ class AddOnTools:
         # "add repo then install" flow re-adds freely). _supervisor_api_call raises
         # a ToolError on every failure.
         try:
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client, endpoint, method=method, data=data, timeout=timeout
             )
         except ToolError as error:
@@ -1757,6 +1730,7 @@ class AddOnTools:
             "action": key,
             "repository": repository,
             "message": f"Repository {repository} {key} completed.",
+            **reply["result"],
         }
 
     async def _repo_noop_or_raise(
@@ -1843,10 +1817,11 @@ class AddOnTools:
 
     async def _save_protection(
         self, slug: str, protected: bool, *, saved: list[str]
-    ) -> None:
-        """Set protection mode; a failure names the settings already saved."""
+    ) -> dict[str, Any]:
+        """Set protection mode and return Supervisor's answer; a failure names
+        the settings already saved."""
         try:
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client,
                 f"/addons/{slug}/security",
                 method="POST",
@@ -1863,6 +1838,8 @@ class AddOnTools:
             )
             payload[key] = ["protected"]
             raise tool_error_from_response(payload) from exc
+        answer: dict[str, Any] = reply["result"]
+        return answer
 
     async def _info_for_restart(
         self, slug: str, keys: KeysView[str]
@@ -1874,17 +1851,24 @@ class AddOnTools:
         info: dict[str, Any] = reply["result"]
         return info
 
-    async def _write_config(self, slug: str, config_data: dict[str, Any]) -> None:
+    async def _write_config(
+        self, slug: str, config_data: dict[str, Any]
+    ) -> dict[str, Any]:
         """Save ``config_data`` through Supervisor's options endpoint; protection
-        mode is saved by its own endpoint, as the Apps page does."""
+        mode is saved by its own endpoint, as the Apps page does. Returns what
+        Supervisor answered."""
         protected = config_data.pop("protected", None)
+        answer: dict[str, Any] = {}
         if config_data:
-            await _supervisor_api_call(
+            reply = await _supervisor_api_call(
                 self._client, f"/addons/{slug}/options", method="POST", data=config_data
             )
+            answer |= reply["result"]
         if protected is not None:
-            await self._save_protection(slug, protected, saved=list(config_data))
+            saved = list(config_data)
+            answer |= await self._save_protection(slug, protected, saved=saved)
             config_data["protected"] = protected
+        return answer
 
     @staticmethod
     def _start_state(info: dict[str, Any]) -> dict[str, Any]:
@@ -1941,12 +1925,13 @@ class AddOnTools:
                         )
                     )
 
-        await self._write_config(slug, config_data)
+        answer = await self._write_config(slug, config_data)
         submitted_fields = list(config_data.keys())
         response: dict = {
             "success": True,
             "message": f"Configuration updated for app (add-on) '{slug}'.",
             "submitted_fields": submitted_fields,
+            **answer,
         }
         if info is not None:
             await self._add_saved_state(response, slug, options)
