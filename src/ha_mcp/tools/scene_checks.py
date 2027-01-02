@@ -264,7 +264,7 @@ async def turn_on_scene(
         f"ha_set_entity(entity_id='{entity_id}', enabled=True)"
     )
     try:
-        await client.get_entity_state(entity_id)
+        state = await client.get_entity_state(entity_id)
     except HomeAssistantAPIError as refusal:
         find = [step, "Otherwise find the scene's entity_id with ha_search"]
         exception_to_structured_error(
@@ -290,7 +290,8 @@ async def turn_on_scene(
             raise_tool_error(create_entity_not_found_error(entity_id))
     except ToolError as refused:
         if tool_error_code(refused) == ErrorCode.ENTITY_UNAVAILABLE:
-            raise await _with_next_step(client, entity_id, refused) from None
+            restored = bool((state.get("attributes") or {}).get("restored"))
+            raise _with_next_step(entity_id, refused, restored=restored) from None
         raise
     answer = {**seen["answer"], "context": {"id": seen["context_id"]}}
     if not seen["unconfirmed"]:
@@ -302,12 +303,12 @@ async def turn_on_scene(
     return answer, [warning]
 
 
-async def _with_next_step(client: Any, entity_id: str, refused: ToolError) -> ToolError:
+def _with_next_step(entity_id: str, refused: ToolError, *, restored: bool) -> ToolError:
     """``refused`` with what to do about this unavailable scene first."""
     body = json.loads(str(refused))
     step = (
         leftover_step(entity_id)
-        if await _restored(client, entity_id)
+        if restored
         else "Retry once the integration that provides the scene is available"
     )
     error = body["error"]

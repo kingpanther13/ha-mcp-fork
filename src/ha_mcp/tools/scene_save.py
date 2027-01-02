@@ -28,7 +28,7 @@ async def _save_over_rest(
     return result, bool(reloaded)
 
 
-async def _read_back(client: Any, key: str, result: dict[str, Any]) -> None:
+async def _add_config_hash(client: Any, key: str, result: dict[str, Any]) -> None:
     warnings: list[str] = result.pop("warnings", [])
     stored = await read_or_warn(
         read_stored(client, "scene", key),
@@ -73,7 +73,7 @@ async def save_scene(
             client, config, scene_id, key, activate
         )
         if read_back:
-            await _read_back(client, key, result)
+            await _add_config_hash(client, key, result)
     if activate and not reloaded:
         try:
             result["reload"] = await client.call_service("scene", "reload", answer=True)

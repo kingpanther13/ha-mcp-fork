@@ -97,14 +97,7 @@ async def _automatic_backup_settings(
     """
     info = await ws_client.send_command("backup/config/info")
     create = cast(dict[str, Any], info["result"]["config"]["create_backup"])
-    return create, await has_supervisor(client)
-
-
-async def has_supervisor(client: HomeAssistantClient) -> bool:
-    """Whether Core runs its Supervisor (hassio) integration. A failed read
-    raises: a Supervisor install read as Core would pick backup.local, which it
-    does not have."""
-    return "hassio" in (await client.get_config())["components"]
+    return create, await client._is_supervised_install()
 
 
 def _require_password(create: dict[str, Any]) -> str:

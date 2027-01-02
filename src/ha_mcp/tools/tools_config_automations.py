@@ -840,12 +840,8 @@ class AutomationConfigTools:
         entity_id = await self._resolve_automation_entity_id_strict(target)
         if not entity_id:
             await self._raise_automation_not_found(target)
-        response: dict[str, Any] = {
-            "success": True,
-            "action": action,
-            "automation_id": entity_id,
-        }
-        await apply_runtime_state(
+        response: dict[str, Any] = {"success": True, "action": action}
+        response["automation_id"] = await apply_runtime_state(
             self._client,
             response,
             entity_id,
@@ -1312,10 +1308,6 @@ class AutomationConfigTools:
                 deleted = await delete_stored(
                     self._client, "automation", target.config_id, config_hash
                 )
-                if deleted is None and config_hash is not None:
-                    await self._get_automation_config_internal(
-                        entity_id, config_hash, "delete"
-                    )
                 result: dict[str, Any] = (
                     {"unique_id": target.config_id, "deleted_config": deleted}
                     if deleted is not None

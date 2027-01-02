@@ -18,7 +18,7 @@ from ..error_wording import blueprint_missing_input, blueprint_not_loaded
 from ..errors import ErrorCode, create_error_response
 from .component_advice import raise_component_unusable
 from .component_api import ask_component, get_component_caps
-from .core_refusals import core_refusal_fields
+from .core_refusals import core_refusal_fields, core_verdict
 from .helpers import raise_tool_error
 
 logger = logging.getLogger(__name__)
@@ -166,7 +166,10 @@ async def take_control_config(
     ``identifier`` is the item's key in the domain's config file.
     """
     path, blueprint_input = _blueprint_reference(current_config)
-    await substitute_blueprint(client, domain, path, blueprint_input)
+    message = {"domain": domain, "path": path, "input": blueprint_input}
+    refusal = await core_verdict(client, {"type": "blueprint/substitute", **message})
+    if refusal is not None:
+        raise_substitute_failure(domain, path, refusal, take_control=True)
 
     taken = await ask_component(
         client,

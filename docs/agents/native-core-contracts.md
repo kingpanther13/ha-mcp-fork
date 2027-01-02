@@ -48,18 +48,22 @@ result a write returns, the code and message of a refusal. HA-MCP's own fields,
 hints and suggestions go beside it and never hide, replace, rename or drop it.
 Where a write returns what it stored (`config/entity_registry/update` returns
 the `entity_entry`), the tool returns that, not the value it sent: Core may
-coerce a value, or store one the tool expected it to refuse. A call Home
-Assistant answers with nothing has nothing to pass on.
+coerce a value, or store one the tool expected it to refuse.
+
+Home Assistant answers many writes with `null`, which says only that it did
+not refuse. The tool returns that `null` as `result`, with a hint that names
+the read that shows what Home Assistant holds now (`answer_fields` in
+`tools/core_answers.py`), or reads the value back and returns that. It does not
+report success in words of its own, nor echo its input as the outcome.
 
 This does not forbid the limits described elsewhere: query bounds, pagination
 and field selection that the result discloses, readable names and local
 timestamps, entity visibility, and the opt-in `redact_secrets`.
 
 The `discarded-reply` rule of the native-contract check fails an awaited call
-whose answer is thrown away, also through a helper it knows by name. It goes by
-names in that one statement ([what it matches](development.md#code-quality)); an
-answer that is kept and then left out of the result, or thrown away through a
-helper the rule does not name, is for review to catch.
+whose answer is thrown away, also through a helper that returns it
+([what it matches](development.md#code-quality)). An answer that is kept and then
+left out of the result is for review to catch.
 
 ## Choose the authoritative path
 
@@ -370,9 +374,9 @@ metadata path. Correct related duplicated contracts in the same change.
 `scripts/native_contract_ratchet.py` holds the line in Fast Checks: a new or
 edited handwritten Core value, string list, server-side refusal, refusal judged
 against something read, result prose or answer thrown away fails unless it is HA-MCP's own vocabulary or policy, passes on or
-discloses what Core sent, or is a call with no answer to return, with a reviewed reason; a pull request that changes
+discloses what Core sent, with a reviewed reason; a pull request that changes
 a file converts every copy grandfathered in it, except in the frozen
-no-component routes and except a listed thrown-away answer. What the check finds is replaced with what Home Assistant
+no-component routes. What the check finds is replaced with what Home Assistant
 serves. Where Home Assistant serves nothing to replace it with, and it guards a
 case no real client or installation reaches, it is deleted with its test, not
 kept as an exception. The

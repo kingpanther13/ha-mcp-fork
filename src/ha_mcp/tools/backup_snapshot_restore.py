@@ -96,8 +96,9 @@ async def _send_restore(
     ws_client: HomeAssistantWebSocketClient,
     params: dict[str, Any],
     ctx: Context | None,
-) -> str | None:
-    """Send ``backup/restore``; return a warning when Home Assistant took it but never replied.
+) -> tuple[dict[str, Any], str | None]:
+    """Send ``backup/restore``; return Core's answer as ``result``, or a warning
+    when Home Assistant took it but never replied.
 
     Core restarts inside the restore command, and Supervisor stops Core before
     its restore job reports done, so a real restore usually ends the wait with
@@ -135,10 +136,10 @@ async def _send_restore(
         _skip_replayed(queue)
         collector = asyncio.create_task(_collect())
         # A Supervisor restore can run for minutes before Core goes down.
-        await ws_client.send_command(
+        reply = await ws_client.send_command(
             "backup/restore", _wait_timeout=BACKUP_MAX_WAIT_S, **params
         )
-        return None
+        return {"result": reply.get("result")}, None
     except HomeAssistantCommandNotSent:
         # Another client's restore event must not read as this one's.
         raise
@@ -156,12 +157,12 @@ async def _send_restore(
         if not restore or restore[-1].get("state") == "failed":
             raise
         if isinstance(err, HomeAssistantCommandTimeout):
-            return (
+            return {}, (
                 "Home Assistant took the restore but did not answer within "
                 f"{BACKUP_MAX_WAIT_S} seconds; it may still be running. "
                 "Check its state before retrying."
             )
-        return (
+        return {}, (
             "Home Assistant accepted the restore but did not confirm it "
             "before the connection closed, as its restart does; check "
             "its state once it is back before retrying."
@@ -309,13 +310,14 @@ async def restore_backup(
             if password and _backup_protected(target):
                 restore_params["password"] = password
 
-            unconfirmed = await _send_restore(ws_client, restore_params, ctx)
+            answer, unconfirmed = await _send_restore(ws_client, restore_params, ctx)
         status, warnings = _restore_outcome(
             restore_homeassistant or restore_database, unconfirmed
         )
         return {
             "success": True,
             "backup_id": backup_id,
+            **answer,
             "status": status,
             "restore_homeassistant": restore_homeassistant,
             "restore_database": restore_database,

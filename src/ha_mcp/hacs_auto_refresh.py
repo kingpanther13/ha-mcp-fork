@@ -154,7 +154,7 @@ async def _refresh_installed_candidates() -> dict[str, Any] | None:
             continue
         attempted += 1
         try:
-            await ws_client.send_command(
+            answer = await ws_client.send_command(
                 "marketplace/repository/refresh",
                 repository=str(repo["id"]),
                 _wait_timeout=GITHUB_COMMAND_TIMEOUT,
@@ -165,6 +165,7 @@ async def _refresh_installed_candidates() -> dict[str, Any] | None:
             # refresh.
             logger.debug("Marketplace refresh failed for %s: %s", full_name, err)
             continue
+        logger.debug("Marketplace refresh of %s answered: %s", full_name, answer)
         refreshed.append(full_name)
     if attempted and not refreshed:
         # Every attempted refresh failed — the pass is undetermined, not

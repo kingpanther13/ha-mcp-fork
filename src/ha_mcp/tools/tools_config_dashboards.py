@@ -3395,7 +3395,6 @@ class DashboardConfigTools:
             panels = await self._client.run_ws_command({"type": "get_panels"})
             result["panel"] = panels.get(url_path)
         except HomeAssistantError as err:
-            # The delete is done: a failed read is only a warning.
             result["warnings"] = [
                 failure_warning("The dashboard was deleted; get_panels failed", err)
             ]
@@ -3461,20 +3460,20 @@ class DashboardConfigTools:
                 "type": "lovelace/dashboards/delete",
                 "dashboard_id": resolved_id,
             }
+            stored: dict[str, Any] = {}
             if url_path == "lovelace" and listed is None:
                 # The old default slot: Core stores a config there but no row.
                 try:
-                    await self._client.run_ws_command(
+                    stored["deleted_config"] = await self._client.run_ws_command(
                         {"type": "lovelace/config"},
                         expected_error_codes=frozenset({CONFIG_NOT_FOUND_CODE}),
                     )
+                    request = {"type": "lovelace/config/delete"}
                 except HomeAssistantCommandError as unstored:
                     if not config_not_found(unstored):
                         raise
-                else:
-                    request = {"type": "lovelace/config/delete"}
             try:
-                await self._client.run_ws_command(request)
+                answer = await self._client.run_ws_command(request)
             except HomeAssistantCommandError as refusal:
                 await raise_delete_refusal(
                     self._client, url_path, refusal, listed if listed_only else None
@@ -3484,7 +3483,8 @@ class DashboardConfigTools:
                 "success": True,
                 "action": "delete",
                 "url_path": url_path,
-                "message": "Dashboard deleted successfully",
+                "result": answer,
+                **stored,
             }
             if resolved_id != url_path:
                 result["resolved_id"] = resolved_id

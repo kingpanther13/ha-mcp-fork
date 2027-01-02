@@ -131,6 +131,7 @@ class ThemesTools:
         """Restore the screenshot engine account's saved per-user theme."""
         from ..dashboard_screenshot.theme_guard import (
             ThemeChangedError,
+            read_engine_theme,
             write_engine_theme,
         )
 
@@ -150,7 +151,7 @@ class ThemesTools:
         try:
             # expected_current=None is an explicit "expect no stored theme",
             # not an omission -- only force skips the guard.
-            await write_engine_theme(
+            answer = await write_engine_theme(
                 credential, value, expected_current=expected_current, force=force
             )
         except ThemeChangedError as guard_error:
@@ -177,7 +178,8 @@ class ThemesTools:
                     ],
                 )
             )
-        return {"success": True, "data": {"theme": value}}
+        stored = await read_engine_theme(credential)
+        return {"success": True, "data": {"theme": stored, "result": answer}}
 
     async def _list_themes(self) -> dict[str, Any]:
         """Core's ``frontend/get_themes`` answer, whole: every theme with its

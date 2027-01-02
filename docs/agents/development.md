@@ -253,14 +253,12 @@ seven kinds:
 - `discarded-reply`: an awaited call that stands as a statement of its own, so
   Home Assistant's answer is thrown away: `run_ws_command`, `send_command` or
   `call_service` on any object, another public method of an object whose
-  name contains `client`, except its close and release calls, or one of the
-  tools' helpers that return the answer, functions and methods alike, which
-  `ANSWERS` in `scripts/discarded_reply.py` names; a new such helper is added
-  there. It also matches a call Home Assistant answers with nothing and one
-  sent only to see whether it is refused; those have no answer to return and
-  may be exceptions. Only `src/ha_mcp/tools/`,
-  `src/ha_mcp/client/` and the component are read, and an answer that is kept
-  and then left out of the result is not found.
+  name ends in `client`, except its close and release calls, or any function or
+  method that returns the answer of such a call. `scripts/discarded_reply.py`
+  finds those helpers in the code, by name, also through another helper, so none
+  is listed. A call Home Assistant answers with `null` counts too, and so does
+  one sent only to see whether it is refused (`core_verdict` returns that
+  refusal). An answer that is kept and then left out of the result is not found.
 
 Copies in the frozen no-component routes are listed by file in
 `tests/src/unit/native_contract_baseline.json`, marked `frozen`. An entry
@@ -269,17 +267,15 @@ with what Core serves through the component. Each entry is keyed by its file,
 the definition around it and its exact expression, so a listed copy can be
 removed but not edited or moved to another definition or file, and a pull
 request that changes a file fails until it has converted every entry listed for
-that file; files it does not change keep theirs. A listed `discarded-reply` is
-the exception: it stays when other code in its file changes, and fails only
-when the call itself is edited or moved. Copies in a `no_component_only` function, or in a function or class the exceptions file
+that file; files it does not change keep theirs. Copies in a `no_component_only` function, or in a function or class the exceptions file
 lists under `frozen_routes` (with the call path that shows it serves only
 installations without the component), are marked `frozen`: those routes keep
 what they have and need no conversion, but a new copy in them fails.
 
 `tests/src/unit/native_contract_exceptions.yml` keeps the matches that are
-HA-MCP's own vocabulary or policy, that pass on or disclose what Core sent, or
-that are calls with no answer to return (see `discarded-reply`), one expression
-per entry with a one-line reason. An entry is for what is verified on a live Home Assistant and has to be written by hand; a maintainer
+HA-MCP's own vocabulary or policy, or that pass on or disclose what Core sent,
+one expression per entry with a one-line reason. A `discarded-reply` is listed
+only in a frozen no-component route. An entry is for what is verified on a live Home Assistant and has to be written by hand; a maintainer
 approves each one before it is added. A match that guards a case no real
 client or installation reaches is deleted with its test, never listed. Editing
 a kept expression needs a fresh entry, an entry that matches nothing fails, and

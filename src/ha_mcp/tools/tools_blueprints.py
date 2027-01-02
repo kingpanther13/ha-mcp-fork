@@ -42,7 +42,7 @@ from .component_api import (
     component_failed,
     get_component_caps,
 )
-from .core_refusals import raise_core_refusal
+from .core_refusals import core_verdict, raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
     log_tool_usage,
@@ -128,15 +128,14 @@ async def _core_blueprint_domains(client: Any) -> list[str] | None:
 async def check_blueprint_domain(client: Any, domain: str) -> None:
     """Have Core refuse a domain it keeps no blueprints for. Its list answers one
     with nothing, and its tool as a missing blueprint."""
-    try:
-        await client.run_ws_command(
-            {"type": "blueprint/substitute", "domain": domain, "path": "", "input": {}},
-            expected_error_codes=frozenset({"invalid_format", "unknown_error"}),
-        )
-    except HomeAssistantCommandError as refusal:
-        # In a domain Core keeps, no blueprint has the empty path.
-        if refusal.code == "invalid_format":
-            raise_substitute_failure(domain, "", refusal)
+    refusal = await core_verdict(
+        client,
+        {"type": "blueprint/substitute", "domain": domain, "path": "", "input": {}},
+        frozenset({"invalid_format", "unknown_error"}),
+    )
+    # In a domain Core keeps, no blueprint has the empty path.
+    if refusal is not None and refusal.code == "invalid_format":
+        raise_substitute_failure(domain, "", refusal)
 
 
 async def _refuse_unknown_domain(
@@ -492,27 +491,28 @@ class BlueprintTools:
             f'Use ha_manage_blueprints(action="list", domain="{domain}") to see '
             "installed blueprints"
         )
-        await ask_core_tool(
+        found = await ask_core_tool(
             self._client,
             "blueprint__get_blueprint",
             {"domain": domain, "path": path},
             "Failed to find the blueprint",
             [hint],
         )
-        try:
-            await self._client.run_ws_command(
-                {
-                    "type": "blueprint/substitute",
-                    "domain": domain,
-                    "path": path,
-                    "input": {},
-                },
-                expected_error_codes=frozenset({"unknown_error"}),
-            )
-        except HomeAssistantCommandError as refusal:
-            # A missing input means Core opened the file.
-            if not blueprint_missing_input(str(refusal).lower()):
-                raise_substitute_failure(domain, path, refusal)
+        if found is not None:
+            return
+        refusal = await core_verdict(
+            self._client,
+            {
+                "type": "blueprint/substitute",
+                "domain": domain,
+                "path": path,
+                "input": {},
+            },
+            frozenset({"unknown_error"}),
+        )
+        # A missing input means Core opened the file.
+        if refusal is not None and not blueprint_missing_input(str(refusal).lower()):
+            raise_substitute_failure(domain, path, refusal)
 
     # --- Action handlers ---------------------------------------------------
 

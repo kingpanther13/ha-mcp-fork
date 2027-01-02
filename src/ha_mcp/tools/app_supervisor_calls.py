@@ -468,14 +468,10 @@ def _raise_supervisor_api_failure(
     raise refusal.reworded(error_text)
 
 
-def _supervisor_result_mapping(
-    payload: Any,
-    endpoint: str,
-    method: str,
-) -> dict[str, Any]:
+def _require_mapping(payload: Any, endpoint: str, method: str) -> None:
     """Require the mapping payload used by every supported Supervisor endpoint."""
     if isinstance(payload, dict):
-        return payload
+        return
 
     verb = method.upper()
     message = _bounded_supervisor_text(
@@ -496,7 +492,6 @@ def _supervisor_result_mapping(
             context={"endpoint": endpoint, "method": verb},
         )
     )
-    raise AssertionError("unreachable: raise_tool_error always raises")
 
 
 async def _supervisor_api_call(
@@ -585,10 +580,8 @@ async def _supervisor_api_call(
                 # reports it, so bind the size once that is settled.
                 error_text = _bounded_supervisor_text(str(refusal))
             else:
-                return {
-                    "success": True,
-                    "result": _supervisor_result_mapping(payload, endpoint, method),
-                }
+                _require_mapping(payload, endpoint, method)
+                return {"success": True, "result": payload}
 
             remaining = deadline - time.monotonic()
             if remaining <= 0:

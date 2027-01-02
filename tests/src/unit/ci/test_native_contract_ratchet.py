@@ -40,7 +40,6 @@ VISIBILITY = "src/ha_mcp/visibility/under_test.py"
 RETRY = ConfigEntryState.SETUP_RETRY.value
 LOADED = ConfigEntryState.LOADED.value
 CATEGORIES = (EntityCategory.CONFIG.value, EntityCategory.DIAGNOSTIC.value)
-DISCARDED = "async def f(client):\n    await client.run_ws_command({'type': 'x'})\n"
 # A change to a module that holds one of the scan's rules changes what it matches.
 RULE_MODULES = {"scripts/discarded_reply.py"}
 
@@ -189,11 +188,29 @@ _JUDGED_BY_CORE = (
         ),
         (
             "discarded-reply",
-            "async def f(ws):\n    await store_command(ws, 'marketplace/info', {})\n",
+            (
+                "async def ask(ws):\n    return await ws.send_command('x')\n\n\n"
+                "async def f(ws):\n    await ask(ws)\n"
+            ),
         ),
         (
             "discarded-reply",
-            "async def f(self):\n    await self._todo_service('add_item', {})\n",
+            (
+                "class T:\n    async def _ask(self):\n"
+                "        answer = await self._client.run_ws_command({'type': 'x'})\n"
+                "        return {'success': True, **answer}\n\n"
+                "    async def _ask_twice(self):\n"
+                "        return (await self._ask())['result']\n\n"
+                "    async def f(self):\n        await self._ask_twice()\n"
+            ),
+        ),
+        (
+            "discarded-reply",
+            (
+                "async def ask(call: Callable[[str], Awaitable[Any]]):\n"
+                "    return await asyncio.wait_for(call('x'), 1)\n\n\n"
+                "async def f(abort):\n    await ask(abort)\n"
+            ),
         ),
     ],
     ids=[
@@ -243,7 +260,8 @@ _JUDGED_BY_CORE = (
         "command-on-any-object",
         "method-of-a-client",
         "helper-that-answers",
-        "method-that-answers",
+        "method-of-a-method-that-answers",
+        "helper-handed-the-call",
     ],
 )
 def test_each_kind_of_copy_is_reported_under_its_rule(
@@ -351,6 +369,10 @@ def test_single_core_value_literal_is_found(
         "async def f(client):\n    await client._raise_not_found('x')\n",
         "async def f(client):\n    await client.lock.acquire()\n",
         "async def f(client):\n    await manager_for(client).snapshot()\n",
+        (
+            "async def known(client):\n    return bool(await client.get_config())\n\n\n"
+            "async def f(client):\n    await known(client)\n"
+        ),
     ],
     ids=[
         "own-literal",
@@ -366,6 +388,7 @@ def test_single_core_value_literal_is_found(
         "clients-private-step",
         "object-on-the-client",
         "a-helpers-method",
+        "helper-with-a-value-of-its-own",
     ],
 )
 def test_own_words_and_python_lists_are_not_findings(
@@ -389,13 +412,30 @@ def test_core_values_are_scanned_outside_the_tools_but_results_are_not(
         repo,
         {
             VISIBILITY: f"KNOWN = frozenset({set(CATEGORIES)!r})\n",
-            OUTSIDE: "def f():\n    return {'error': 'Bad password'}\n\n\n" + DISCARDED,
+            OUTSIDE: "def f():\n    return {'error': 'Bad password'}\n",
         },
     )
 
     report = _check(repo, base, capsys)
 
     assert VISIBILITY in report and OUTSIDE not in report
+
+
+def test_answer_of_a_helper_in_another_file_is_found_anywhere_in_the_server(
+    repo: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The answers thrown away through a shared helper, and outside the tools,
+    went unreported (#3608)."""
+    base = _base(repo, {TOOL: "X = 1\n", OUTSIDE: "X = 1\n"})
+    _write(
+        repo,
+        {
+            TOOL: "async def ask(ws):\n    return await ws.send_command('x')\n",
+            OUTSIDE: "async def f(ws):\n    await ask(ws)\n",
+        },
+    )
+
+    assert f"{OUTSIDE}:2 (f): new discarded-reply " in _check(repo, base, capsys)
 
 
 def test_every_storage_collection_gives_its_fields() -> None:
@@ -435,8 +475,9 @@ GRANDFATHERED = [
     "FIELDS = ('alpha', 'beta')\n",
     "def f():\n    raise create_validation_error('unit is not convertible')\n",
     "def f():\n    return {'error': 'No enabled Z-Wave JS config entry found'}\n",
+    "async def f(client):\n    await client.run_ws_command({'type': 'x'})\n",
 ]
-KINDS = ["core-value", "string-list", "refusal", "result-prose"]
+KINDS = ["core-value", "string-list", "refusal", "result-prose", "discarded-reply"]
 
 
 @pytest.mark.parametrize("source", GRANDFATHERED, ids=KINDS)
@@ -457,17 +498,6 @@ def test_unchanged_file_keeps_its_listed_copies(
     """The list is worked off file by file; CI does not wait for all of it."""
     base = _base(repo, {TOOL: source, OUTSIDE: "X = 1\n"})
     _write(repo, {OUTSIDE: "X = 2\n"})
-
-    assert _check(repo, base, capsys) == ""
-
-
-def test_changed_file_keeps_a_listed_answer_thrown_away(
-    repo: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Every pull request that touched one of those files would otherwise have
-    to rework its calls before it could merge."""
-    base = _base(repo, {TOOL: DISCARDED})
-    _write(repo, {TOOL: DISCARDED + "\n\nY = 2\n"})
 
     assert _check(repo, base, capsys) == ""
 

@@ -738,7 +738,6 @@ class IntegrationRemovalTools:
                     context={
                         "target": target,
                         "entity_id": entity_id,
-                        "entity_entry": entry,
                     },
                 )
             )

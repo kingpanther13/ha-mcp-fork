@@ -540,7 +540,8 @@ class UpdateTools:
         ids, keys = self._validate_batch(action, entity_ids, groups)
         if not ids and not keys:
             try:
-                await self._send_update_call(action, {}, {})
+                answer = await self._send_update_call(action, {}, {})
+                return {"success": True, "action": action, **answer}
             except HomeAssistantCommandError as refusal:
                 named = "entity_ids or groups" if action == "install" else "entity_ids"
                 hint = [f"HA-MCP hint: pass {named}."]

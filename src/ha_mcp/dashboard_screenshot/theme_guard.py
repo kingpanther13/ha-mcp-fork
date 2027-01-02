@@ -473,8 +473,9 @@ async def write_engine_theme(
     expected_current: Any = _UNSET,
     *,
     force: bool = False,
-) -> None:
-    """Write the engine user's saved ``theme`` frontend user-data value.
+) -> Any:
+    """Write the engine user's saved ``theme`` frontend user-data value and
+    return Core's answer.
 
     Only reached through ``ha_manage_theme``, which is annotated as a write.
     Unless ``force`` is set the stored value is re-read
@@ -486,20 +487,16 @@ async def write_engine_theme(
     happens -- a delayed restore against a theme the user has since changed,
     and a misresolved credential, whose account's theme will not match either.
     """
-    guard = ThemeGuard(credential=credential)
-
-    async def _write() -> None:
-        async with guard._session() as ws:
-            if not force:
-                current = await ThemeGuard._fetch_theme(ws)
-                expected = None if expected_current is _UNSET else expected_current
-                if current != expected:
-                    raise ThemeChangedError(current)
-            await ws.send_command(
-                "frontend/set_user_data",
-                key=THEME_USER_DATA_KEY,
-                value=value,
-                _wait_timeout=COMMAND_TIMEOUT_SECONDS,
-            )
-
-    await _write()
+    async with ThemeGuard(credential=credential)._session() as ws:
+        if not force:
+            current = await ThemeGuard._fetch_theme(ws)
+            expected = None if expected_current is _UNSET else expected_current
+            if current != expected:
+                raise ThemeChangedError(current)
+        reply = await ws.send_command(
+            "frontend/set_user_data",
+            key=THEME_USER_DATA_KEY,
+            value=value,
+            _wait_timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+    return reply.get("result")

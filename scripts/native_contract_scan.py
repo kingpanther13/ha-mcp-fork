@@ -38,9 +38,9 @@ them fail.
   cut from it (``FRONTEND_SOURCE_READS``), or JavaScript of ours that uses a
   private ``._member``. Either breaks with the next frontend release. It is
   keyed by the call, or by the private member.
-- ``discarded-reply``: an awaited command, call on an object named ``*client*``
-  or helper that returns Home Assistant's answer, that keeps no answer
-  (``scripts/discarded_reply.py``).
+- ``discarded-reply``: an awaited command, call on an object named ``*client`` or
+  helper that returns Home Assistant's answer, that keeps no answer. It covers
+  both production trees (``scripts/discarded_reply.py``).
 
 Code inside a function marked ``no_component_only`` is scanned too, and its
 findings are marked ``frozen``: the routes for installations without the
@@ -66,7 +66,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Literal, NamedTuple
 
-from discarded_reply import discarded_reply  # type: ignore[import-not-found]
+from discarded_reply import answering_helpers, discarded_reply  # type: ignore[import-not-found]
 from script_names import (  # type: ignore[import-not-found]
     ScriptNames,
     outer_parts,
@@ -536,8 +536,10 @@ def _against_read(node: ast.AST, read: set[str]) -> bool:
 class _Scanner(ast.NodeVisitor):
     """Walk one file, tracking the definition each node sits in."""
 
-    def __init__(self, path: str, vocabularies: Vocabularies) -> None:
-        self.path = path
+    def __init__(
+        self, path: str, vocabularies: Vocabularies, answering: frozenset[str]
+    ) -> None:
+        self.path, self.answering = path, answering
         self.enums = vocabularies.enums
         self.fields = vocabularies.fields
         self.stack: list[str] = []
@@ -721,7 +723,7 @@ class _Scanner(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Expr(self, node: ast.Expr) -> None:
-        if self.results and discarded_reply(node):
+        if discarded_reply(node, self.answering):
             self._add(DISCARDED_REPLY, node.value)
         self.generic_visit(node)
 
@@ -978,9 +980,10 @@ def scan(
         if in_scope(path)
     }
     imported = _names_read_from_modules(trees.values())
+    answering = answering_helpers(trees.values())
     findings: list[Finding] = []
     for path, tree in trees.items():
-        scanner = _Scanner(path, vocabularies)
+        scanner = _Scanner(path, vocabularies, answering)
         scanner.docstrings = {
             id(statement.value)
             for statement in ast.walk(tree)

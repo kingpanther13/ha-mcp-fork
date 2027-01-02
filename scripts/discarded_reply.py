@@ -26,7 +26,7 @@ NO_ANSWER = frozenset(
 
 def _sends(node: ast.AST, answering: Collection[str]) -> bool:
     """Whether ``node`` awaits one of ``answering``, or a public method of an
-    object named ``*client*``."""
+    object named ``*client``."""
     match node:
         case ast.Await(value=ast.Call(func=ast.Name(id=name))):
             return name in answering
@@ -35,7 +35,7 @@ def _sends(node: ast.AST, answering: Collection[str]) -> bool:
                 return method not in NO_ANSWER
             match owner:
                 case ast.Name(id=name) | ast.Attribute(attr=name):
-                    return "client" in name.lower() and not method.startswith("_")
+                    return name.endswith("client") and not method.startswith("_")
     return False
 
 
@@ -48,22 +48,31 @@ def _holders(node: ast.AST) -> list[ast.AST]:
             return _holders(value)
         case ast.Call(func=ast.Attribute(attr="get", value=value)):
             return _holders(value)
-        case (
-            ast.Dict(values=parts) | ast.Tuple(elts=parts) | ast.BoolOp(values=parts)
-        ):
+        case ast.Dict(values=parts) | ast.Tuple(elts=parts) | ast.BoolOp(values=parts):
             return [part for value in parts for part in _holders(value)]
         case ast.IfExp(body=body, orelse=orelse):
             return _holders(body) + _holders(orelse)
+        case ast.Await(
+            value=ast.Call(func=ast.Attribute(attr="wait_for"), args=[call, *_])
+        ):
+            return [ast.Await(value=call)]
     return [node]
 
 
 def _returns_an_answer(function: ast.AsyncFunctionDef, answering: set[str]) -> bool:
-    """Whether ``function`` returns the answer of an ``answering`` call: the call
-    itself, or a name it was assigned to or a ``match`` took from it."""
+    """Whether ``function`` returns the answer of an ``answering`` call, or of a
+    call it was handed as a parameter: the call itself, or a name it was assigned
+    to or a ``match`` took from it."""
+    parameters = [*function.args.args, *function.args.kwonlyargs]
+    calls = answering | {
+        parameter.arg
+        for parameter in parameters
+        if parameter.annotation and "Awaitable[" in ast.unparse(parameter.annotation)
+    }
 
     def holds(value: ast.AST) -> bool:
         return any(
-            _sends(part, answering) or (isinstance(part, ast.Name) and part.id in kept)
+            _sends(part, calls) or (isinstance(part, ast.Name) and part.id in kept)
             for part in _holders(value)
         )
 
@@ -73,7 +82,7 @@ def _returns_an_answer(function: ast.AsyncFunctionDef, answering: set[str]) -> b
         found = {
             name
             for node in nodes
-            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            if isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign))
             and node.value is not None
             and holds(node.value)
             for target in (

@@ -50,7 +50,7 @@ from .config_entry_flow_errors import (
     redacted_step,
 )
 from .config_entry_flow_form import _rejected_on_submit, form_submission
-from .config_entry_flow_introspect import shielded_abort
+from .config_entry_flow_introspect import abort_probe_flow
 from .core_refusals import raise_core_refusal
 from .flow_steps_rest import RestFlowRoute
 from .flow_target import (
@@ -466,9 +466,7 @@ async def preview_flow(
             outcome = await route.answer(flow_id, next_step_id=menu_choice)
     finally:
         if outcome.flow_id is not None:
-            await shielded_abort(
-                route.abort, outcome.flow_id, failure="abort of a previewed flow"
-            )
+            await abort_probe_flow(route.abort, outcome.flow_id)
     return FlowOutcome(
         flow_id=None,
         step=redacted_step(outcome.step),

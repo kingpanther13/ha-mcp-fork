@@ -1046,10 +1046,6 @@ class ConfigScriptTools:
                 self._client, script_id, key, unverified, "Deletion not verified"
             )
             deleted = await delete_stored(self._client, "script", key, config_hash)
-            if deleted is None and config_hash is not None:
-                _, key = await self._fetch_and_verify_hash(
-                    script_id, config_hash, "delete"
-                )
             result: dict[str, Any] = (
                 {"script_id": key, "deleted_config": deleted}
                 if deleted is not None

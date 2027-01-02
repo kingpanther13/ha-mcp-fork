@@ -146,7 +146,7 @@ _CONTINUE_NEXT_FLOW = (
 )
 
 
-async def _after_fix(
+async def _issue_gone(
     client: Any, target: FlowTarget, warnings: list[str]
 ) -> dict[str, Any]:
     """``fixed``: whether Core no longer holds the issue once its fix flow ended,
@@ -186,7 +186,7 @@ async def _finished(
         "success": True,
         "domain": target.domain,
         "issue_id": target.issue_id,
-        **await _after_fix(client, target, warnings),
+        **await _issue_gone(client, target, warnings),
         "step": step,
     }
     if next_flow := step.get("next_flow"):

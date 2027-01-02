@@ -1412,7 +1412,8 @@ class AddOnTools:
             **reply["result"],
         }
         if key in ("start", "restart"):
-            await self._add_state_after_start(result, slug, key)
+            if await self._add_state_after_start(result, slug, key) is None:
+                logger.debug("The state of %s after its %s was not read", slug, key)
         return result
 
     async def _add_state_after_start(

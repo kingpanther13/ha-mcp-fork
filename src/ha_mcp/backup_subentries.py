@@ -409,7 +409,7 @@ async def _recreate_config_subentry(
         ) from err
     named = await recreated_as(result["subentry_id"])
     target = named["entity_id"]
-    await _put_title_back(client, target, snapshot, data)
+    retitled = await _put_title_back(client, target, snapshot, data)
     expected, keys = _subentry_expectation(snapshot, data)
     verification = await verify_readback(
         partial(_fetch_config_subentry, client, target), expected, keys
@@ -422,7 +422,12 @@ async def _recreate_config_subentry(
             verification_status=verification,
             **named,
         )
-    return {**result, **named, "original_subentry_id": found.subentry_id}
+    return {
+        **result,
+        **retitled,
+        **named,
+        "original_subentry_id": found.subentry_id,
+    }
 
 
 def _restored_outcome(result: Any, _entity_id: str) -> dict[str, Any]:

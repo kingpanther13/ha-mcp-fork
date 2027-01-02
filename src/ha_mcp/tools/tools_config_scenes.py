@@ -888,10 +888,12 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
                 not resolution.leftover
                 and await self._client._scene_state_exists(resolved_id)
             ):
-                await self._client.get_scene_config(scene_id, resolution=resolution)
+                held = await self._client.get_scene_config(
+                    scene_id, resolution=resolution
+                )
                 # A bare id that resolved to another key is no edit of it.
                 refuse_write_by_bare_id_of_another_key("scene", scene_id, resolved_id)
-                stored = True
+                stored = bool(held)
             else:
                 problems += entity_form_create_problems(scene_id, resolved_id)
                 # Without the component, a key whose entity is not scene.<key>
@@ -1120,8 +1122,6 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             raise
         if deleted is not None:
             return {"scene_id": key, "deleted_config": deleted}
-        if config_hash is not None:
-            await self._fetch_and_verify_hash(scene_id, config_hash, "delete")
         return cast(
             dict[str, Any],
             await self._client.delete_scene_config(scene_id, resolution=target),

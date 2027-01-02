@@ -8,6 +8,7 @@ succeeded.
 
 from __future__ import annotations
 
+import logging
 from typing import Any, NoReturn
 
 from ..client.exceptions import HomeAssistantCommandNotSent
@@ -15,6 +16,8 @@ from ..client.rest_client import HomeAssistantCommandError
 from ..client_error_responses import core_error_code
 from ..errors import ErrorCode, create_error_response
 from .helpers import raise_tool_error
+
+logger = logging.getLogger(__name__)
 
 
 def core_refusal_fields(refusal: HomeAssistantCommandError) -> dict[str, Any]:
@@ -25,6 +28,24 @@ def core_refusal_fields(refusal: HomeAssistantCommandError) -> dict[str, Any]:
     fields = refusal.refusal_fields()
     fields.pop("empty_error_message", None)
     return {"ha_error_code": fields.pop("error_code"), **fields}
+
+
+async def core_verdict(
+    client: Any,
+    message: dict[str, Any],
+    expected_error_codes: frozenset[str] = frozenset(),
+) -> HomeAssistantCommandError | None:
+    """Core's refusal of ``message``, None when it took it: for a question only
+    Core can answer and answers by refusing. Not for a write or a read, whose
+    answer the caller returns."""
+    try:
+        answer = await client.run_ws_command(
+            message, expected_error_codes=expected_error_codes
+        )
+    except HomeAssistantCommandError as refusal:
+        return refusal
+    logger.debug("Home Assistant took %s: %s", message["type"], answer)
+    return None
 
 
 def refusal_code(
