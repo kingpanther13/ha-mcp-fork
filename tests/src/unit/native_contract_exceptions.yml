@@ -791,6 +791,16 @@ exceptions:
   symbol: <module>
   expr: _SUBSCRIPTION_GONE_CODES = frozenset({'not_found'})
   reason: 'Core''s own error code: routing on the code.'
+- path: src/ha_mcp/client/websocket_client.py
+  rule: discarded-reply
+  symbol: HomeAssistantWebSocketClient.unsubscribe_events
+  expr: await self.send_command('unsubscribe_events', subscription=subscription_id)
+  reason: Home Assistant answers unsubscribe_events with no result, so there is nothing to return.
+- path: src/ha_mcp/client/websocket_client.py
+  rule: discarded-reply
+  symbol: HomeAssistantWebSocketClient._release_abandoned_subscription
+  expr: await self.send_command('unsubscribe_events', subscription=message_id)
+  reason: Home Assistant answers unsubscribe_events with no result, so there is nothing to return.
 - path: src/ha_mcp/redaction_configs.py
   rule: core-value
   symbol: <module>
@@ -961,6 +971,11 @@ exceptions:
   symbol: reorder_area_or_floor
   expr: '{''warnings'': [''A reorder is not covered by the auto-backup: previous_order, read just before the reorder, is the only record of the earlier order; a reorder made between that read and this one is not in it. Pass it as order to go back to it.'']}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/area_reorder.py
+  rule: discarded-reply
+  symbol: reorder_area_or_floor
+  expr: 'await client.run_ws_command({''type'': f''config/{kind}_registry/reorder'', f''{kind}_ids'': ids})'
+  reason: Home Assistant answers a reorder with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/auto_backup.py
   rule: refusal
   symbol: PathNotAllowedError.__init__
@@ -1241,6 +1256,16 @@ exceptions:
   symbol: create_backup
   expr: 'warnings.append(f"The backup Home Assistant lists does not hold {'', ''.join(missing)}.")'
   reason: Passes on what Core returned for the backup it made (the apps its entry lists), beside the apps the caller asked for.
+- path: src/ha_mcp/tools/backup_snapshot.py
+  rule: discarded-reply
+  symbol: supervisor_refusal
+  expr: 'await client.run_ws_command({''type'': ''supervisor/api'', ''endpoint'': endpoint, ''method'': ''get''}, expected_error_codes=frozenset({UNKNOWN_COMMAND_CODE}))'
+  reason: 'Sent only to see whether Home Assistant refuses it: its unknown_command means there is no Supervisor.'
+- path: src/ha_mcp/tools/backup_snapshot_actions.py
+  rule: discarded-reply
+  symbol: _configure_automatic
+  expr: await send_settings(client, 'backup/config/update', settings)
+  reason: Home Assistant answers backup/config/update with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/backup_snapshot_restore.py
   rule: refusal
   symbol: _check_restore_request
@@ -1251,11 +1276,21 @@ exceptions:
   symbol: restore_backup
   expr: 'create_error_response(ErrorCode.RESOURCE_NOT_FOUND, f"Backup ''{backup_id}'' not found", context={''agent_errors'': details[''result''].get(''agent_errors'') or {}}, suggestions=["List snapshots with ha_manage_backup(scope=''snapshot'', action=''list'') before retrying"])'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/backup_snapshot_restore.py
+  rule: discarded-reply
+  symbol: _send_restore
+  expr: await ws_client.send_command('backup/restore', _wait_timeout=BACKUP_MAX_WAIT_S, **params)
+  reason: Home Assistant answers backup/restore with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/backup_update_settings.py
   rule: result-prose
   symbol: send_settings
   expr: create_error_response(ErrorCode.CONNECTION_FAILED, f'Home Assistant did not answer the settings change ({err}); it may have been applied', suggestions=["Read the settings with ha_manage_backup(scope='snapshot', action='list') before retrying"])
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/backup_update_settings.py
+  rule: discarded-reply
+  symbol: configure_update_backup_settings
+  expr: await send_settings(client, _UPDATE, settings, _EXPECTED)
+  reason: Home Assistant answers hassio/update/config/update with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/best_practice_checker.py
   rule: core-value
   symbol: _check_triggers
@@ -1401,6 +1436,11 @@ exceptions:
   symbol: recreate_flow_helper
   expr: '{''message'': f''{helper_type} helper recreated successfully''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/config_entry_flow.py
+  rule: discarded-reply
+  symbol: require_entry_domain
+  expr: 'await client.run_ws_command({''type'': ''ha_mcp_tools/config_entry_lookup'', ''entry_id'': named})'
+  reason: 'Sent only to see whether Home Assistant refuses it: its not_found means the entry is not one of that integration.'
 - path: src/ha_mcp/tools/config_entry_flow_errors.py
   rule: refusal
   symbol: raise_not_opened
@@ -1486,6 +1526,11 @@ exceptions:
   symbol: ignore_flow
   expr: 'response[''warnings''] = [f''Flow {flow_id!r} was ignored, but the entries of {domain!r} were not read back: {unread}'']'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/config_flows_in_progress.py
+  rule: discarded-reply
+  symbol: ignore_flow
+  expr: 'await client.run_ws_command({''type'': ''config_entries/ignore_flow'', ''flow_id'': flow_id, ''title'': title})'
+  reason: Home Assistant answers config_entries/ignore_flow with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/config_helpers/core_payload.py
   rule: refusal
   symbol: _reject
@@ -1746,6 +1791,11 @@ exceptions:
   symbol: save_dashboard_config
   expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, ''Dashboard write outcome unknown: save request was cancelled'', suggestions=[''Read the dashboard before retrying to check whether the save applied''], context={''action'': action, ''url_path'': url_path, ''reason'': ''write_outcome_unknown'', ''write_committed'': None, ''post_write_verified'': False})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/dashboard_legacy_save.py
+  rule: discarded-reply
+  symbol: save_dashboard_config
+  expr: await client.run_ws_command(config_save_data)
+  reason: Home Assistant answers lovelace/config/save with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/dashboard_registry_writes.py
   rule: refusal
   symbol: check_overview_call
@@ -1756,6 +1806,16 @@ exceptions:
   symbol: refuse_unshown_default_write
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, "Home Assistant''s default dashboard is its built-in Overview (''home''), which has no config to replace. A config saved for ''default''/''lovelace'' is not shown until the next restart, when Home Assistant turns it into a separate dashboard, and into the default one if none is set.", suggestions=[_OWN_DASHBOARD_HINT, _PREFERENCES_HINT], context={''action'': ''set'', ''url_path'': ''lovelace''})'
   reason: Home Assistant offers no refusal here (its lovelace/config/save accepts the write, and nothing shows it until a restart turns it into a dashboard of its own); the guard runs only where Core lists no lovelace dashboard and serves the built-in home panel, both read at run time.
+- path: src/ha_mcp/tools/dashboard_registry_writes.py
+  rule: discarded-reply
+  symbol: ensure_dashboard
+  expr: 'await _core(client, {''type'': ''frontend/update_panel'', ''url_path'': url_path, **fields}, ''Failed to update the panel'', context)'
+  reason: Home Assistant answers frontend/update_panel with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/dashboard_registry_writes.py
+  rule: discarded-reply
+  symbol: _save_system_data
+  expr: 'await _core(client, {''type'': ''frontend/set_system_data'', ''key'': key, ''value'': value}, "Failed to save Home Assistant''s frontend settings", {''key'': key})'
+  reason: Home Assistant answers frontend/set_system_data with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/dev_backup.py
   rule: refusal
   symbol: apply_dev_backup_config
@@ -1911,6 +1971,21 @@ exceptions:
   symbol: set_registry_wide
   expr: create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, 'expose_new_entities names no assistant; nothing to change.')
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/entity_registry_wide.py
+  rule: discarded-reply
+  symbol: set_registry_wide
+  expr: 'await _registry_ws(client, {''type'': ''homeassistant/expose_new_entities/set'', ''assistant'': assistant, ''expose_new'': expose_new}, f''Setting expose new entities for {assistant!r}'', context)'
+  reason: Home Assistant answers homeassistant/expose_new_entities/set with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/entity_removal.py
+  rule: discarded-reply
+  symbol: remove_registry_entry
+  expr: 'await client.run_ws_command({''type'': ''config/entity_registry/remove'', ''entity_id'': entity_id})'
+  reason: Home Assistant answers config/entity_registry/remove with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/entity_removal.py
+  rule: discarded-reply
+  symbol: remove_registry_entries
+  expr: 'await client.run_ws_command({''type'': ''config/entity_registry/remove'', ''entity_id'': eid}, expected_error_codes=frozenset({''not_found''}))'
+  reason: Home Assistant answers config/entity_registry/remove with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/entity_update_fields.py
   rule: refusal
   symbol: reject_name_with_use_device_name
@@ -2026,6 +2101,11 @@ exceptions:
   symbol: resolve_helper_entity
   expr: 'create_error_response(ErrorCode.VALIDATION_INVALID_PARAMETER, f"{entity_id} belongs to the ''{platform}'' integration, which is not a helper. Nothing was changed.", context={''target'': entity_id, ''platform'': platform}, suggestions=[f''To remove it, use {removal_call(platform, entity_id)}.''] if own_tool else [''To remove only this entity, use ha_remove_entity().'', "To delete the integration''s config entry, pass its entry_id as target."])'
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
+- path: src/ha_mcp/tools/flow_helper_lookup.py
+  rule: discarded-reply
+  symbol: _require_entry
+  expr: 'await client.run_ws_command({''type'': ''ha_mcp_tools/config_entry_lookup'', ''entry_id'': named})'
+  reason: 'Sent only to see whether Home Assistant refuses it: its not_found means the entry is not one of that integration.'
 - path: src/ha_mcp/tools/flow_steps_rest.py
   rule: string-list
   symbol: <module>
@@ -2176,6 +2256,66 @@ exceptions:
   symbol: <module>
   expr: _RETRY_IS_SAFE = ['GitHub may be slow; this is safe to retry']
   reason: HA-MCP's own suggestions.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: download
+  expr: 'await store_command(ws_client, ''marketplace/repository/info'', {**context, ''version'': version}, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=[''GitHub may be slow; reading is safe to retry''], repository_id=actual_id)'
+  reason: Sent so that the Marketplace reads the repository's files before the install; the repository as it is after the install is returned.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: download
+  expr: 'await store_command(ws_client, ''marketplace/repository/install'', {**context, ''version'': version}, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=_outcome_unknown(''install'', actual_id), refusal_records=partial(ownership_refusal_records, ws_client), **fields)'
+  reason: Home Assistant answers marketplace/repository/install with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: remove
+  expr: await store_command(ws_client, 'marketplace/repository/uninstall', context, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=_outcome_unknown('removal', actual_id), repository=actual_id)
+  reason: Home Assistant answers marketplace/repository/uninstall with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: update_information
+  expr: await store_command(ws_client, 'marketplace/repository/refresh', context, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=_RETRY_IS_SAFE, repository=actual_id)
+  reason: Home Assistant answers marketplace/repository/refresh with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: set_version
+  expr: 'await store_command(ws_client, ''marketplace/repository/version'', {**context, ''version'': version}, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=_RETRY_IS_SAFE, repository=actual_id, version=version)'
+  reason: Home Assistant answers marketplace/repository/version with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: set_beta
+  expr: await store_command(ws_client, 'marketplace/repository/beta', context, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=_RETRY_IS_SAFE, repository=actual_id, show_beta=show_beta)
+  reason: Home Assistant answers marketplace/repository/beta with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: ignore
+  expr: await store_command(ws_client, 'marketplace/repository/ignore', context, repository=actual_id)
+  reason: Home Assistant answers marketplace/repository/ignore with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: remove_repository
+  expr: await store_command(ws_client, 'marketplace/repositories/remove', context, repository=actual_id)
+  reason: Home Assistant answers marketplace/repositories/remove with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: clear_new
+  expr: await store_command(ws_client, 'marketplace/repositories/clear_new', context, categories=native)
+  reason: Home Assistant answers marketplace/repositories/clear_new with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: clear_new
+  expr: await store_command(ws_client, 'marketplace/repositories/clear_new', context, repository=actual_id)
+  reason: Home Assistant answers marketplace/repositories/clear_new with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: add_repository
+  expr: 'await store_command(ws_client, ''marketplace/repositories/add'', {**context, ''category'': category}, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=[''GitHub may be slow; retrying is safe, a second add answers that the repository is listed already''], repository=repository, category=category)'
+  reason: Home Assistant answers marketplace/repositories/add with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/hacs_writes.py
+  rule: discarded-reply
+  symbol: accept_warning
+  expr: 'await store_command(ws_client, ''marketplace/warning/accept'', {''action'': ''accept_warning''})'
+  reason: Home Assistant answers marketplace/warning/accept with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/helper_flows.py
   rule: judged-read
   symbol: require_helper_type
@@ -2286,6 +2426,11 @@ exceptions:
   symbol: update_entry_settings
   expr: response['warnings'] = ['Home Assistant could not reload the entry with its new settings; restart Home Assistant to apply them.']
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/integration_entry_settings.py
+  rule: discarded-reply
+  symbol: update_subentry
+  expr: await send_settings_write(client, message, context)
+  reason: Home Assistant answers config_entries/subentries/update with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/integration_entry_state.py
   rule: refusal
   symbol: set_log_level
@@ -2296,6 +2441,11 @@ exceptions:
   symbol: set_entry_enabled
   expr: '{''message'': f"Integration {(''enabled'' if enabled else ''disabled'')} successfully"}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/integration_entry_state.py
+  rule: discarded-reply
+  symbol: set_log_level
+  expr: 'await client.run_ws_command({''type'': ''logger/integration_log_level'', ''integration'': domain, ''level'': ''NOTSET'' if log_level == ''DEFAULT'' else log_level, ''persistence'': persistence})'
+  reason: Home Assistant answers logger/integration_log_level with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/integration_flow_steps.py
   rule: result-prose
   symbol: abort_flow
@@ -2711,6 +2861,11 @@ exceptions:
   symbol: raise_scene_not_storage_error
   expr: 'create_error_response(ErrorCode.CONFIG_NOT_FOUND, f"{_lead(core)}Scene ''{entity_id}'' {status} has no editable Home Assistant storage configuration.{platform_note}", suggestions=suggestions, context={''scene_id'': scene_id, ''platform'': platform})'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/scene_checks.py
+  rule: discarded-reply
+  symbol: turn_on_scene
+  expr: await client.get_entity_state(entity_id)
+  reason: 'Sent only to see whether Home Assistant refuses it: its 404 means there is no such scene, which scene.turn_on does not say.'
 - path: src/ha_mcp/tools/script_sequence_run.py
   rule: refusal
   symbol: _guard_actions
@@ -3586,6 +3741,26 @@ exceptions:
   symbol: BlueprintTools._merge_blueprint_body
   expr: warnings.append(f'The YAML was re-fetched from {source_url}, not read from the installed file — it includes any upstream change made since the blueprint was imported.')
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/tools_blueprints.py
+  rule: discarded-reply
+  symbol: check_blueprint_domain
+  expr: 'await client.run_ws_command({''type'': ''blueprint/substitute'', ''domain'': domain, ''path'': '''', ''input'': {}}, expected_error_codes=frozenset({''invalid_format'', ''unknown_error''}))'
+  reason: 'Sent only to see whether Home Assistant refuses it: its invalid_format means the domain has no blueprints; no blueprint has the empty path.'
+- path: src/ha_mcp/tools/tools_blueprints.py
+  rule: discarded-reply
+  symbol: BlueprintTools._refused_by_core
+  expr: 'await ask_core_tool(self._client, ''blueprint__get_blueprint'', {''domain'': domain, ''path'': path}, ''Failed to find the blueprint'', [hint])'
+  reason: 'Sent only to see whether Home Assistant refuses it: Core''s own reason for not having the blueprint.'
+- path: src/ha_mcp/tools/tools_blueprints.py
+  rule: discarded-reply
+  symbol: BlueprintTools._refused_by_core
+  expr: 'await self._client.run_ws_command({''type'': ''blueprint/substitute'', ''domain'': domain, ''path'': path, ''input'': {}}, expected_error_codes=frozenset({''unknown_error''}))'
+  reason: 'Sent only to see whether Home Assistant refuses it: Core''s own reason for not opening the blueprint.'
+- path: src/ha_mcp/tools/tools_blueprints.py
+  rule: discarded-reply
+  symbol: BlueprintTools._delete_blueprint
+  expr: 'await self._client.run_ws_command({''type'': ''blueprint/delete'', ''domain'': domain, ''path'': path})'
+  reason: Home Assistant answers blueprint/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_bug_report.py
   rule: refusal
   symbol: BugReportTools.ha_report_issue
@@ -3626,6 +3801,11 @@ exceptions:
   symbol: CalendarTools.ha_config_set_calendar_event
   expr: '{''message'': f"Successfully updated event ''{uid}'' in {entity_id}"}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_calendar.py
+  rule: discarded-reply
+  symbol: CalendarTools._send_event_command
+  expr: 'await self._client.run_ws_command({''type'': f''calendar/event/{action}'', **target, **_set_fields(**fields)})'
+  reason: Home Assistant answers a calendar event create, update or delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_camera.py
   rule: core-value
   symbol: CameraTools.ha_get_camera_image
@@ -3666,6 +3846,11 @@ exceptions:
   symbol: CategoryTools.ha_config_set_category
   expr: '{''message'': f"Successfully {action_past} category: {category_data.get(''name'')}"}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_categories.py
+  rule: discarded-reply
+  symbol: CategoryTools.ha_config_remove_category
+  expr: await self._client.run_ws_command(message)
+  reason: Home Assistant answers config/category_registry/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_code.py
   rule: refusal
   symbol: _SandboxBridge.call_tool
@@ -3996,6 +4181,16 @@ exceptions:
   symbol: <module>
   expr: _NON_CARD_CHILD_KEYS = ('elements',)
   reason: 'HA-MCP''s card-search coverage disclosure: a card holding these keys is reported as not searched as cards (native-core-contracts.md: nested-card discovery is a heuristic, not a frontend contract).'
+- path: src/ha_mcp/tools/tools_config_dashboards.py
+  rule: discarded-reply
+  symbol: DashboardConfigTools.ha_config_delete_dashboard
+  expr: 'await self._client.run_ws_command({''type'': ''lovelace/config''}, expected_error_codes=frozenset({CONFIG_NOT_FOUND_CODE}))'
+  reason: 'Sent only to see whether Home Assistant refuses it: its config_not_found means nothing is stored in the old default slot.'
+- path: src/ha_mcp/tools/tools_config_dashboards.py
+  rule: discarded-reply
+  symbol: DashboardConfigTools.ha_config_delete_dashboard
+  expr: await self._client.run_ws_command(request)
+  reason: Home Assistant answers lovelace/dashboards/delete and lovelace/config/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_config_helpers.py
   rule: refusal
   symbol: HelperConfigTools.ha_config_set_helper
@@ -4061,6 +4256,11 @@ exceptions:
   symbol: <module>
   expr: '_SCENE_SKILL_FILES: tuple[str, ...] = (''SKILL.md'',)'
   reason: HA-MCP's own skill files.
+- path: src/ha_mcp/tools/tools_config_scenes.py
+  rule: discarded-reply
+  symbol: ConfigSceneTools._run_scene_config_replace
+  expr: await self._client.get_scene_config(scene_id, resolution=resolution)
+  reason: 'Sent only to see whether Home Assistant refuses it: its 404 means the scene has no stored config to edit.'
 - path: src/ha_mcp/tools/tools_config_scripts.py
   rule: refusal
   symbol: ConfigScriptTools._prepare_script_transform
@@ -4531,6 +4731,16 @@ exceptions:
   symbol: IntegrationRemovalTools.ha_remove_helpers_integrations
   expr: '{''warning'': ''This will delete the helper or integration. Recovery is not guaranteed.''}'
   reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
+- path: src/ha_mcp/tools/tools_integrations_remove.py
+  rule: discarded-reply
+  symbol: IntegrationRemovalTools._delete_config_subentry
+  expr: 'await self._client.run_ws_command({''type'': ''config_entries/subentries/delete'', ''entry_id'': entry_id, ''subentry_id'': subentry_id})'
+  reason: Home Assistant answers config_entries/subentries/delete with no result, so there is nothing to return.
+- path: src/ha_mcp/tools/tools_integrations_remove.py
+  rule: discarded-reply
+  symbol: IntegrationRemovalTools._delete_simple_via_unique_id
+  expr: await client.run_ws_command(delete_message)
+  reason: Home Assistant answers a stored helper's delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_labels.py
   rule: refusal
   symbol: LabelTools._parse_areas_param
@@ -4571,6 +4781,11 @@ exceptions:
   symbol: LabelTools.ha_config_remove_label
   expr: '{''message'': f''Successfully deleted label: {label_id}''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_labels.py
+  rule: discarded-reply
+  symbol: LabelTools.ha_config_remove_label
+  expr: await self._client.run_ws_command(message)
+  reason: Home Assistant answers config/label_registry/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_logs.py
   rule: core-value
   symbol: LogTools._fetch_log_source
@@ -4701,6 +4916,11 @@ exceptions:
   symbol: <module>
   expr: _SUMMARY_FIELDS = frozenset({'id', 'name', 'name_by_user', 'manufacturer', 'model', 'area_id', 'effective_area_id', 'disabled_by', 'parent_device_id', 'via_device_id'})
   reason: HA-MCP response-size policy for ha_get_device's summary list (progressive disclosure); detail_level='full' and a single-device lookup return Core's whole row.
+- path: src/ha_mcp/tools/tools_registry.py
+  rule: discarded-reply
+  symbol: RegistryTools.ha_remove_device
+  expr: 'await self._client.run_ws_command({''type'': ''config/device_registry/remove'', ''device_id'': device_id})'
+  reason: Home Assistant answers config/device_registry/remove with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_resources.py
   rule: refusal
   symbol: ResourceTools._patch_inline_resource
@@ -4786,6 +5006,11 @@ exceptions:
   symbol: _require_created_resource_id
   expr: 'create_error_response(code=ErrorCode.SERVICE_CALL_FAILED, message=''Home Assistant reported the resource was created but returned no resource_id, so it cannot be updated or deleted by this tool'', context={''action'': action}, suggestions=[''Run ha_config_list_dashboard_resources() to locate the resource and confirm whether it was created''])'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_resources.py
+  rule: discarded-reply
+  symbol: ResourceTools.ha_config_delete_dashboard_resource
+  expr: 'await self._client.run_ws_command({''type'': ''lovelace/resources/delete'', ''resource_id'': resource_id})'
+  reason: Home Assistant answers lovelace/resources/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_search.py
   rule: refusal
   symbol: SearchTools.ha_get_overview
@@ -5361,6 +5586,11 @@ exceptions:
   symbol: _zone_write_response
   expr: response['warnings'] = [f'No entity was found for zone {storage_id}{reason}']
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/tools_zones.py
+  rule: discarded-reply
+  symbol: ZoneTools.ha_remove_zone
+  expr: 'await send_zone_write(self._client, {''type'': ''zone/delete'', ''zone_id'': storage_id}, {''zone_id'': zone_id, ''entity_id'': entity_id})'
+  reason: Home Assistant answers zone/delete with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/trace_diagnostics.py
   rule: result-prose
   symbol: _gather_diagnostics
@@ -5416,6 +5646,11 @@ exceptions:
   symbol: _after_fix
   expr: 'warnings.append(f''The fix flow ended, but whether Home Assistant still holds the issue could not be read ({reason})'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
+- path: src/ha_mcp/tools/update_repairs.py
+  rule: discarded-reply
+  symbol: set_repairs_ignored
+  expr: 'await client.run_ws_command({''type'': ''repairs/ignore_issue'', **context, ''ignore'': ignore}, expected_error_codes=frozenset({_UNKNOWN_ISSUE}))'
+  reason: Home Assistant answers repairs/ignore_issue with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/util_helpers.py
   rule: refusal
   symbol: refuse_redacted_values
@@ -5481,6 +5716,11 @@ exceptions:
   symbol: set_home_zone
   expr: '{''message'': ''Successfully updated the home zone''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/zone_home.py
+  rule: discarded-reply
+  symbol: set_home_zone
+  expr: 'await send_zone_write(client, {''type'': ''config/core/update'', **given}, {''zone_id'': zone_id})'
+  reason: Home Assistant answers config/core/update with no result, so there is nothing to return.
 - path: src/ha_mcp/visibility/enforcement.py
   rule: core-value
   symbol: _place_names
