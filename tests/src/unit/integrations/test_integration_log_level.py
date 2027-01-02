@@ -71,7 +71,10 @@ async def test_entry_id_resolves_to_its_domain(client: HomeAssistantClient) -> N
         )
 
     get_entry.assert_awaited_once_with("abc123")
-    assert ws.await_args_list[0].args[0]["integration"] == "zha"
+    [sent] = [
+        call.args[0] for call in ws.await_args_list if "integration" in call.args[0]
+    ]
+    assert sent["integration"] == "zha"
     assert result["domain"] == "zha"
 
 

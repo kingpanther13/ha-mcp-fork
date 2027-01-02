@@ -17,6 +17,7 @@ unit test a tool talks to real Core, so for each tool call:
 from __future__ import annotations
 
 import functools
+import inspect
 import json
 from collections.abc import Callable, Generator, Iterator
 from contextvars import ContextVar
@@ -40,11 +41,16 @@ _EXPECTED: ContextVar[frozenset[str]] = ContextVar("expected", default=frozenset
 # The id and type of the command Core is handling, and the id of the last answer.
 _HANDLED: ContextVar[tuple[int, str] | None] = ContextVar("handled", default=None)
 _REPLIED: ContextVar[int] = ContextVar("replied", default=0)
-# How Core says something does not exist, over WebSocket and REST. To a call that
-# goes on and succeeds that is an answer, not a failure.
-_ABSENT = ("not_found", 404)
-# The server asks this to learn whether the component is there at all.
-_HANDSHAKE = "ha_mcp_tools/info"
+# In a route for installs without the component, which is frozen as it is.
+_FROZEN: ContextVar[bool] = ContextVar("frozen", default=False)
+# How Core says something does not exist, or that it does not have the command,
+# over WebSocket and REST. To a call that goes on and succeeds that is an answer.
+_ABSENT = ("not_found", "unknown_command", 404)
+# The server asks these to learn whether the component is there at all.
+_HANDSHAKE = (
+    ("ha_mcp_tools/info", {}),
+    ("config_entries/get", {"domain": "ha_mcp_tools"}),
+)
 _hidden: list[str] = []
 _wrote: set[tuple[int, str] | None] = set()
 
@@ -60,10 +66,21 @@ def _values(result: Any) -> Iterator[Any]:
         yield from _values(value)
 
 
+def _same_kind(answer: dict[str, Any], row: Any) -> bool:
+    """Whether ``row`` has every field of ``answer``: the same thing, as a later
+    write or a readback left it."""
+    return isinstance(row, dict) and all(
+        key in row and (not isinstance(value, dict) or _same_kind(value, row[key]))
+        for key, value in answer.items()
+    )
+
+
 def _missing(answer: Any, held: list[Any]) -> list[str]:
     """The parts of ``answer`` that are nowhere in ``held``, by their keys. A
     value that says nothing (null, an empty list) is not looked for."""
     if answer in (None, "", [], {}) or any(answer == value for value in held):
+        return []
+    if isinstance(answer, dict) and any(_same_kind(answer, row) for row in held):
         return []
     if isinstance(answer, dict):
         return [
@@ -148,13 +165,39 @@ def _checked(log_tool_usage: Callable[[Any], Any]) -> Callable[[Any], Any]:
 
 
 def _answered(command: str, answer: Any) -> None:
-    if (call := _CALL.get()) is not None:
+    if command.startswith("ha_mcp_tools/") and isinstance(answer, dict):
+        # The component's own flags stand beside what Core answered it.
+        answer = {k: v for k, v in answer.items() if isinstance(v, (dict, list))}
+    if (call := _CALL.get()) is not None and not _FROZEN.get():
         call.answers.append((command, answer))
 
 
 def _refused(command: str, code: str | int | None, message: str) -> None:
-    if (call := _CALL.get()) is not None and code not in _EXPECTED.get():
-        call.refusals.append((command, message, code in _ABSENT))
+    call = _CALL.get()
+    if call is None or _FROZEN.get() or code in _EXPECTED.get():
+        return
+    call.refusals.append((command, message, code in _ABSENT))
+
+
+def _frozen(no_component_only: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """``no_component_only``, which every such route carries."""
+
+    def decorate(func: Any) -> Any:
+        route = no_component_only(func)
+        if not inspect.iscoroutinefunction(route):
+            return route
+
+        @functools.wraps(route)
+        async def frozen(*args: Any, **kwargs: Any) -> Any:
+            token = _FROZEN.set(True)
+            try:
+                return await route(*args, **kwargs)
+            finally:
+                _FROZEN.reset(token)
+
+        return frozen
+
+    return decorate
 
 
 # Around Core: which command writes.
@@ -201,11 +244,16 @@ def _sent(send_command: Callable[..., Any]) -> Callable[..., Any]:
         try:
             reply = await send_command(client, command, **kwargs)
         except HomeAssistantCommandError as refusal:
-            if command != _HANDSHAKE:
+            if (command, kwargs) not in _HANDSHAKE:
                 _refused(command, refusal.code, str(refusal))
             raise
-        # A Supervisor request is recorded by its HTTP method instead.
-        if (_REPLIED.get(), command) in _wrote and command != "supervisor/api":
+        # A Supervisor request is recorded by its HTTP method instead. A service
+        # that returns a response is a read: its call has nothing else to say.
+        if (
+            (_REPLIED.get(), command) in _wrote
+            and command != "supervisor/api"
+            and not kwargs.get("return_response")
+        ):
             _answered(command, reply.get("result"))
         return reply
 
@@ -255,7 +303,7 @@ def pytest_configure(config: pytest.Config) -> None:
     from ha_mcp.client import websocket_client
     from ha_mcp.client.rest_client import HomeAssistantClient
     from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
-    from ha_mcp.tools import app_supervisor_calls, helpers
+    from ha_mcp.tools import app_supervisor_calls, helpers, no_component
 
     for owner, name, wrap in (
         (Store, "async_save", _noted),
@@ -268,6 +316,7 @@ def pytest_configure(config: pytest.Config) -> None:
         (HomeAssistantClient, "_request", _requested),
         (app_supervisor_calls, "_supervisor_api_call_once", _requested),
         (helpers, "log_tool_usage", _checked),
+        (no_component, "no_component_only", _frozen),
     ):
         setattr(owner, name, wrap(getattr(owner, name)))
 
