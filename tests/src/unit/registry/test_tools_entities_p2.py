@@ -179,10 +179,13 @@ async def test_a_bulk_removal_of_every_id_succeeds(
 async def test_a_single_id_removal_keeps_the_single_entity_answer(
     tools: EntityTools, entity_registry: er.EntityRegistry
 ) -> None:
-    """A plain string is not a one-item bulk run: callers read this envelope."""
+    """A plain string is not a one-item bulk run: callers read this envelope.
+    Core answers null, which comes back with the read that shows the outcome."""
     result = await tools.ha_remove_entity(entity_id="sensor.a")
 
-    assert result == {"success": True, "entity_id": "sensor.a"}
+    hint = result.pop("hint")
+    assert result == {"success": True, "entity_id": "sensor.a", "result": None}
+    assert "ha_get_entity(entity_id='sensor.a')" in hint
     assert entity_registry.async_get("sensor.a") is None
 
 

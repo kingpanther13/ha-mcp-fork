@@ -180,10 +180,14 @@ class TestAcceptWarning:
     ) -> None:
         with sent_commands(socket) as spy:
             result = await tools.ha_manage_hacs(action="accept_warning", confirm=True)
-        assert store_commands(spy) == ["marketplace/warning/accept"]
-        assert result["data"]["warning_accepted"] is True
+        assert store_commands(spy)[0] == "marketplace/warning/accept"
+        assert result["data"]["result"] is None
         info = await socket.send_command("marketplace/info")
-        assert info["result"]["warning_accepted"] is True
+        assert (
+            result["data"]["warning_accepted"]
+            is info["result"]["warning_accepted"]
+            is True
+        )
 
     @pytest.mark.parametrize("confirm", [None, False])
     async def test_an_unconfirmed_accept_asks_for_the_users_word(

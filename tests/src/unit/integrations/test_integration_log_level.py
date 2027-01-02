@@ -5,6 +5,7 @@ tool reaches it through the server's own client.
 """
 
 import json
+import logging
 from typing import Any
 from unittest.mock import patch
 
@@ -34,22 +35,25 @@ async def client(
 async def test_sets_level_like_the_integration_page(
     client: HomeAssistantClient, level: str, sent: str
 ) -> None:
+    """Core answers the write with null, so the level in the result is the one
+    Core reports afterwards: 'DEFAULT' is no level a log line can have."""
     with patch.object(client, "run_ws_command", wraps=client.run_ws_command) as ws:
         result = await IntegrationTools(client).ha_set_integration(
-            domain="zha", log_level=level
+            domain="config", log_level=level
         )
 
-    ws.assert_awaited_once_with(
-        {
-            "type": "logger/integration_log_level",
-            "integration": "zha",
-            "level": sent,
-            "persistence": "once",
-        }
-    )
+    assert ws.await_args_list[0].args[0] == {
+        "type": "logger/integration_log_level",
+        "integration": "config",
+        "level": sent,
+        "persistence": "once",
+    }
     assert result["action"] == "set_log_level"
-    assert result["domain"] == "zha"
-    assert result["log_level"] == level
+    assert result["domain"] == "config"
+    assert result["result"] is None
+    levels = await client.run_ws_command({"type": "logger/log_info"})
+    in_effect = {row["domain"]: row["level"] for row in levels}["config"]
+    assert result["log_level"] == logging.getLevelName(in_effect)
     # How long the level lasts; nothing lasts once the override is cleared.
     assert result.get("persistence") == (None if level == "DEFAULT" else "once")
 
@@ -67,8 +71,7 @@ async def test_entry_id_resolves_to_its_domain(client: HomeAssistantClient) -> N
         )
 
     get_entry.assert_awaited_once_with("abc123")
-    assert ws.await_args is not None
-    assert ws.await_args.args[0]["integration"] == "zha"
+    assert ws.await_args_list[0].args[0]["integration"] == "zha"
     assert result["domain"] == "zha"
 
 
@@ -121,8 +124,7 @@ async def test_log_persistence_reaches_core(
             domain="zha", log_level="DEBUG", log_persistence=persistence
         )
 
-    assert ws.await_args is not None
-    sent = ws.await_args.args[0]
+    sent = ws.await_args_list[0].args[0]
     assert sent["persistence"] == result["persistence"] == persistence
 
 

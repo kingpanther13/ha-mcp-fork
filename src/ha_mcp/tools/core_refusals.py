@@ -44,7 +44,8 @@ async def core_verdict(
         )
     except HomeAssistantCommandError as refusal:
         return refusal
-    logger.debug("Home Assistant took %s: %s", message["type"], answer)
+    # Not the answer itself: a rendered config can hold secrets.
+    logger.debug("Home Assistant took %s (%s)", message["type"], type(answer).__name__)
     return None
 
 

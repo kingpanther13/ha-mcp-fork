@@ -781,9 +781,14 @@ async def test_restore_verifies_the_entity_before_a_concurrent_rename_lands(
         ),
     )
 
-    assert outcome["entity_id_mapping"] == [
-        {"created_entity_id": _DERIVATIVE_ENTITY, "restored_entity_id": restored}
-    ]
+    [mapped] = outcome["entity_id_mapping"]
+    # The entry Core stored for the restore, before the later rename.
+    stored = mapped.pop("entity_entry")
+    assert (stored["entity_id"], stored["name"]) == (restored, "Saved name")
+    assert mapped == {
+        "created_entity_id": _DERIVATIVE_ENTITY,
+        "restored_entity_id": restored,
+    }
     assert rename["success"]
     entry = entity_registry.async_get(restored)
     assert entry is not None

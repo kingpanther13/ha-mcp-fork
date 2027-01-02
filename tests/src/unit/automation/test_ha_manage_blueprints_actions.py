@@ -407,7 +407,7 @@ async def test_delete_success_removes_the_file_and_verifies_it(
         "data": {
             "domain": "automation",
             "path": PATH,
-            "message": "Blueprint deleted.",
+            "result": None,
         },
     }
     assert frames(sent, "blueprint/delete") == [
