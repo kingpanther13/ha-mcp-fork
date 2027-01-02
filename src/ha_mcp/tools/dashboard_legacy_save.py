@@ -26,6 +26,7 @@ from .dashboard_list_checks import (
     reject_malformed_patch_card_lists,
 )
 from .helpers import exception_to_structured_error, raise_tool_error
+from .no_component import no_component_only
 
 
 def apply_patch(
@@ -78,6 +79,7 @@ async def cards_unchecked(client: Any, *warnings: str | None) -> list[str]:
     return [*filter(None, warnings), unchecked]
 
 
+@no_component_only
 async def save_dashboard_config(
     client: Any,
     url_path: str,

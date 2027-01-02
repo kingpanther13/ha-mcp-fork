@@ -24,8 +24,8 @@ from .backup_access import refuse_retention_change, require_backup_param
 from .backup_snapshot import (
     create_backup,
     delete_backup,
+    has_supervisor,
     list_backups,
-    supervisor_refusal,
 )
 from .backup_snapshot_restore import restore_backup
 from .backup_update_settings import (
@@ -92,7 +92,7 @@ async def _list(client: HomeAssistantClient, limit: int) -> dict[str, Any]:
     result = await add_update_backup_settings(client, await list_backups(client, limit))
     result["backup_settings"] = await _automatic_settings(client)
     result["locations"] = await _core_part(client, "backup/agents/info", "agents")
-    if await supervisor_refusal(client) is None:
+    if await has_supervisor(client):
         result["default_backup_mount"] = await _default_mount(client)
     return result
 

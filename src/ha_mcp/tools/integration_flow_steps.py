@@ -37,8 +37,8 @@ from .component_api import (
 from .component_flow import flow_outline, steps_after
 from .config_entry_flow import (
     _reject_redaction_sentinels,
+    entry_id_of_domain,
     refuse_component_entry,
-    require_entry_domain,
 )
 from .config_entry_flow_errors import (
     auth_caused,
@@ -565,7 +565,7 @@ async def _entry(
         # Core's REST endpoints start a flow for an ignored entry or one of
         # another domain; its flow tools refuse both.
         refuse_ignored_entry(entry, action=action, entry_id=entry_id)
-        await require_entry_domain(client, entry, domain)
+        entry["entry_id"] = await entry_id_of_domain(client, entry, domain)
     return entry
 
 

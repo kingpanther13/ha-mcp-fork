@@ -291,21 +291,10 @@ async def read_supervisor(client: Any) -> dict[str, Any]:
 
     Core registers its ``supervisor/api`` relay only with its Supervisor
     (hassio) integration: when it answers every read with ``unknown_command``,
-    the section is that refusal. Any other failure of that first read is
-    left to the reads below, which report each endpoint's failure in place.
+    the section is that refusal. Any other failure is reported in place.
     """
     from .app_supervisor_calls import _supervisor_api_call
-    from .backup_snapshot import supervisor_refusal
 
-    try:
-        refusal = await supervisor_refusal(client, SUPERVISOR_ENDPOINTS["resolution"])
-    except ToolError:  # Core refused the read: the reads below report it in place
-        refusal = None
-    except Exception as exc:  # noqa: BLE001 - as for each read below
-        reraise_if_fatal(exc)
-        refusal = None
-    if refusal is not None:
-        return {"error": refusal, "error_code": UNKNOWN_COMMAND_CODE}
     replies = await asyncio.gather(
         *(_supervisor_api_call(client, path) for path in SUPERVISOR_ENDPOINTS.values()),
         return_exceptions=True,

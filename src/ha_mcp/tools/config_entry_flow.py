@@ -682,20 +682,21 @@ async def restore_config_entry_options(
         raise failure from err
 
 
-async def require_entry_domain(
+async def entry_id_of_domain(
     client: Any, entry: dict[str, Any], domain: str | None
-) -> None:
-    """Have Core look ``entry`` up as one of ``domain``'s, which it refuses as
-    not found when it belongs to another (``None`` asks nothing)."""
+) -> str:
+    """The id Core finds ``entry`` under as one of ``domain``'s; it refuses one
+    of another as not found (``None`` asks nothing)."""
     if domain is None:
-        return
+        return str(entry["entry_id"])
     if not await component_serves(client):
         _require_domain(entry, domain)
-        return
+        return str(entry["entry_id"])
     named = f"{domain}:{entry['entry_id']}"
-    await client.run_ws_command(
+    found = await client.run_ws_command(
         {"type": "ha_mcp_tools/config_entry_lookup", "entry_id": named}
     )
+    return str(found["entry_id"])
 
 
 @no_component_only
@@ -762,7 +763,7 @@ async def _restore_config_entry_options(
 ) -> dict[str, Any]:
     _reject_redaction_sentinels(progress.config)
     config_entry = await client.get_config_entry(entry_id)
-    await require_entry_domain(client, config_entry, expected_domain)
+    entry_id = await entry_id_of_domain(client, config_entry, expected_domain)
     refuse_component_entry(
         config_entry.get("domain"), action="change the options of", entry_id=entry_id
     )

@@ -16,7 +16,6 @@ from ha_mcp._vendor.fastmcp import Context
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.websockets.exceptions import ConnectionClosed
 
-from .._version import is_running_in_addon
 from ..client.rest_client import (
     HomeAssistantClient,
     HomeAssistantCommandError,
@@ -27,8 +26,7 @@ from ..client.rest_client import (
 from ..client.websocket_client import HomeAssistantWebSocketClient
 from ..config import get_global_settings
 from ..errors import ErrorCode, create_error_response
-from .component_api import UNKNOWN_COMMAND_CODE, ask_component, component_failed
-from .core_refusals import raise_core_refusal
+from .component_api import ask_component, component_failed
 from .helpers import (
     exception_to_structured_error,
     get_connected_ws_client,
@@ -99,30 +97,14 @@ async def _automatic_backup_settings(
     """
     info = await ws_client.send_command("backup/config/info")
     create = cast(dict[str, Any], info["result"]["config"]["create_backup"])
-    return create, await supervisor_refusal(client) is None
+    return create, await has_supervisor(client)
 
 
-async def supervisor_refusal(
-    client: HomeAssistantClient, endpoint: str = "/mounts"
-) -> str | None:
-    """Core's ``unknown_command`` answer to ``supervisor/api`` (a read of
-    ``endpoint``) when it serves
-    no Supervisor, an expected answer on such an install; None when a
-    Supervisor answers (an app reaches it directly). Any other failure raises:
-    a Supervisor install read as Core would pick backup.local, which it does
-    not have."""
-    if is_running_in_addon():
-        return None
-    try:
-        await client.run_ws_command(
-            {"type": "supervisor/api", "endpoint": endpoint, "method": "get"},
-            expected_error_codes=frozenset({UNKNOWN_COMMAND_CODE}),
-        )
-    except HomeAssistantCommandError as refusal:
-        if refusal.code == UNKNOWN_COMMAND_CODE:
-            return str(refusal)
-        raise_core_refusal("supervisor/api", refusal)
-    return None
+async def has_supervisor(client: HomeAssistantClient) -> bool:
+    """Whether Core runs its Supervisor (hassio) integration. A failed read
+    raises: a Supervisor install read as Core would pick backup.local, which it
+    does not have."""
+    return "hassio" in (await client.get_config())["components"]
 
 
 def _require_password(create: dict[str, Any]) -> str:

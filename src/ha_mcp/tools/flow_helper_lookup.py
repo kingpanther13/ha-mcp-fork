@@ -194,19 +194,19 @@ async def get_entry_id_for_flow_helper(
     elif config_entry_id or platform != helper_type:
         # An entity without an entry is asked for by its own id, which no entry has.
         named = f"{helper_type}:{config_entry_id or target}"
-        await _require_entry(client, target, helper_type, platform, named)
+        config_entry_id = await _looked_up(client, target, helper_type, platform, named)
     if not config_entry_id:
         return None, "no_config_entry"
     return config_entry_id, "ok"
 
 
-async def _require_entry(
+async def _looked_up(
     client: Any, target: str, helper_type: str, platform: Any, named: str
-) -> None:
-    """Have Core look the entry up as ``named``, ``<helper_type>:<id>``. Its "not
-    found" carries the integration the entity belongs to beside it."""
+) -> str:
+    """The id of the entry Core finds as ``named``, ``<helper_type>:<id>``. Its
+    "not found" carries the integration the entity belongs to beside it."""
     try:
-        await client.run_ws_command(
+        found = await client.run_ws_command(
             {"type": "ha_mcp_tools/config_entry_lookup", "entry_id": named}
         )
     except HomeAssistantCommandError as refusal:
@@ -221,6 +221,7 @@ async def _require_entry(
             [hint],
             code=ErrorCode.RESOURCE_NOT_FOUND,
         )
+    return str(found["entry_id"])
 
 
 @no_component_only
