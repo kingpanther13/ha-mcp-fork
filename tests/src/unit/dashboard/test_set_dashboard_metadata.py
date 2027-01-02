@@ -114,7 +114,9 @@ class TestSetDashboardMetadataUpdate:
         assert result["action"] == "update"
         assert result["metadata_updated"] is True
         assert result["dashboard_created"] is False
-        assert (await _row(core_client, "my-dashboard"))["title"] == "New"
+        row = await _row(core_client, "my-dashboard")
+        assert row["title"] == "New"
+        assert result["dashboard"] == row
 
     @pytest.mark.usefixtures("my_dashboard")
     async def test_existing_dashboard_with_no_changes_is_rejected(

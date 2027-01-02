@@ -21,6 +21,7 @@ import pytest
 from homeassistant import config as conf_util
 from homeassistant.components.scene import Scene
 from homeassistant.components.scene.const import DATA_COMPONENT
+from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import (
     Event,
     EventStateChangedData,
@@ -31,7 +32,10 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant.common import setup_test_component_platform
+from pytest_homeassistant.common import (
+    async_capture_events,
+    setup_test_component_platform,
+)
 
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp.backup_manager import get_backup_manager
@@ -156,6 +160,7 @@ async def test_activate_alone_applies_the_scene_without_writing_it(
     assert result["action"] == "activate"
     assert result["entity_id"] == "scene.film_night"
     assert result["activated"] is True
+    assert result["turn_on"]["context"]["id"]
     assert _tv(hass) == "on"
     upsert.assert_not_awaited()
 
@@ -331,12 +336,14 @@ async def test_core_activates_a_scene_through_the_component(
 ) -> None:
     await set_up_call_action(hass)
     await _scene(hass, {"input_boolean.tv": {"state": "on"}})
+    calls = async_capture_events(hass, EVENT_CALL_SERVICE)
 
     result = await ConfigSceneTools(component_core_client).ha_config_set_scene(
         scene_id="movie_night", activate=True, MandatoryBPS=False
     )
 
     assert (result["entity_id"], result["activated"]) == ("scene.film_night", True)
+    assert result["turn_on"]["context_id"] == calls[0].context.id
     assert _tv(hass) == "on"
 
 

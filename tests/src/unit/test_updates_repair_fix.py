@@ -75,7 +75,8 @@ async def test_a_fix_whose_issue_core_still_holds_is_not_reported_fixed(
     hass: HomeAssistant, fix_tools: UpdateTools
 ) -> None:
     """The integration files the issue again as soon as Core deletes it; what
-    Core holds after the flow decides ``fixed``, not the step's type."""
+    Core holds after the flow decides ``fixed``, not the step's type, and the
+    data it holds for the issue comes with it."""
 
     @callback
     def file_again(event: Event[ir.EventIssueRegistryUpdatedData]) -> None:
@@ -88,8 +89,9 @@ async def test_a_fix_whose_issue_core_still_holds_is_not_reported_fixed(
     result = await _fix(fix_tools, CONFIRM, flow_id=opened["flow_id"], config={})
 
     assert result["step"]["type"] == "create_entry"
-    assert issue_exists(hass, CONFIRM)
-    assert result["fixed"] is False
+    held = ir.async_get(hass).async_get_issue(DOMAIN, CONFIRM)
+    assert held is not None
+    assert (result["fixed"], result["issue_data"]) == (False, held.data)
 
 
 async def test_a_fix_whose_issue_cannot_be_read_back_says_so(
@@ -198,6 +200,7 @@ async def test_abort_ends_the_open_fix_flow_and_keeps_the_issue(
     ended = await _fix(fix_tools, CONFIRM, flow_id=opened["flow_id"], abort=True)
 
     assert ended["aborted"] is True
+    assert ended["step"]
     assert open_fix_flows(hass) == {}
     assert issue_exists(hass, CONFIRM)
 

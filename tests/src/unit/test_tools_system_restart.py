@@ -206,5 +206,6 @@ async def test_a_restart_core_answers_warns_that_the_connection_will_drop(
 
     assert stops == [True]
     assert result["success"] is True
+    assert result["context"]["id"]
     assert any("Connection will be lost" in w for w in result["warnings"])
     assert _no_downtime_claimed(result)

@@ -245,6 +245,7 @@ class TestSetGroup:
         )
 
         assert result["message"] == "Successfully created group: group.bedroom_lights"
+        assert result["context"]["id"]
         assert "warnings" not in result
         state = hass.states.get("group.bedroom_lights")
         assert state is not None
@@ -489,6 +490,7 @@ class TestRemoveGroup:
 
         assert result["success"] is True
         assert result["entity_id"] == "group.test_group"
+        assert result["context"]["id"]
         # verify_entity_removed reports any failure as a warning, so no
         # warnings means the removal was confirmed.
         assert "warnings" not in result

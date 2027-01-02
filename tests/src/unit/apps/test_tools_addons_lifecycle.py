@@ -345,6 +345,7 @@ class TestStdin:
         )
 
         assert (result["action"], result["slug"]) == ("stdin", SLUG)
+        assert result["context"]["id"]
         assert core_route.supervisor.sent("POST", self.STDIN) == [given]
 
     async def test_the_app_named_by_slug_is_the_one_written_to(

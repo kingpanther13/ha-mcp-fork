@@ -4519,7 +4519,7 @@ exceptions:
 - path: src/ha_mcp/tools/tools_integrations_remove.py
   rule: result-prose
   symbol: IntegrationRemovalTools._delete_simple_helper_fallback
-  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Helper {target} could not be deleted: its registry entry exists, but no unique_id to delete it by was read from it.'', suggestions=[''Re-enable the entity via '' + ''ha_set_entity(enabled=True), then retry '' + ''deletion.'', ''Or inspect the entity registry entry '' + ''directly to confirm unique_id presence.''], context={''target'': target, ''entity_id'': entity_id})'
+  expr: 'create_error_response(ErrorCode.SERVICE_CALL_FAILED, f''Helper {target} could not be deleted: its registry entry exists, but no unique_id to delete it by was read from it.'', suggestions=[''Re-enable the entity via '' + ''ha_set_entity(enabled=True), then retry '' + ''deletion.'', ''Or inspect the entity registry entry '' + ''directly to confirm unique_id presence.''], context={''target'': target, ''entity_id'': entity_id, ''entity_entry'': entry})'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/tools_integrations_remove.py
   rule: result-prose
@@ -5413,7 +5413,7 @@ exceptions:
   reason: 'The tool''s own parameter interface: which of its parameters combine, are required, or how they are written; Home Assistant never sees them.'
 - path: src/ha_mcp/tools/update_repairs.py
   rule: result-prose
-  symbol: _issue_gone
+  symbol: _after_fix
   expr: 'warnings.append(f''The fix flow ended, but whether Home Assistant still holds the issue could not be read ({reason})'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
 - path: src/ha_mcp/tools/util_helpers.py

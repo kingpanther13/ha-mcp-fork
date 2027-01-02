@@ -250,6 +250,7 @@ class TestManageThemeSet:
 
         assert result["success"] is True
         assert result["data"] == {"default_theme": "nord", "default_dark_theme": None}
+        assert result["context"]["id"]
 
     async def test_set_light_and_dark_defaults_in_one_call(
         self, hass: HomeAssistant, core_client: HomeAssistantClient, tmp_path: Path

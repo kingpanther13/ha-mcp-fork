@@ -188,6 +188,9 @@ async def test_area_labels_and_icon_reach_every_entity_of_a_flow_helper(
     assert result["area_id"] == area_id
     assert result["labels"] == [label_id]
     assert result["icon"] == "mdi:flash"
+    assert {a["entity_entry"]["id"] for a in result["applied"]} == {
+        entity.id for entity in entities
+    }
 
 
 async def test_a_flow_helper_update_runs_its_options_flow_and_applies_the_icon(

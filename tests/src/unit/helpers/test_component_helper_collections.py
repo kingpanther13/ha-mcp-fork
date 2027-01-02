@@ -9,6 +9,7 @@ tools do.
 from __future__ import annotations
 
 import asyncio
+import json
 import uuid
 from typing import Any
 from unittest.mock import patch
@@ -22,6 +23,7 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import category_registry as cr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
+from homeassistant.helpers.json import json_bytes
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.typing import MockHAClientWebSocket
 
@@ -247,14 +249,15 @@ async def test_a_write_stores_the_item_then_applies_its_registry_fields(
 
     assert (result["success"], result["entity_id"]) == (True, "input_number.target")
     assert result["item"]["min"] == 0
+    entry = entity_registry.async_get("input_number.target")
+    assert entry is not None
     assert result["registry_applied"] == {
         "icon": None,
         "area_id": kitchen.id,
         "labels": [label.label_id],
         "category": category.category_id,
+        "entity_entry": json.loads(json_bytes(entry.extended_dict)),
     }
-    entry = entity_registry.async_get("input_number.target")
-    assert entry is not None
     assert (entry.area_id, entry.labels) == (kitchen.id, {label.label_id})
     assert entry.categories == {"helpers": category.category_id}
 
@@ -278,7 +281,7 @@ async def test_clearing_the_helpers_category_keeps_the_other_scopes(
         registry={"category": ""},
     )
 
-    assert result["registry_applied"] == {"category": None}
+    assert result["registry_applied"]["category"] is None
     entry = entity_registry.async_get("input_number.target")
     assert entry is not None
     assert entry.categories == {"automation": "a1"}

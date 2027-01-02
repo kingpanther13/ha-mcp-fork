@@ -46,7 +46,7 @@ from .._routing_core import (
     sent_frames,
     sent_types,
 )
-from .._tool_errors import error_of
+from .._tool_errors import error_body, error_of
 
 LOOKUP = "ha_mcp_tools/registry_lookup"
 ENTITY_GET = "config/entity_registry/get"
@@ -268,6 +268,24 @@ async def test_a_registered_entity_without_a_unique_id_is_never_deleted_by_guess
     assert "3 attempts" not in error["message"]
     assert ENTITY_GET not in sent_types(sent)
     assert await _stored_buttons(client) == [stored.storage_id]
+
+
+async def test_a_registered_entity_with_no_state_or_unique_id_comes_with_its_entry(
+    hass: HomeAssistant, client: HomeAssistantClient
+) -> None:
+    """Nothing can be deleted by it; Core's entry tells the caller what is left,
+    such as who disabled it."""
+    await _button(hass, client)
+    entity = er.async_get(hass).async_get_or_create(
+        "input_button", "flow_test", "", disabled_by=er.RegistryEntryDisabler.USER
+    )
+
+    with pytest.raises(ToolError) as exc:
+        await _remove_button(client, entity.entity_id)
+
+    assert error_of(exc)["code"] == "SERVICE_CALL_FAILED"
+    left = error_body(exc)["entity_entry"]
+    assert (left["id"], left["disabled_by"]) == (entity.id, "user")
 
 
 async def test_an_entity_the_component_misses_but_core_has_is_not_reported_missing(

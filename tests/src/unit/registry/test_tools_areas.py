@@ -289,6 +289,7 @@ async def test_removing_an_area_deletes_it_from_core(
         "area",
         garage.id,
     )
+    assert result["result"] == "success"
     assert area_registry.async_get_area(garage.id) is None
 
 

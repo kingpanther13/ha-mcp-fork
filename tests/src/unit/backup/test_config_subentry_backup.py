@@ -730,7 +730,8 @@ async def test_a_failed_create_does_not_claim_another_restores_subentry(
 async def test_a_failed_create_does_not_claim_a_subentry_the_user_added(
     hass: HomeAssistant, component_core_client: HomeAssistantClient, tmp_path: Path
 ) -> None:
-    """Core still has the create's flow open, so it added nothing."""
+    """Core still has the create's flow open, so it added nothing; its answer
+    to ending that flow comes with the failure."""
     _entry(hass, form="crashes_beside_another", s1=("Kitchen", PLANE))
     manager = _manager(component_core_client, tmp_path)
     name = await _older_capture(manager)
@@ -743,6 +744,7 @@ async def test_a_failed_create_does_not_claim_a_subentry_the_user_added(
 
     assert failed.value.outcome["entity_id"] == "e1/s1"
     assert failed.value.outcome["apply_status"] == "not_applied"
+    assert failed.value.outcome["flow_abort"]
     assert again.value.outcome.get("reason") != "already_recreated"
     assert not hass.config_entries.subentries.async_progress()
 

@@ -265,7 +265,7 @@ class TestRestart:
         assert result["data"]["scheduled"] is True
         assert result["data"]["mode"] == "embedded"
 
-        await until(lambda: _logged(dev_log, "requested"))
+        await until(lambda: _logged(dev_log, "answered: {'context'"))
         assert _reloads(service_calls) == [{"entry_id": running_entry.entry_id}]
 
     @pytest.mark.usefixtures("embedded")

@@ -350,6 +350,8 @@ async def test_enabled_and_run_actions_turn_on_before_running(
     assert result["action"] == "set_enabled"
     assert result["enabled_applied"] is True
     assert result["actions_triggered"] is True
+    # Core's answer to each of the two calls, under the action it is of.
+    assert result["turn_on"]["context"]["id"] != result["trigger"]["context"]["id"]
     assert order == ["on", "ran"]
 
 

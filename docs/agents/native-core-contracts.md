@@ -56,9 +56,10 @@ and field selection that the result discloses, readable names and local
 timestamps, entity visibility, and the opt-in `redact_secrets`.
 
 The `discarded-reply` rule of the native-contract check fails an awaited call
-whose answer is thrown away. It goes by names in that one statement
-([what it matches](development.md#code-quality)); an answer that is kept and
-then left out of the result is for review to catch.
+whose answer is thrown away, also through a helper it knows by name. It goes by
+names in that one statement ([what it matches](development.md#code-quality)); an
+answer that is kept and then left out of the result, or thrown away through a
+helper the rule does not name, is for review to catch.
 
 ## Choose the authoritative path
 

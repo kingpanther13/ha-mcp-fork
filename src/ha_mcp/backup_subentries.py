@@ -386,6 +386,11 @@ async def _recreate_config_subentry(
         )
     except SubentryRecreationError as err:
         log_flow_failure("subentry_recreation", err)
+        outcome: dict[str, Any] = {}
+        if err.subentry_id:
+            outcome = await recreated_as(err.subentry_id)
+        if err.flow_abort is not None:
+            outcome["flow_abort"] = err.flow_abort
         raise BackupRestoreError(
             str(err)
             if err.reason or err.apply_status == "not_applied"
@@ -394,8 +399,7 @@ async def _recreate_config_subentry(
             apply_status=err.apply_status,
             reason=err.reason,
             fields=list(err.fields),
-            **(await recreated_as(err.subentry_id) if err.subentry_id else {}),
-            **({"flow_abort": err.flow_abort} if err.flow_abort else {}),
+            **outcome,
         ) from err
     named = await recreated_as(result["subentry_id"])
     target = named["entity_id"]

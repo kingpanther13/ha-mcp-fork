@@ -62,8 +62,6 @@ _LOCK_SITES = (
     "ha_mcp.tools.tools_areas",
     "ha_mcp.utils.registry_update_lock",
     "ha_mcp.tools.config_helpers.registry",
-    "ha_mcp.tools.config_helpers.create",
-    "ha_mcp.tools.config_helpers.update",
     "ha_mcp.backup_entity_ids",
     "ha_mcp.backup_registry_items",
     "ha_mcp.backup_tags",
