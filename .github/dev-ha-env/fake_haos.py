@@ -11,8 +11,8 @@ docker commit --change 'LABEL io.hass.version=2027.1.0' homeassistant "${IMG%:*}
 docker exec hassio_supervisor grep -n version /data/homeassistant.json
 docker exec hassio_supervisor sed -i 's/"version": "2027.1.0b0"/"version": "2027.1.0"/' /data/homeassistant.json
 docker exec hassio_supervisor grep -n version /data/homeassistant.json
-docker kill hassio_supervisor
-sleep 45
+docker kill hassio_supervisor && docker rm -f homeassistant
+sleep 150
 docker ps --format '{{.Names}} {{.Image}} {{.Status}}'
 '''
 print(ssh_exec(["sh", "-c", SCRIPT], timeout=300).stdout)
