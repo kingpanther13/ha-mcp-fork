@@ -23,6 +23,7 @@ from ..errors import ErrorCode, create_error_response, create_validation_error
 from .auto_backup import with_auto_backup
 from .config_helpers.create import _created_entity_id
 from .config_helpers.icon_route import note_hidden_icon
+from .core_answers import answer_fields
 from .core_refusals import failure_text, raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
@@ -610,7 +611,7 @@ class ZoneTools:
             )
             entity_id, storage_id = await self._resolve_zone(zone_id)
             try:
-                await send_zone_write(
+                answer = await send_zone_write(
                     self._client,
                     {"type": "zone/delete", "zone_id": storage_id},
                     {"zone_id": zone_id, "entity_id": entity_id},
@@ -625,7 +626,7 @@ class ZoneTools:
                 "success": True,
                 "zone_id": storage_id,
                 "entity_id": entity_id,
-                "message": f"Successfully removed zone: {entity_id or storage_id}",
+                **answer_fields(answer, "ha_get_zone()"),
             }
             if entity_id is None:
                 not_waited = ", so the removal was not waited on" if wait else ""

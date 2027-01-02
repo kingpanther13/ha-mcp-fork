@@ -19,6 +19,7 @@ from ..client.rest_client import (
 )
 from .component_helper_collections import removal_call, stored_collection_types
 from .config_helpers.listing import listed_items
+from .core_answers import answer_fields
 from .core_refusals import failure_text, refusal_code
 from .helpers import (
     exception_to_structured_error,
@@ -63,28 +64,32 @@ async def _stored_helper_note(client: Any, entity_id: str) -> list[str]:
     ]
 
 
-async def remove_registry_entry(client: Any, entity_id: str) -> list[str]:
-    """Remove ``entity_id``'s registry entry and return the notes for a stored
-    helper's entity, read before the entry is gone; Core's refusal raises."""
+async def remove_registry_entry(client: Any, entity_id: str) -> dict[str, Any]:
+    """Remove ``entity_id``'s registry entry. Returns Core's answer, with the
+    notes for a stored helper's entity, read before the entry is gone, in
+    ``warnings``; Core's refusal raises."""
     notes = await _stored_helper_note(client, entity_id)
-    await client.run_ws_command(
+    answer = await client.run_ws_command(
         {"type": "config/entity_registry/remove", "entity_id": entity_id}
     )
-    return notes
+    answered = answer_fields(answer, f"ha_get_entity(entity_id='{entity_id}')")
+    return {**answered, "warnings": notes} if notes else answered
 
 
 async def remove_registry_entries(client: Any, entity_ids: list[str]) -> dict[str, Any]:
-    """Remove each id in turn; each lands in ``removed``, ``skipped`` (Core's
-    not_found: already absent) or ``errors``. A lost connection stops the run
-    and lists the ids it never sent, which are safe to retry: the ones after the
-    failing id, and the failing id too when its command provably never left."""
+    """Remove each id in turn; each lands in ``removed``, with Core's answer in
+    ``result``, in ``skipped`` (Core's not_found: already absent) or in
+    ``errors``. A lost connection stops the run and lists the ids it never sent,
+    which are safe to retry: the ones after the failing id, and the failing id
+    too when its command provably never left."""
     removed: list[str] = []
+    answers: dict[str, Any] = {}
     skipped: list[str] = []
     errors: list[dict[str, str]] = []
     not_attempted: list[str] = []
     for index, eid in enumerate(entity_ids):
         try:
-            await client.run_ws_command(
+            answers[eid] = await client.run_ws_command(
                 {"type": "config/entity_registry/remove", "entity_id": eid},
                 expected_error_codes=frozenset({"not_found"}),
             )
@@ -119,6 +124,7 @@ async def remove_registry_entries(client: Any, entity_ids: list[str]) -> dict[st
         "success": not errors,
         "total": len(entity_ids),
         "removed": removed,
+        "result": answers,
         "skipped": skipped,
         "errors": errors,
     }

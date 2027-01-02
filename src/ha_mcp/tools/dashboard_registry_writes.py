@@ -200,13 +200,16 @@ async def ensure_dashboard(
         if writes_config:
             return RegistryOutcome(panel=panel)
         if fields:
-            await _core(
+            answer = await _core(
                 client,
                 {"type": "frontend/update_panel", "url_path": url_path, **fields},
                 "Failed to update the panel",
                 context,
             )
-        return RegistryOutcome(metadata_updated=bool(fields), panel=panel)
+            # Core answers with null, so the row is the panel it serves now.
+            updated = answer or (await _panels(client, url_path)).get(url_path)
+            return RegistryOutcome(metadata_updated=True, panel=panel, updated=updated)
+        return RegistryOutcome(panel=panel)
     created = await create_dashboard(client, url_path, metadata)
     return RegistryOutcome(dashboard_id=created.get("id"), created=created)
 
@@ -222,13 +225,15 @@ async def system_data(client: Any, key: str) -> Any:
     return (result or {}).get("value")
 
 
-async def _save_system_data(client: Any, key: str, value: Any) -> None:
-    await _core(
+async def _save_system_data(client: Any, key: str, value: Any) -> Any:
+    """Save ``value`` and return what Core stores then; its answer is null."""
+    answer = await _core(
         client,
         {"type": "frontend/set_system_data", "key": key, "value": value},
         "Failed to save Home Assistant's frontend settings",
         {"key": key},
     )
+    return answer or await system_data(client, key)
 
 
 # Each returns the value Core held before and the one it stores now.
@@ -240,15 +245,15 @@ async def _set_default_panel(url_path: str, client: Any) -> tuple[Any, Any]:
     field of the ``core`` system data, the rest kept."""
     current = await system_data(client, "core")
     kept = current if isinstance(current, dict) else {}
-    await _save_system_data(client, "core", {**kept, "default_panel": url_path})
-    return kept.get("default_panel"), url_path
+    wanted = {**kept, "default_panel": url_path}
+    stored = await _save_system_data(client, "core", wanted)
+    return kept.get("default_panel"), (stored or {}).get("default_panel")
 
 
 async def _set_overview(preferences: dict[str, Any], client: Any) -> tuple[Any, Any]:
     """Save the built-in Overview's preferences whole, as its editor does."""
     before = await system_data(client, OVERVIEW)
-    await _save_system_data(client, OVERVIEW, preferences)
-    return before, preferences
+    return before, await _save_system_data(client, OVERVIEW, preferences)
 
 
 async def attach_outcome(

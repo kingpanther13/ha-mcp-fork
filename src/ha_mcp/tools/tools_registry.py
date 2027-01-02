@@ -18,6 +18,7 @@ from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION, parse_string_list_param
 from .component_devices import device_list_rows, fetch_device_via_component
 from .config_helpers.registry import registry_refusal_hints, validate_registry_write_ids
+from .core_answers import answer_fields
 from .core_refusals import raise_core_refusal, raise_entity_refusal
 from .device_enrichment import (
     enrich_device_page,
@@ -961,7 +962,7 @@ class RegistryTools:
             )
             device = await _lookup_device_for_remove(self._client, device_id)
             try:
-                await self._client.run_ws_command(
+                answer = await self._client.run_ws_command(
                     {"type": "config/device_registry/remove", "device_id": device_id}
                 )
             except HomeAssistantCommandError as refusal:
@@ -979,7 +980,7 @@ class RegistryTools:
                 "success": True,
                 "device_id": device_id,
                 "device_name": device.get("name_by_user") or device.get("name"),
-                "message": "Device removed",
+                **answer_fields(answer, f"ha_get_device(device_id='{device_id}')"),
             }
 
         except ToolError:

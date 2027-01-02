@@ -87,7 +87,7 @@ async def set_home_zone(
     ``zone.home`` back; Core refuses the whole update for a field it does not
     take."""
     try:
-        await send_zone_write(
+        answer = await send_zone_write(
             client, {"type": "config/core/update", **given}, {"zone_id": zone_id}
         )
     except HomeAssistantCommandError as refusal:
@@ -98,7 +98,7 @@ async def set_home_zone(
         "success": True,
         "zone_id": "home",
         "entity_id": HOME_ZONE,
-        "message": "Successfully updated the home zone",
+        "result": answer,
         "updated_fields": sorted(given),
     }
     # The write is done: a readback that fails is a warning, never an error

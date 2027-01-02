@@ -141,11 +141,12 @@ async def send_settings(
 
 async def configure_update_backup_settings(
     client: HomeAssistantClient, settings: dict[str, Any], result: dict[str, Any]
-) -> None:
-    """Send ``settings`` to Core as given and put the settings Core holds then
-    in ``result``."""
+) -> Any:
+    """Send ``settings`` to Core as given, put the settings Core holds then in
+    ``result`` and return Core's answer."""
     try:
-        await send_settings(client, _UPDATE, settings, _EXPECTED)
+        answer = await send_settings(client, _UPDATE, settings, _EXPECTED)
     except HomeAssistantCommandError as refusal:
         _raise_refusal(refusal, settings)
-    await add_update_backup_settings(client, result)
+    result |= await add_update_backup_settings(client, result)
+    return answer

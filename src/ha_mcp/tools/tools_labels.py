@@ -26,6 +26,7 @@ from .coercion import JSON_STRING_COERCION, parse_string_list_param
 from .component_advice import install_hint_if_absent
 from .component_api import ask_core_tool
 from .component_registries import registry_list_rows
+from .core_answers import answer_fields
 from .core_refusals import raise_core_refusal
 from .helpers import (
     clearable_value,
@@ -791,11 +792,11 @@ class LabelTools:
                 "label_id": label_id,
             }
 
-            await self._client.run_ws_command(message)
+            answer = await self._client.run_ws_command(message)
             return {
                 "success": True,
                 "label_id": label_id,
-                "message": f"Successfully deleted label: {label_id}",
+                **answer_fields(answer, "ha_config_get_label()"),
             }
 
         except ToolError:

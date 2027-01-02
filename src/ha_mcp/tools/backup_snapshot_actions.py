@@ -99,9 +99,10 @@ async def _list(client: HomeAssistantClient, limit: int) -> dict[str, Any]:
 
 async def _configure_automatic(
     client: HomeAssistantClient, settings: dict[str, Any]
-) -> None:
+) -> Any:
+    """Send ``settings`` and return Core's answer."""
     try:
-        await send_settings(client, "backup/config/update", settings)
+        answer = await send_settings(client, "backup/config/update", settings)
     except HomeAssistantCommandError as refusal:
         raise_core_refusal(
             "Home Assistant refused the backup settings",
@@ -109,6 +110,7 @@ async def _configure_automatic(
             # The keys only: a password may be among the values.
             context={"backup_settings": sorted(settings)},
         )
+    return answer
 
 
 async def _configure_default_mount(
@@ -127,7 +129,7 @@ async def _configure_default_mount(
     return answer
 
 
-async def _read_back(result: dict[str, Any], key: str, read: Awaitable[Any]) -> None:
+async def _add_stored(result: dict[str, Any], key: str, read: Awaitable[Any]) -> None:
     """Put the stored setting into ``result``; the change is made, so a read
     that fails is a warning."""
     try:
@@ -161,22 +163,27 @@ async def configure_backups(
     )
     if backup_settings:
         refuse_redacted_values(backup_settings)
-    result: dict[str, Any] = {"success": True}
+    answers: dict[str, Any] = {}
+    result: dict[str, Any] = {"success": True, "result": answers}
     applied: list[str] = []
     try:
         if backup_settings:
-            await _configure_automatic(client, backup_settings)
+            answers["backup_settings"] = await _configure_automatic(
+                client, backup_settings
+            )
             applied.append("backup_settings")
-            await _read_back(result, "backup_settings", _automatic_settings(client))
+            await _add_stored(result, "backup_settings", _automatic_settings(client))
         if update_backup_settings:
-            await configure_update_backup_settings(
+            answers["update_backup_settings"] = await configure_update_backup_settings(
                 client, update_backup_settings, result
             )
             applied.append("update_backup_settings")
         if default_backup_mount is not None:
-            result |= await _configure_default_mount(client, default_backup_mount)
+            answers["default_backup_mount"] = await _configure_default_mount(
+                client, default_backup_mount
+            )
             applied.append("default_backup_mount")
-            await _read_back(result, "default_backup_mount", _default_mount(client))
+            await _add_stored(result, "default_backup_mount", _default_mount(client))
     except (ToolError, HomeAssistantConnectionError) as err:
         body = (
             structured_error_body(err)

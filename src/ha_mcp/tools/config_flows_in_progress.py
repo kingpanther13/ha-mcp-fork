@@ -163,7 +163,7 @@ async def ignore_flow(
     known = {row.get("entry_id") for row in before or []}
     context = {"flow_id": flow_id, "domain": domain}
     try:
-        await client.run_ws_command(
+        answer = await client.run_ws_command(
             {"type": "config_entries/ignore_flow", "flow_id": flow_id, "title": title}
         )
     except HomeAssistantCommandError as refusal:
@@ -175,7 +175,12 @@ async def ignore_flow(
             if refusal.code == "no_unique_id"
             else None,
         )
-    response: dict[str, Any] = {**context, "success": True, "title": title}
+    response: dict[str, Any] = {
+        **context,
+        "success": True,
+        "title": title,
+        "result": answer,
+    }
     after, unread = await _domain_entries(client, domain)
     if after is None:
         response["warnings"] = [

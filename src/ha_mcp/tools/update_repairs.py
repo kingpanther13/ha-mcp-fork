@@ -9,7 +9,7 @@ from ..client.exceptions import (
 from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import COMPONENT_DOMAIN, is_component_domain
 from .core_refusals import failure_text, refusal_code
-from .helpers import raise_tool_error, validate_identifier_not_empty
+from .helpers import raise_tool_error, read_or_warn, validate_identifier_not_empty
 from .integration_flow_steps import (
     FlowOutcome,
     FlowTarget,
@@ -61,15 +61,16 @@ async def set_repairs_ignored(
     client: Any, action: str, repairs: list[dict[str, Any]] | None
 ) -> dict[str, Any]:
     """Ignore or un-ignore Repairs issues, collecting per-item results; Home
-    Assistant decides whether it holds each issue. A transport failure
-    propagates and ends the batch."""
+    Assistant decides whether it holds each issue, and ``ignored`` is what it
+    lists for the issue afterwards. A transport failure propagates and ends the
+    batch."""
     items = _repair_items(action, repairs)
     ignore = action == "ignore_repair"
     results: list[dict[str, Any]] = []
     for item in items:
         context = {"domain": item["domain"], "issue_id": item["issue_id"]}
         try:
-            await client.run_ws_command(
+            answer = await client.run_ws_command(
                 {"type": "repairs/ignore_issue", **context, "ignore": ignore},
                 expected_error_codes=frozenset({_UNKNOWN_ISSUE}),
             )
@@ -86,16 +87,32 @@ async def set_repairs_ignored(
                 )
             )
         else:
-            results.append({"success": True, **context, "ignored": ignore})
-    succeeded = sum(1 for r in results if r["success"])
-    failed = len(items) - succeeded
+            results.append({"success": True, **context, "result": answer})
+    succeeded = [r for r in results if r["success"]]
+    warnings: list[str] = []
+    if succeeded:
+        listed = await read_or_warn(
+            client.run_ws_command({"type": "repairs/list_issues"}),
+            {},
+            warnings,
+            "the Repairs issues",
+            after_write=True,
+        )
+        held = {
+            (issue["domain"], issue["issue_id"]): issue["ignored"]
+            for issue in listed.get("issues", [])
+        }
+        for row in succeeded:
+            if (key := (row["domain"], row["issue_id"])) in held:
+                row["ignored"] = held[key]
     return {
-        "success": failed == 0,
+        "success": len(succeeded) == len(items),
         "action": action,
         "requested": len(items),
-        "succeeded": succeeded,
-        "failed": failed,
+        "succeeded": len(succeeded),
+        "failed": len(items) - len(succeeded),
         "results": results,
+        **({"warnings": warnings} if warnings else {}),
     }
 
 

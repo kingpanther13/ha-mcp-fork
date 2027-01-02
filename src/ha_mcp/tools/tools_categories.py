@@ -23,6 +23,7 @@ from ..client.exceptions import (
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
 from .component_registries import category_list_rows
+from .core_answers import answer_fields
 from .core_refusals import raise_core_refusal
 from .helpers import (
     clearable_value,
@@ -378,12 +379,12 @@ class CategoryTools:
                 "category_id": category_id,
             }
 
-            await self._client.run_ws_command(message)
+            answer = await self._client.run_ws_command(message)
             return {
                 "success": True,
                 "category_id": category_id,
                 "scope": scope,
-                "message": f"Successfully deleted category: {category_id}",
+                **answer_fields(answer, f"ha_config_get_category(scope='{scope}')"),
             }
 
         except ToolError:

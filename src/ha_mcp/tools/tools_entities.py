@@ -1615,7 +1615,8 @@ class EntityTools:
         Pass a list of entity IDs to remove up to 100 at once — handy for
         clearing the restored=true orphans an integration leaves behind after
         its filters change. Removals run sequentially and return:
-          {removed: [...], skipped: [...], errors: [{entity_id, code, message}]}
+          {removed: [...], result: {entity_id: Home Assistant's answer}, skipped: [...],
+          errors: [{entity_id, code, message}]}
         where skipped = ids already absent (not-found is idempotent), and an error Core
         refused also carries Core's own code as ha_error_code. A lost connection
         stops the run; not_attempted lists the ids never sent (the failing one too if
@@ -1642,7 +1643,7 @@ class EntityTools:
                 ],
             )
             try:
-                notes = await remove_registry_entry(self._client, entity_id)
+                answered = await remove_registry_entry(self._client, entity_id)
             except HomeAssistantCommandError as refusal:
                 raise_entity_refusal(
                     f"Failed to remove entity '{entity_id}'",
@@ -1651,9 +1652,7 @@ class EntityTools:
                     ["Check HA logs for details on why the removal was rejected"],
                 )
 
-            return {"success": True, "entity_id": entity_id} | (
-                {"warnings": notes} if notes else {}
-            )
+            return {"success": True, "entity_id": entity_id, **answered}
 
         except ToolError:
             raise

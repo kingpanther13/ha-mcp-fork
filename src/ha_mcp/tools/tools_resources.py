@@ -27,6 +27,7 @@ from ..client.exceptions import HomeAssistantCommandError, HomeAssistantError
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
 from .coercion import JSON_STRING_COERCION
+from .core_answers import answer_fields
 from .core_refusals import failure_text, refusal_code
 from .helpers import (
     exception_to_structured_error,
@@ -898,7 +899,7 @@ class ResourceTools:
                 context={"action": "delete"},
             )
             try:
-                await self._client.run_ws_command(
+                answer = await self._client.run_ws_command(
                     {
                         "type": "lovelace/resources/delete",
                         "resource_id": resource_id,
@@ -915,7 +916,7 @@ class ResourceTools:
                 "success": True,
                 "action": "delete",
                 "resource_id": resource_id,
-                "message": "Resource deleted successfully",
+                **answer_fields(answer, "ha_config_list_dashboard_resources()"),
             }
         except ToolError:
             raise

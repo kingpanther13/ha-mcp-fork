@@ -31,6 +31,7 @@ from .config_entry_backup import (
 from .config_entry_flow import refuse_component_entry
 from .config_helpers.listing import yaml_helper_hint
 from .config_helpers.registry import _get_entities_for_config_entry
+from .core_answers import answer_fields
 from .core_refusals import raise_core_refusal, refusal_code
 from .flow_helper_lookup import (
     flow_helper_entry_id,
@@ -494,8 +495,9 @@ class IntegrationRemovalTools:
         self, entry_id: str, subentry_id: str
     ) -> dict[str, Any]:
         """Delete one config subentry under a parent config entry."""
+        listing = f"ha_get_integration(entry_id='{entry_id}', include_subentries=True)"
         try:
-            await self._client.run_ws_command(
+            answer = await self._client.run_ws_command(
                 {
                     "type": "config_entries/subentries/delete",
                     "entry_id": entry_id,
@@ -505,7 +507,6 @@ class IntegrationRemovalTools:
         except HomeAssistantCommandError as refusal:
             # A missing subentry is an error too: a silent success would mask
             # a typo in either id.
-            listing = "ha_get_integration(entry_id=..., include_subentries=True)"
             raise_core_refusal(
                 f"Failed to delete config subentry {subentry_id} of {entry_id}",
                 refusal,
@@ -521,7 +522,7 @@ class IntegrationRemovalTools:
             "helper_type": "config_subentry",
             "subentry_id": subentry_id,
             "method": "config_subentry_delete",
-            "message": f"Successfully deleted config subentry: {subentry_id}",
+            **answer_fields(answer, listing),
         }
 
     # === Path 1: SIMPLE helper delete via websocket ===
@@ -823,7 +824,7 @@ class IntegrationRemovalTools:
         }
         logger.info(f"Sending WebSocket delete: {delete_message}")
         try:
-            await client.run_ws_command(delete_message)
+            answer = await client.run_ws_command(delete_message)
         except HomeAssistantCommandError as refusal:
             context = {
                 "target": target,
@@ -867,8 +868,8 @@ class IntegrationRemovalTools:
             "entity_ids": [entity_id] if entity_id else [],
             "require_restart": False,
             "unique_id": unique_id,
-            "message": (
-                f"Successfully deleted {helper_type}: {target} (entity: {entity_id})."
+            **answer_fields(
+                answer, f"ha_config_list_helpers(helper_type='{helper_type}')"
             ),
         }
         if wait_bool and entity_id:

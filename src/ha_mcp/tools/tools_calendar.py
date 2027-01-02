@@ -23,6 +23,7 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .auto_backup import with_auto_backup
+from .core_answers import answer_fields
 from .core_reads import CoreCall, ask_core_tools
 from .core_refusals import raise_core_refusal
 from .helpers import (
@@ -365,8 +366,9 @@ class CalendarTools:
         entity_id: str,
         uid: str | None = None,
         **fields: Any,
-    ) -> None:
-        """Send ``calendar/event/<action>`` for ``entity_id`` and event ``uid``.
+    ) -> dict[str, Any]:
+        """Send ``calendar/event/<action>`` for ``entity_id`` and event ``uid``;
+        returns Core's answer as the tools pass it on.
 
         Create, update and delete are WebSocket commands; Home Assistant
         registers no REST service for update or delete, and its
@@ -381,7 +383,7 @@ class CalendarTools:
         """
         target = {"entity_id": entity_id, **_set_fields(uid=uid)}
         try:
-            await self._client.run_ws_command(
+            answer = await self._client.run_ws_command(
                 {"type": f"calendar/event/{action}", **target, **_set_fields(**fields)}
             )
         except HomeAssistantCommandError as refusal:
@@ -400,6 +402,7 @@ class CalendarTools:
                 target,
                 [hint] if hint else None,
             )
+        return answer_fields(answer, "ha_config_get_calendar_events()")
 
     @tool(
         name="ha_config_set_calendar_event",
@@ -569,7 +572,7 @@ class CalendarTools:
                     "location": location or "",
                     **_set_fields(rrule=rrule),
                 }
-                await self._send_event_command(
+                answered = await self._send_event_command(
                     "update",
                     entity_id,
                     uid,
@@ -584,7 +587,7 @@ class CalendarTools:
                     "recurrence_id": recurrence_id,
                     "recurrence_range": recurrence_range,
                     "event": event_details,
-                    "message": f"Successfully updated event '{uid}' in {entity_id}",
+                    **answered,
                 }
 
             # Core reads a date or a datetime from dtstart/dtend itself.
@@ -594,13 +597,13 @@ class CalendarTools:
                 "dtend": end,
                 **_set_fields(description=description, location=location, rrule=rrule),
             }
-            await self._send_event_command("create", entity_id, event=event)
+            answered = await self._send_event_command("create", entity_id, event=event)
 
             return {
                 "success": True,
                 "entity_id": entity_id,
                 "event": event_details,
-                "message": f"Successfully created event '{summary}' in {entity_id}",
+                **answered,
             }
 
         except ToolError:
@@ -671,7 +674,7 @@ class CalendarTools:
 
             _validate_recurrence_target(entity_id, recurrence_id, recurrence_range)
 
-            await self._send_event_command(
+            answered = await self._send_event_command(
                 "delete",
                 entity_id,
                 uid,
@@ -685,7 +688,7 @@ class CalendarTools:
                 "uid": uid,
                 "recurrence_id": recurrence_id,
                 "recurrence_range": recurrence_range,
-                "message": f"Successfully deleted event '{uid}' from {entity_id}",
+                **answered,
             }
 
         except ToolError:

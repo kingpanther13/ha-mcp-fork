@@ -575,21 +575,17 @@ class TodoTools:
             )
         data = {"item": summary, **fields}
         reply = await todo_call(self._client, entity_id, "add", data=data)
-        answer: dict[str, Any] = {}
         if reply is not None:
             todo_item, warnings = reply["item"], []
             if todo_item is None:
                 warnings.append(_NEW_ITEM_UNCLEAR)
         else:
-            todo_item, warnings, answer = await self._create_item_ws(
-                entity_id, summary, data
-            )
+            todo_item, warnings = await self._create_item_ws(entity_id, summary, data)
         response: dict[str, Any] = {
             "success": True,
             "entity_id": entity_id,
             "item": summary,
             "todo_item": todo_item,
-            **answer,
         }
         if warnings:
             response["warnings"] = warnings
@@ -598,11 +594,10 @@ class TodoTools:
     @no_component_only
     async def _create_item_ws(
         self, entity_id: str, summary: str, data: dict[str, Any]
-    ) -> tuple[dict[str, Any] | None, list[str], dict[str, Any]]:
-        """The item Core's add_item stored, told apart by the list read back,
-        and Core's answer."""
+    ) -> tuple[dict[str, Any] | None, list[str]]:
+        """The item Core's add_item stored, told apart by the list read back."""
         known = {i.get("uid") for i in await self._list_items(entity_id)}
-        answer = await self._todo_service("add_item", entity_id, data)
+        await self._todo_service("add_item", entity_id, data)
         after, warnings = await self._read_back(entity_id)
         # Core strips the summary it stores; an item another client adds with
         # another summary is not taken for ours.
@@ -615,7 +610,7 @@ class TodoTools:
         todo_item = added[0] if len(added) == 1 else None
         if after is not None and todo_item is None:
             warnings.append(_NEW_ITEM_UNCLEAR)
-        return todo_item, warnings, answer
+        return todo_item, warnings
 
     async def _update_item(
         self,
@@ -632,11 +627,11 @@ class TodoTools:
         )
         answer: dict[str, Any] = {}
         if items is None:
-            todo_item, warnings = await self._update_by_uid(
+            todo_item, warnings, answer = await self._update_by_uid(
                 entity_id, item, rows, updates, move_after
             )
         else:
-            todo_item, warnings, answer = await self._update_item_ws(
+            todo_item, warnings = await self._update_item_ws(
                 entity_id, item, rows, items, updates, move_after
             )
         warnings = backup_warnings + warnings
@@ -658,13 +653,14 @@ class TodoTools:
         rows: list[dict[str, Any] | None],
         updates: dict[str, Any],
         move_after: str | None,
-    ) -> tuple[dict[str, Any] | None, list[str]]:
+    ) -> tuple[dict[str, Any] | None, list[str], dict[str, Any]]:
         """Update the row the component resolved, by its uid; the component
         refuses the update when an item listed before it is named after that
         uid, and moves the item after it. A move alone takes Core's
-        todo/item/move."""
+        todo/item/move, whose answer comes as ``result``."""
         uid = self._uid_of(rows[0], item, entity_id)
         warnings: list[str] = []
+        answer: dict[str, Any] = {}
         if updates or move_after is None:
             # Core decides whether the update names anything to change.
             fields: dict[str, Any] = {"uid": uid, "data": updates}
@@ -673,14 +669,14 @@ class TodoTools:
             reply = await todo_write(self._client, entity_id, "update", **fields)
             todo_item = reply["item"]
         else:
-            await self._move_item(entity_id, item, rows, move_after)
+            answer["result"] = await self._move(entity_id, item, rows, move_after)
             after, warnings = await self._read_back(entity_id)
             if after is None:
-                return None, warnings
+                return None, warnings, answer
             todo_item = next((i for i in after if i.get("uid") == uid), None)
         if todo_item is None:
             warnings.append(_not_read_back(item))
-        return todo_item, warnings
+        return todo_item, warnings, answer
 
     @no_component_only
     async def _update_item_ws(
@@ -691,7 +687,7 @@ class TodoTools:
         items: list[dict[str, Any]],
         updates: dict[str, Any],
         move_after: str | None,
-    ) -> tuple[dict[str, Any] | None, list[str], dict[str, Any]]:
+    ) -> tuple[dict[str, Any] | None, list[str]]:
         target = rows[0]
         # The uid keeps the update and the read-back on the item resolved here;
         # after a move, a name shared with another item can resolve to that one.
@@ -713,10 +709,9 @@ class TodoTools:
         # Moved first, so a list without reordering refuses before the update
         # is written.
         applied = await self._move_item(entity_id, item, rows, move_after)
-        answer: dict[str, Any] = {}
         if update:
             # Core decides whether the update names anything to change.
-            answer = await self._todo_service(
+            await self._todo_service(
                 "update_item", entity_id, {"item": ref, **updates}, applied
             )
         after, warnings = await self._read_back(entity_id)
@@ -728,7 +723,7 @@ class TodoTools:
         )
         if after is not None and todo_item is None:
             warnings.append(_not_read_back(item))
-        return todo_item, warnings, answer
+        return todo_item, warnings
 
     @staticmethod
     def _uid_of(found: dict[str, Any] | None, ref: str, entity_id: str) -> str:
@@ -749,6 +744,7 @@ class TodoTools:
         """The uid of the item ``move_after`` names; None for the top."""
         return self._uid_of(rows[1], move_after, entity_id) if move_after else None
 
+    @no_component_only
     async def _move_item(
         self,
         entity_id: str,
@@ -756,11 +752,21 @@ class TodoTools:
         rows: list[dict[str, Any] | None],
         move_after: str | None,
     ) -> str:
-        """Core's todo/item/move of ``rows[0]``, which takes uids; an empty
-        ``move_after`` puts the item at the top, None moves nothing. Returns
-        the note for a later failure."""
+        """``_move``, or nothing for None. Returns the note for a later failure."""
         if move_after is None:
             return ""
+        await self._move(entity_id, item, rows, move_after)
+        return "; the move was applied"
+
+    async def _move(
+        self,
+        entity_id: str,
+        item: str,
+        rows: list[dict[str, Any] | None],
+        move_after: str,
+    ) -> Any:
+        """Core's todo/item/move of ``rows[0]``, which takes uids, and its
+        answer; an empty ``move_after`` puts the item at the top."""
         message = {
             "type": "todo/item/move",
             "entity_id": entity_id,
@@ -768,10 +774,9 @@ class TodoTools:
         }
         if previous_uid := self._previous_uid(rows, move_after, entity_id):
             message["previous_uid"] = previous_uid
-        await self._write(
+        return await self._write(
             "todo/item/move", message, {"entity_id": entity_id, "item": item}
         )
-        return "; the move was applied"
 
     @tool(
         name="ha_remove_todo_item",
@@ -854,12 +859,11 @@ class TodoTools:
 
         try:
             await self._require_available(entity_id)
+            answer: dict[str, Any] = {}
             if remove_completed:
                 removed, warnings, answer = await self._remove_completed(entity_id)
             else:
-                removed, warnings, answer = await self._remove_items(
-                    entity_id, item or []
-                )
+                removed, warnings = await self._remove_items(entity_id, item or [])
             response: dict[str, Any] = {
                 "success": True,
                 "entity_id": entity_id,
@@ -899,7 +903,7 @@ class TodoTools:
 
     async def _remove_items(
         self, entity_id: str, item: str | list[str]
-    ) -> tuple[list[dict[str, Any]] | None, list[str], dict[str, Any]]:
+    ) -> tuple[list[dict[str, Any]] | None, list[str]]:
         refs = [item] if isinstance(item, str) else item
         rows, before = await self._resolve(entity_id, refs)
         if isinstance(item, str) and rows[0] is None:
@@ -925,14 +929,11 @@ class TodoTools:
             self._client, entity_id, rows, "ha_remove_todo_item"
         )
         read_warnings: list[str] = []
-        answer: dict[str, Any] = {}
         if before is None:
             reply = await todo_write(self._client, entity_id, "remove", refs=refs)
             removed = reply["removed"]
         else:
-            removed, read_warnings, answer = await self._core_remove(
-                entity_id, refs, before
-            )
+            removed, read_warnings = await self._core_remove(entity_id, refs, before)
         if removed == []:
             # Core refuses to remove an item it does not hold, so an
             # unchanged list is a stale read.
@@ -940,17 +941,16 @@ class TodoTools:
                 "The list read back after the removal still holds the items; "
                 "check with ha_get_todo()"
             )
-        return removed, warnings + read_warnings, answer
+        return removed, warnings + read_warnings
 
     @no_component_only
     async def _core_remove(
         self, entity_id: str, refs: list[str], before: list[dict[str, Any]]
-    ) -> tuple[list[dict[str, Any]] | None, list[str], dict[str, Any]]:
-        """Core's remove_item: what the list read back no longer holds, and
-        Core's answer."""
-        answer = await self._todo_service("remove_item", entity_id, {"item": refs})
+    ) -> tuple[list[dict[str, Any]] | None, list[str]]:
+        """Core's remove_item, and what the list read back no longer holds."""
+        await self._todo_service("remove_item", entity_id, {"item": refs})
         after, read_warnings = await self._read_back(entity_id)
-        return _removed(before, after, refs), read_warnings, answer
+        return _removed(before, after, refs), read_warnings
 
 
 def register_todo_tools(mcp: Any, client: Any, **kwargs: Any) -> None:

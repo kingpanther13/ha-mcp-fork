@@ -85,7 +85,7 @@ async def reorder_area_or_floor(
         )
     context["previous_order"] = previous
     try:
-        await client.run_ws_command(
+        answer = await client.run_ws_command(
             {"type": f"config/{kind}_registry/reorder", f"{kind}_ids": ids}
         )
     except HomeAssistantCommandError as refusal:
@@ -130,7 +130,7 @@ async def reorder_area_or_floor(
                 "it as order to go back to it."
             )
         ],
-        "message": f"Successfully reordered {kind}s",
+        "result": answer,
     }
     try:
         reply["order"] = await _order(client, kind)

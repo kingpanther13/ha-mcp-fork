@@ -608,7 +608,7 @@ class BlueprintTools:
         await self._installed(domain, path)
 
         try:
-            await self._client.run_ws_command(
+            answer = await self._client.run_ws_command(
                 {"type": "blueprint/delete", "domain": domain, "path": path}
             )
         except HomeAssistantCommandError as refusal:
@@ -632,7 +632,7 @@ class BlueprintTools:
 
         return {
             "success": True,
-            "data": {"domain": domain, "path": path, "message": "Blueprint deleted."},
+            "data": {"domain": domain, "path": path, "result": answer},
         }
 
     async def _raise_delete_failure(

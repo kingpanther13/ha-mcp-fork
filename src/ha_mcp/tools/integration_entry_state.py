@@ -12,6 +12,7 @@ from ..errors import ErrorCode, create_error_response
 from .config_entry_flow import refuse_component_entry
 from .core_refusals import raise_core_refusal
 from .helpers import raise_tool_error
+from .util_helpers import add_log_level, get_logger_levels
 
 
 async def set_log_level(
@@ -26,7 +27,8 @@ async def set_log_level(
     """Set an integration's log level through ``logger/integration_log_level``.
 
     ``persistence`` goes to Core as given (``once`` when omitted), so Core
-    validates it and its own error reaches the caller.
+    validates it and its own error reaches the caller. ``log_level`` in the result
+    is the one in effect afterwards, as Core reports it.
     """
     persistence = "once" if persistence is None else persistence
     if other_modes or (domain is None) == (entry_id is None):
@@ -46,7 +48,7 @@ async def set_log_level(
         domain = entry.get("domain")
     refuse_component_entry(domain, action="set the log level of", entry_id=entry_id)
     try:
-        await client.run_ws_command(
+        answer = await client.run_ws_command(
             {
                 "type": "logger/integration_log_level",
                 "integration": domain,
@@ -61,13 +63,18 @@ async def set_log_level(
             refusal,
             {"domain": domain, "entry_id": entry_id},
         )
-    return {
+    warnings: list[str] = []
+    levels = await get_logger_levels(client, warnings)
+    response: dict[str, Any] = {
         "success": True,
         "action": "set_log_level",
+        "result": answer,
         "domain": domain,
-        "log_level": log_level,
         **({} if log_level == "DEFAULT" else {"persistence": persistence}),
+        **({"warnings": warnings} if warnings else {}),
     }
+    add_log_level(response, domain, levels)
+    return response
 
 
 async def set_entry_enabled(

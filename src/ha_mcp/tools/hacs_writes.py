@@ -12,6 +12,7 @@ from ..client.rest_client import (
 )
 from ..errors import ErrorCode, create_error_response
 from .coercion import parse_string_list_param
+from .core_answers import answer_fields
 from .hacs_backend import (
     GITHUB_COMMAND_TIMEOUT,
     LIST,
@@ -107,16 +108,20 @@ async def _read_back(
     return held, [unread] if unread else []
 
 
-def _done(
-    action: str, actual_id: str, row: dict[str, Any] | None, message: str
-) -> dict[str, Any]:
-    full_name = row.get("full_name") if row else None
+def _named(action: str, actual_id: str, row: dict[str, Any] | None) -> dict[str, Any]:
     return {
         "action": action,
         "repository_id": actual_id,
-        "repository": full_name,
-        "message": message.replace("{name}", full_name or f"repository {actual_id}"),
+        "repository": row.get("full_name") if row else None,
     }
+
+
+def _done(
+    action: str, actual_id: str, row: dict[str, Any] | None, message: str
+) -> dict[str, Any]:
+    named = _named(action, actual_id, row)
+    name = named["repository"] or f"repository {actual_id}"
+    return {**named, "message": message.replace("{name}", name)}
 
 
 async def download(
@@ -152,7 +157,7 @@ async def download(
         )
     full_name = row.get("full_name") if row else None
     async with install_progress(ws_client, ctx, actual_id, full_name):
-        await store_command(
+        answer = await store_command(
             ws_client,
             "marketplace/repository/install",
             {**context, "version": version},
@@ -170,6 +175,7 @@ async def download(
             "Installed {name}" + (f" version {version}" if version else ""),
         ),
         "version": version or "latest",
+        "result": answer,
         "repository_info": held,
         "warnings": ([reroute_note] if reroute_note else []) + unread,
     }
@@ -177,7 +183,7 @@ async def download(
 
 async def remove(ws_client: Any, repository_id: str | None) -> dict[str, Any]:
     actual_id, row, context = await _target(ws_client, "remove", repository_id)
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repository/uninstall",
         context,
@@ -188,6 +194,7 @@ async def remove(ws_client: Any, repository_id: str | None) -> dict[str, Any]:
     held, unread = await _read_back(ws_client, actual_id)
     return {
         **_done("remove", actual_id, row, "Uninstalled {name}"),
+        "result": answer,
         "repository_info": held,
         **({"warnings": unread} if unread else {}),
     }
@@ -199,7 +206,7 @@ async def update_information(
     actual_id, row, context = await _target(
         ws_client, "update_information", repository_id
     )
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repository/refresh",
         context,
@@ -215,6 +222,7 @@ async def update_information(
             row,
             "Refreshed the repository information of {name}",
         ),
+        "result": answer,
         "repository_info": held,
         **({"warnings": unread} if unread else {}),
     }
@@ -225,7 +233,7 @@ async def set_version(
 ) -> dict[str, Any]:
     version = _require(version, "version", "set_version")
     actual_id, row, context = await _target(ws_client, "set_version", repository_id)
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repository/version",
         {**context, "version": version},
@@ -268,6 +276,7 @@ async def set_version(
         )
     return {
         **_done("set_version", actual_id, row, message),
+        "result": answer,
         "selected_tag": selected,
         "ref": ref,
         "warnings": warnings,
@@ -286,7 +295,7 @@ async def set_beta(
             )
         )
     actual_id, row, context = await _target(ws_client, "set_beta", repository_id)
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repository/beta",
         context,
@@ -305,6 +314,7 @@ async def set_beta(
         )
     return {
         **_done("set_beta", actual_id, row, message),
+        "result": answer,
         "beta": beta,
         "warnings": [unread] if unread else [],
     }
@@ -312,10 +322,16 @@ async def set_beta(
 
 async def ignore(ws_client: Any, repository_id: str | None) -> dict[str, Any]:
     actual_id, row, context = await _target(ws_client, "ignore", repository_id)
-    await store_command(
+    answer = await store_command(
         ws_client, "marketplace/repository/ignore", context, repository=actual_id
     )
-    return _done("ignore", actual_id, row, "The Marketplace ignores {name}")
+    held, unread = await _read_back(ws_client, actual_id)
+    return {
+        **_named("ignore", actual_id, row),
+        "result": answer,
+        "repository_info": held,
+        **({"warnings": unread} if unread else {}),
+    }
 
 
 async def remove_repository(
@@ -324,12 +340,14 @@ async def remove_repository(
     actual_id, row, context = await _target(
         ws_client, "remove_repository", repository_id
     )
-    await store_command(
+    answer = await store_command(
         ws_client, "marketplace/repositories/remove", context, repository=actual_id
     )
-    return _done(
-        "remove_repository", actual_id, row, "Removed {name} from the Marketplace"
-    )
+    listing = f"ha_get_hacs_info(action='info', repository_id='{actual_id}')"
+    return {
+        **_named("remove_repository", actual_id, row),
+        **answer_fields(answer, listing),
+    }
 
 
 async def clear_new(
@@ -351,26 +369,33 @@ async def clear_new(
         store = await store_command(ws_client, "marketplace/info", context) or {}
         warnings = [w for name in names if (w := missing_category_warning(name, store))]
         native = [native_category(name) for name in names]
-        await store_command(
+        answer = await store_command(
             ws_client,
             "marketplace/repositories/clear_new",
             context,
             categories=native,
         )
-        cleared = [c for c in native if c in (store.get("categories") or [])]
+        known = [c for c in native if c in (store.get("categories") or [])]
         return {
             "action": "clear_new",
-            "categories": cleared,
+            "categories": known,
+            **answer_fields(answer, "ha_get_hacs_info(action='search')"),
             "warnings": warnings,
         }
     actual_id, row, context = await _target(ws_client, "clear_new", repository_id)
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repositories/clear_new",
         context,
         repository=actual_id,
     )
-    return _done("clear_new", actual_id, row, "Cleared the new flag of {name}")
+    held, unread = await _read_back(ws_client, actual_id)
+    return {
+        **_named("clear_new", actual_id, row),
+        "result": answer,
+        "repository_info": held,
+        **({"warnings": unread} if unread else {}),
+    }
 
 
 async def add_repository(
@@ -382,7 +407,7 @@ async def add_repository(
         category = native_category(_require(category, "category", "add_repository"))
     else:
         category = await _detected_category(ws_client, repository, context)
-    await store_command(
+    answer = await store_command(
         ws_client,
         "marketplace/repositories/add",
         {**context, "category": category},
@@ -430,6 +455,7 @@ async def add_repository(
         "category": category,
         "repository_id": str(row["id"]) if row else None,
         "message": f"Added {repository} to the Marketplace as {category}",
+        "result": answer,
         "data": row,
         "warnings": warnings,
     }
@@ -528,12 +554,11 @@ async def accept_warning(ws_client: Any, confirm: bool | None) -> dict[str, Any]
                 context={"action": "accept_warning"},
             )
         )
-    await store_command(
-        ws_client, "marketplace/warning/accept", {"action": "accept_warning"}
-    )
+    context = {"action": "accept_warning"}
+    answer = await store_command(ws_client, "marketplace/warning/accept", context)
+    store = await store_command(ws_client, "marketplace/info", context)
     return {
         "action": "accept_warning",
-        "warning_accepted": True,
-        "message": "Accepted the Marketplace's first-run warning for the user "
-        "this server connects as; installs and updates now pass its gate.",
+        "result": answer,
+        "warning_accepted": store["warning_accepted"],
     }

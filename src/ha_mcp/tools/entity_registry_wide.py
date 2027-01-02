@@ -187,8 +187,9 @@ async def set_registry_wide(
             context,
         )
         applied.append("entity_id_parts")
+    answers: dict[str, Any] = {}
     for assistant, expose_new in parsed.items():
-        await _registry_ws(
+        answers[assistant] = await _registry_ws(
             client,
             {
                 "type": "homeassistant/expose_new_entities/set",
@@ -200,5 +201,8 @@ async def set_registry_wide(
         )
         applied.append(f"expose_new_entities.{assistant}")
     if parsed:
-        response["expose_new_entities"] = parsed
+        response["result"] = answers
+        response["expose_new_entities"] = {
+            a: await read_expose_new(client, a) for a in parsed
+        }
     return response

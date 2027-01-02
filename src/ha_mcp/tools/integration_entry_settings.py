@@ -177,7 +177,7 @@ async def update_subentry(
     entry = await client.get_config_entry(entry_id)
     refuse_component_entry(entry.get("domain"), action="change", entry_id=entry_id)
     try:
-        await send_settings_write(client, message, context)
+        answer = await send_settings_write(client, message, context)
     except HomeAssistantCommandError as refusal:
         raise_core_refusal(
             "Home Assistant refused the subentry settings", refusal, context
@@ -190,7 +190,12 @@ async def update_subentry(
         "the subentry back after its update",
     )
     subentry = next((row for row in rows if row["subentry_id"] == subentry_id), None)
-    response: dict[str, Any] = {"success": True, **context, "subentry": subentry}
+    response: dict[str, Any] = {
+        "success": True,
+        **context,
+        "result": answer,
+        "subentry": subentry,
+    }
     if warnings:
         response["warnings"] = warnings
     return response
