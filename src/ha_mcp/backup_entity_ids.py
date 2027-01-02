@@ -83,22 +83,25 @@ async def with_registry_icon(
 
 async def restore_registry_icon(
     client: Any, platform: str, item_id: str, registry_icon: str | None
-) -> list[str]:
-    """Write the recorded registry icon back; problems come back as warnings,
-    because the stored item was already restored."""
+) -> dict[str, Any]:
+    """Write the recorded registry icon back and return Core's answer (its
+    ``entity_entry``); problems come back as ``warnings``, because the stored
+    item was already restored."""
     try:
         entity = await registry_row(client, platform, item_id)
         if entity is None:
             if registry_icon is None:
-                return []
-            return [
-                (
-                    f"The registry icon {registry_icon} was not restored: "
-                    f"{platform} {item_id} has no entity."
-                )
-            ]
+                return {}
+            return {
+                "warnings": [
+                    (
+                        f"The registry icon {registry_icon} was not restored: "
+                        f"{platform} {item_id} has no entity."
+                    )
+                ]
+            }
         async with registry_update_lock("entity", entity["entity_id"]):
-            await ws_send(
+            answer: dict[str, Any] = await ws_send(
                 client,
                 {
                     "type": "config/entity_registry/update",
@@ -107,8 +110,9 @@ async def restore_registry_icon(
                 },
             )
     except _ICON_RESTORE_ERRORS as err:
-        return [f"The {platform} was restored, but its registry icon was not: {err}"]
-    return []
+        unwritten = f"The {platform} was restored, but its registry icon was not: {err}"
+        return {"warnings": [unwritten]}
+    return answer
 
 
 async def update_with_registry_icon(
@@ -118,12 +122,10 @@ async def update_with_registry_icon(
     recorded = "registry_icon" in payload
     registry_icon = payload.pop("registry_icon", None)
     result = await ws_send(client, payload)
-    warnings = (
-        await restore_registry_icon(client, platform, item_id, registry_icon)
-        if recorded
-        else []
-    )
-    return {**result, "warnings": warnings} if warnings else result
+    if not recorded:
+        return result
+    icon = await restore_registry_icon(client, platform, item_id, registry_icon)
+    return {**result, **icon}
 
 
 async def without_unrecorded_icon(
@@ -148,13 +150,14 @@ def _recreated_unique_id(saved: dict[str, Any], old_entry: str, new_entry: str) 
 
 async def _restore_entity_ids(
     client: Any, entry_id: str, original_entry_id: str, saved_rows: list[dict[str, Any]]
-) -> list[dict[str, str]]:
-    """Give each recreated entity its saved ID/name, guarded by ownership.
+) -> list[dict[str, Any]]:
+    """Give each recreated entity its saved ID/name, guarded by ownership; a
+    row holds Core's ``entity_entry`` where one was written.
 
     A failure part-way reports the entities already restored, so the outcome
     names every rename that did happen.
     """
-    mapping: list[dict[str, str]] = []
+    mapping: list[dict[str, Any]] = []
     try:
         for saved in saved_rows:
             await _restore_entity_id(
@@ -179,7 +182,7 @@ async def _restore_entity_id(
     entry_id: str,
     original_entry_id: str,
     saved: dict[str, Any],
-    mapping: list[dict[str, str]],
+    mapping: list[dict[str, Any]],
 ) -> None:
     """Rename one recreated entity to its saved ID/name and record it."""
     unique_id = _recreated_unique_id(saved, original_entry_id, entry_id)
@@ -210,9 +213,10 @@ async def _restore_entity_id(
             update["new_entity_id"] = target
         if row.get("name") != saved.get("name"):
             update["name"] = saved.get("name")
+        answer: dict[str, Any] = {}
         if len(update) > 2:
             try:
-                await ws_send(client, update)
+                answer = await ws_send(client, update)
             except _CAPTURE_TRANSIENT_ERRORS as err:
                 log_flow_failure("entity_rename", err)
                 raise BackupRestoreError(
@@ -231,4 +235,6 @@ async def _restore_entity_id(
                 reason="entity_identity_mismatch",
                 verification_status="mismatched",
             )
-        mapping.append({"created_entity_id": source, "restored_entity_id": target})
+        mapping.append(
+            {"created_entity_id": source, "restored_entity_id": target, **answer}
+        )

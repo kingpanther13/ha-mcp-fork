@@ -95,8 +95,11 @@ async def restore_zone(client: Any, zone_id: str, payload: dict[str, Any]) -> An
     """
     if "home_zone" in payload:
         warned = await yaml_settings_warning(client)
-        await ws_send(client, {"type": "config/core/update", **payload["home_zone"]})
-        home: dict[str, Any] = payload["home_zone"]
+        given: dict[str, Any] = payload["home_zone"]
+        answer = await ws_send(client, {"type": "config/core/update", **given})
+        # What Core stored, after its own coercion.
+        config = await client.get_config()
+        home = {**{key: config.get(key) for key in given}, "result": answer}
         return {**home, "warnings": warned} if warned else home
     recorded = "registry_icon" in payload
     registry_icon = payload.pop("registry_icon", None)
@@ -128,7 +131,9 @@ async def restore_zone(client: Any, zone_id: str, payload: dict[str, Any]) -> An
             "update cannot remove an icon stored after the snapshot."
         )
     if recorded:
-        warnings += await restore_registry_icon(client, "zone", zone_id, registry_icon)
+        icon = await restore_registry_icon(client, "zone", zone_id, registry_icon)
+        warnings += icon.pop("warnings", [])
+        result = {**result, **icon}
     return {**result, "warnings": warnings} if warnings else result
 
 

@@ -139,18 +139,20 @@ async def _save(client: Any, url_path: str, config: Any) -> Any:
     return await ws_send(client, _config_write(url_path, config))
 
 
-async def _saved(client: Any, url_path: str, config: Any) -> bool:
-    """Write; ``False`` when Core has no dashboard at ``url_path``."""
+async def _saved(client: Any, url_path: str, config: Any) -> dict[str, Any] | None:
+    """Write and return Core's answer; None when Core has no dashboard at
+    ``url_path``."""
     try:
-        await _save(client, url_path, config)
+        return {"result": await _save(client, url_path, config)}
     except HomeAssistantCommandError as err:
         if err.code != CONFIG_NOT_FOUND_CODE:
             raise
-        return False
-    return True
+        return None
 
 
 async def restore_dashboard(client: Any, entity_id: str, config: Any) -> Any:
+    """Put the dashboard back: ``dashboard`` is Core's row for it afterwards,
+    ``result`` its answer to the config."""
     row = config["dashboard"]
     body = config["config"]
     if row is None:
@@ -163,8 +165,9 @@ async def restore_dashboard(client: Any, entity_id: str, config: Any) -> Any:
     live = _storage_row(dashboards, url_path)
     if live is None:
         return await _recreate(client, row, body)
-    await _save(client, url_path, body)
-    return await _restore_settings(client, live["id"], row)
+    saved = await _save(client, url_path, body)
+    settings = await _restore_settings(client, live["id"], row)
+    return {"result": saved, "dashboard": settings}
 
 
 async def _recreate(client: Any, row: dict[str, Any], body: Any) -> Any:
@@ -181,22 +184,22 @@ async def _recreate(client: Any, row: dict[str, Any], body: Any) -> Any:
         "allow_single_word": True,
     }
     try:
-        await ws_send(client, create)
+        created = await ws_send(client, create)
     except HomeAssistantCommandError as err:
         # Deleting ``lovelace`` re-registers Core's built-in panel there, so
         # create raises url_already_exists, sent as home_assistant_error.
         if url_path != "lovelace" or err.code != "home_assistant_error":
             raise
         return await _restore_default_store(client, body)
-    if body is not None:
-        await _save(client, url_path, body)
-    return None
+    if body is None:
+        return {"dashboard": created}
+    saved = await _save(client, url_path, body)
+    return {"result": saved, "dashboard": created}
 
 
-async def _restore_settings(
-    client: Any, dashboard_id: str, row: dict[str, Any]
-) -> None:
-    """Put back the row's settings after its config; ``icon: None`` clears it."""
+async def _restore_settings(client: Any, dashboard_id: str, row: dict[str, Any]) -> Any:
+    """Put back the row's settings after its config and return the row Core
+    stored; ``icon: None`` clears it."""
     update_fields = await _update_fields(client)
     if update_fields:
         fields = {k: v for k, v in row.items() if k in update_fields}
@@ -207,7 +210,7 @@ async def _restore_settings(
         fields.setdefault("icon", None)
     update = {"type": "lovelace/dashboards/update", "dashboard_id": dashboard_id}
     try:
-        await ws_send(client, {**update, **fields})
+        return await ws_send(client, {**update, **fields})
     except _CAPTURE_TRANSIENT_ERRORS as err:
         raise BackupRestoreError(
             f"The config of dashboard {row['url_path']} was restored, but its "
@@ -233,23 +236,23 @@ async def _restore_default_store(client: Any, body: Any) -> dict[str, Any]:
             "note": "The dashboard had no config of its own; its saved title and "
             "icon are not restored."
         }
-    await ws_send(client, _config_write(None, body))
     return {
+        "result": await ws_send(client, _config_write(None, body)),
         "note": "The config was restored to Home Assistant's default dashboard "
         "store. It is shown from the next restart on, when Home Assistant moves "
-        "it into a 'lovelace' dashboard with its default title and icon."
+        "it into a 'lovelace' dashboard with its default title and icon.",
     }
 
 
 async def _restore_body(client: Any, entity_id: str, config: Any) -> Any:
     """Restore a snapshot's body alone to the dashboard it was taken from."""
     url_path = "lovelace" if entity_id == "default" else entity_id
-    if await _saved(client, url_path, config):
-        return None
+    if (saved := await _saved(client, url_path, config)) is not None:
+        return saved
     # The snapshot may name the dashboard by its internal id.
     match, _dashboards = await _resolve_dashboard(client, url_path)
     if match and match["url_path"] != url_path:
-        return await _save(client, match["url_path"], config)
+        return {"result": await _save(client, match["url_path"], config)}
     if url_path == "lovelace":
         # No row: the body was captured from Core's default store, which only
         # becomes a ``lovelace`` dashboard at the next Home Assistant start.

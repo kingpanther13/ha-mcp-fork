@@ -42,7 +42,7 @@ async def restore_tag(client: Any, tag_id: str, payload: dict[str, Any]) -> Any:
     entity = await _tag_entity(client, tag_id) if unnamed else None
     if entity and entity.get("name") is not None:
         async with registry_update_lock("entity", entity["entity_id"]):
-            await ws_send(
+            result |= await ws_send(
                 client,
                 {
                     "type": "config/entity_registry/update",
@@ -52,5 +52,5 @@ async def restore_tag(client: Any, tag_id: str, payload: dict[str, Any]) -> Any:
             )
     if not recorded:
         return result
-    warnings = await restore_registry_icon(client, "tag", tag_id, registry_icon)
-    return {**result, "warnings": warnings} if warnings else result
+    icon = await restore_registry_icon(client, "tag", tag_id, registry_icon)
+    return {**result, **icon}

@@ -183,8 +183,9 @@ async def _fetch_config_subentry(client: Any, entity_id: str) -> Any:
 
 async def _put_title_back(
     client: Any, target: str, snapshot: dict[str, Any], data: dict[str, Any]
-) -> None:
-    """Rename the restored subentry when no form of its flow took the title.
+) -> dict[str, Any]:
+    """Rename the restored subentry when no form of its flow took the title, and
+    return Core's answer as ``title_result``.
 
     Only once its data is in place: a flow that saved nothing must not leave
     the title changed. A failure is left to the readback, which reports it.
@@ -198,8 +199,8 @@ async def _put_title_back(
             or row["title"] == title
             or not json_equal(row["data"], data)
         ):
-            return
-        await ws_send(
+            return {}
+        answer = await ws_send(
             client,
             {
                 "type": "config_entries/subentries/update",
@@ -210,6 +211,8 @@ async def _put_title_back(
         )
     except _CAPTURE_TRANSIENT_ERRORS as err:
         log_flow_failure("subentry_title", err)
+        return {}
+    return {"title_result": answer}
 
 
 class _Checked(NamedTuple):
@@ -285,19 +288,22 @@ async def _restore_config_subentry(client: Any, entity_id: str, config: Any) -> 
             current["data"],
             snapshot.get("title"),
         )
-        await _put_title_back(client, entity_id, snapshot, data)
-        return result
+        return {
+            **result,
+            **await _put_title_back(client, entity_id, snapshot, data),
+        }
 
+    flow: dict[str, Any] = {}
     if (
         stored_version(snapshot) == stored_version(current)
         and snapshot["stored"]["unique_id"] != current["stored"]["unique_id"]
     ):
         moved = _reads_as_stored(client, found, "stored")
-        await apply_and_verify("Config subentry", reconfigure, moved)
+        flow = await apply_and_verify("Config subentry", reconfigure, moved)
         # With the unique id back, the write below restores what the flow left
         # out, waits for the entry's reload and names an entry that does not run.
     if (restored := await _put_stored(client, found)) is not None:
-        return restored
+        return {**flow, **restored}
     expected, keys = _subentry_expectation(snapshot, data)
     verify = partial(
         verify_readback,
