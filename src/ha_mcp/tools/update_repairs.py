@@ -91,7 +91,7 @@ async def set_repairs_ignored(
     succeeded = [r for r in results if r["success"]]
     warnings: list[str] = []
     if succeeded:
-        listed = await read_or_warn(
+        listed: dict[str, Any] = await read_or_warn(
             client.run_ws_command({"type": "repairs/list_issues"}),
             {},
             warnings,

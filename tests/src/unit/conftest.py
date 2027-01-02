@@ -39,6 +39,7 @@ pytest_plugins = [
     "pytest_homeassistant.plugins",
     "tests.core_stand_in_guard",
     "tests.executor_job_guard",
+    "tests.hidden_answer_guard",
     "tests.logger_registry_snapshot",
     "tests.release_finished_core",
     "tests.stale_bundle_guard",
