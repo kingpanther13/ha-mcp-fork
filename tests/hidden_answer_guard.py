@@ -1,29 +1,52 @@
-"""Fail a test in which a tool hides what Home Assistant answered to a write.
+"""Fail a test in which a tool hides what Home Assistant said.
 
-A tool returns Home Assistant's own answer, with its own fields beside it
-(docs/agents/native-core-contracts.md). ``scripts/discarded_reply.py`` finds an
-answer that is thrown away in the source; whether a kept one reaches the result
-shows only when the tool runs. In every unit test a tool talks to real Core, so
-each answer to a write must be in the result of the tool call that sent it.
+A tool returns Home Assistant's own answer and its own words for a refusal, with
+the tool's fields and hints beside them (docs/agents/native-core-contracts.md).
+``scripts/discarded_reply.py`` finds an answer that is thrown away in the source;
+whether a kept one reaches the result shows only when the tool runs. In every
+unit test a tool talks to real Core, so for each tool call:
 
-No command is listed here. Core says which one wrote: it saved a store or called
-a service before it answered. A REST or Supervisor request is a write unless it
-is a GET. A refused write, and a call that fails, are not checked.
+- Home Assistant's answer to a write is in the result. No command is listed
+  here: Core says which one wrote, by saving a store or calling a service before
+  it answered. A REST or Supervisor request is a write unless it is a GET.
+- Where Home Assistant refused a read or a write, its message is in the tool's
+  error or result. ``expected_error_codes`` names the refusals a call is made to
+  get, which are an answer to the tool's own question.
 """
 
 from __future__ import annotations
 
 import functools
+import json
 from collections.abc import Callable, Generator, Iterator
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from typing import Any
 
 import pytest
 
-# What the running tool call was answered: the command and its answer.
-_ANSWERS: ContextVar[list[tuple[str, Any]] | None] = ContextVar("answers", default=None)
+
+@dataclass
+class _Call:
+    """What Home Assistant told one tool call, each with the command."""
+
+    answers: list[tuple[str, Any]] = field(default_factory=list)
+    # The command, Core's message, and whether it says the thing does not exist.
+    refusals: list[tuple[str, str, bool]] = field(default_factory=list)
+
+
+_CALL: ContextVar[_Call | None] = ContextVar("call", default=None)
+_EXPECTED: ContextVar[frozenset[str]] = ContextVar("expected", default=frozenset())
+# The id and type of the command Core is handling, and of the last one answered.
+_HANDLED: ContextVar[tuple[int, str] | None] = ContextVar("handled", default=None)
+_REPLIED: ContextVar[int] = ContextVar("replied", default=0)
+# How Core says something does not exist, over WebSocket and REST. To a call that
+# goes on and succeeds that is an answer, not a failure.
+_ABSENT = ("not_found", 404)
+# The server asks this to learn whether the component is there at all.
+_HANDSHAKE = "ha_mcp_tools/info"
 _hidden: list[str] = []
-_writes = 0
+_wrote: set[tuple[int, str] | None] = set()
 
 
 def _values(result: Any) -> Iterator[Any]:
@@ -64,9 +87,39 @@ def _missing_field(key: str, value: Any, held: list[Any]) -> list[str]:
     )
 
 
-def _record(command: str, answer: Any) -> None:
-    if (answers := _ANSWERS.get()) is not None:
-        answers.append((command, answer))
+def _said(outcome: Any) -> list[Any]:
+    """Everything in a tool's result, or in the error it raised."""
+    if isinstance(outcome, BaseException):
+        try:
+            return list(_values(json.loads(str(outcome))))
+        except ValueError:
+            return [str(outcome)]
+    return list(_values(getattr(outcome, "structured_content", None) or outcome))
+
+
+def _check(tool: str, call: _Call, outcome: Any) -> None:
+    held = _said(outcome)
+    failed = isinstance(outcome, BaseException)
+    if not failed:
+        _hidden.extend(
+            f"{tool}: answer to {command}: {', '.join(missing)}"
+            for command, answer in call.answers
+            if (missing := _missing(answer, held))
+        )
+    texts = [value for value in held if isinstance(value, str)]
+    silent = [
+        (command, message, absent)
+        for command, message, absent in call.refusals
+        if not any(message in text for text in texts)
+    ]
+    # An absence explains a failure only where no other refusal does.
+    unexplained = failed and len(silent) == len(call.refusals)
+    _hidden.extend(
+        f"{tool}: refusal of {command} ({'failed' if failed else 'succeeded'}): "
+        f"{message}"
+        for command, message, absent in silent
+        if unexplained or not absent
+    )
 
 
 def _checked(log_tool_usage: Callable[[Any], Any]) -> Callable[[Any], Any]:
@@ -77,19 +130,16 @@ def _checked(log_tool_usage: Callable[[Any], Any]) -> Callable[[Any], Any]:
 
         @functools.wraps(tool)
         async def checked(*args: Any, **kwargs: Any) -> Any:
-            answers: list[tuple[str, Any]] = []
-            token = _ANSWERS.set(answers)
+            call = _Call()
+            token = _CALL.set(call)
             try:
                 result = await tool(*args, **kwargs)
+            except Exception as error:
+                _check(func.__name__, call, error)
+                raise
             finally:
-                _ANSWERS.reset(token)
-            held = list(_values(getattr(result, "structured_content", None) or result))
-            _hidden.extend(
-                f"{func.__name__} leaves out of Home Assistant's answer to "
-                f"{command}: {', '.join(missing)}"
-                for command, answer in answers
-                if (missing := _missing(answer, held))
-            )
+                _CALL.reset(token)
+            _check(func.__name__, call, result)
             return result
 
         return checked
@@ -97,23 +147,40 @@ def _checked(log_tool_usage: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return decorate
 
 
-def _counting(write: Callable[..., Any]) -> Callable[..., Any]:
+def _noted(write: Callable[..., Any]) -> Callable[..., Any]:
+    """Core's ``write``, noting the command it runs for."""
+
     @functools.wraps(write)
-    def counted(*args: Any, **kwargs: Any) -> Any:
-        global _writes
-        _writes += 1
+    def noted(*args: Any, **kwargs: Any) -> Any:
+        _wrote.add(_HANDLED.get())
         return write(*args, **kwargs)
 
-    return counted
+    return noted
+
+
+def _answered(command: str, answer: Any) -> None:
+    if (call := _CALL.get()) is not None:
+        call.answers.append((command, answer))
+
+
+def _refused(command: str, code: str | int | None, message: str) -> None:
+    if (call := _CALL.get()) is not None and code not in _EXPECTED.get():
+        call.refusals.append((command, message, code in _ABSENT))
 
 
 def pytest_configure(config: pytest.Config) -> None:
     """Wrap Core's two ways to write and the server's ways to ask. Before any
     tool module is imported: each takes ``log_tool_usage`` then."""
+    from homeassistant.components.websocket_api import ActiveConnection
     from homeassistant.core import ServiceRegistry
     from homeassistant.helpers.storage import Store
 
-    from ha_mcp.client.rest_client import HomeAssistantClient
+    from ha_mcp.client import websocket_client
+    from ha_mcp.client.rest_client import (
+        HomeAssistantAPIError,
+        HomeAssistantClient,
+        HomeAssistantCommandError,
+    )
     from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
     from ha_mcp.tools import app_supervisor_calls, helpers
 
@@ -122,26 +189,66 @@ def pytest_configure(config: pytest.Config) -> None:
         (Store, "async_delay_save"),
         (ServiceRegistry, "async_call"),
     ):
-        setattr(owner, name, _counting(getattr(owner, name)))
+        setattr(owner, name, _noted(getattr(owner, name)))
+
+    handle = ActiveConnection.async_handle
+
+    @functools.wraps(handle)
+    def async_handle(self: Any, msg: Any) -> None:
+        token = _HANDLED.set((msg.get("id"), msg.get("type")))
+        try:
+            handle(self, msg)
+        finally:
+            _HANDLED.reset(token)
+
+    to_result = websocket_client.command_reply
+
+    @functools.wraps(to_result)
+    def command_reply(response: dict[str, Any]) -> dict[str, Any]:
+        _REPLIED.set(response.get("id", 0))
+        return to_result(response)
 
     send = HomeAssistantWebSocketClient.send_command
 
     @functools.wraps(send)
     async def send_command(self: Any, command_type: str, /, **kwargs: Any) -> Any:
-        before = _writes
-        reply = await send(self, command_type, **kwargs)
+        try:
+            reply = await send(self, command_type, **kwargs)
+        except HomeAssistantCommandError as refusal:
+            if command_type != _HANDSHAKE:
+                _refused(command_type, refusal.code, str(refusal))
+            raise
         # Supervisor's own writes are recorded below, by their HTTP method.
-        if _writes > before and command_type != "supervisor/api":
-            _record(command_type, reply.get("result"))
+        if (
+            _REPLIED.get(),
+            command_type,
+        ) in _wrote and command_type != "supervisor/api":
+            _answered(command_type, reply.get("result"))
         return reply
+
+    run = HomeAssistantClient.run_ws_command
+
+    @functools.wraps(run)
+    async def run_ws_command(self: Any, message: dict[str, Any], **kwargs: Any) -> Any:
+        token = _EXPECTED.set(kwargs.get("expected_error_codes", frozenset()))
+        try:
+            return await run(self, message, **kwargs)
+        finally:
+            _EXPECTED.reset(token)
 
     request = HomeAssistantClient._request
 
     @functools.wraps(request)
     async def _request(self: Any, method: str, endpoint: str, **kwargs: Any) -> Any:
-        reply = await request(self, method, endpoint, **kwargs)
+        try:
+            reply = await request(self, method, endpoint, **kwargs)
+        except HomeAssistantAPIError as refusal:
+            said = (refusal.response_data or {}).get("message")
+            if isinstance(said, str) and said:
+                _refused(f"{method} {endpoint}", refusal.status_code, said)
+            raise
         if method != "GET":
-            _record(f"{method} {endpoint}", reply)
+            _answered(f"{method} {endpoint}", reply)
         return reply
 
     once = app_supervisor_calls._supervisor_api_call_once
@@ -150,10 +257,13 @@ def pytest_configure(config: pytest.Config) -> None:
     async def supervisor(client: Any, endpoint: str, method: str, *rest: Any) -> Any:
         reply = await once(client, endpoint, method, *rest)
         if method.upper() != "GET":
-            _record(f"{method} {endpoint}", reply)
+            _answered(f"{method} {endpoint}", reply)
         return reply
 
+    setattr(ActiveConnection, "async_handle", async_handle)
+    setattr(websocket_client, "command_reply", command_reply)
     setattr(HomeAssistantWebSocketClient, "send_command", send_command)
+    setattr(HomeAssistantClient, "run_ws_command", run_ws_command)
     setattr(HomeAssistantClient, "_request", _request)
     setattr(app_supervisor_calls, "_supervisor_api_call_once", supervisor)
     setattr(helpers, "log_tool_usage", _checked(helpers.log_tool_usage))
@@ -162,12 +272,14 @@ def pytest_configure(config: pytest.Config) -> None:
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_call(item: pytest.Item) -> Generator[None]:
     _hidden.clear()
+    _wrote.clear()
     result = yield
     if _hidden:
         pytest.fail(
-            "A tool hid what Home Assistant answered to a write. Return the "
-            "answer as it came, with the tool's own fields beside it "
-            "(docs/agents/native-core-contracts.md):\n" + "\n".join(_hidden),
+            "A tool hid what Home Assistant said. Return the answer, or its own "
+            "words for a refusal, as they came, with the tool's own fields and "
+            "hints beside them (docs/agents/native-core-contracts.md):\n"
+            + "\n".join(f"HIDDEN {line}" for line in dict.fromkeys(_hidden)),
             pytrace=False,
         )
     return result
