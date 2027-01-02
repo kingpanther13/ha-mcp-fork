@@ -708,7 +708,10 @@ class TodoTools:
             _refuse_namesake(entity_id, ref, item)
         # Moved first, so a list without reordering refuses before the update
         # is written.
-        applied = await self._move_item(entity_id, item, rows, move_after)
+        applied = ""
+        if move_after is not None:
+            await self._move(entity_id, item, rows, move_after)
+            applied = "; the move was applied"
         if update:
             # Core decides whether the update names anything to change.
             await self._todo_service(
@@ -743,20 +746,6 @@ class TodoTools:
     ) -> str | None:
         """The uid of the item ``move_after`` names; None for the top."""
         return self._uid_of(rows[1], move_after, entity_id) if move_after else None
-
-    @no_component_only
-    async def _move_item(
-        self,
-        entity_id: str,
-        item: str,
-        rows: list[dict[str, Any] | None],
-        move_after: str | None,
-    ) -> str:
-        """``_move``, or nothing for None. Returns the note for a later failure."""
-        if move_after is None:
-            return ""
-        await self._move(entity_id, item, rows, move_after)
-        return "; the move was applied"
 
     async def _move(
         self,

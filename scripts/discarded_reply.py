@@ -14,7 +14,7 @@ out of the result.
 from __future__ import annotations
 
 import ast
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 # The methods that send a command, whatever the object is called (``ws``, ``self``).
 SENDS = frozenset({"call_service", "run_ws_command", "send_command"})
@@ -24,56 +24,73 @@ NO_ANSWER = frozenset(
 )
 
 
-def _awaited(node: ast.AST | None) -> str | None:
-    """The name of the function ``node`` awaits a call of."""
-    call = node.value if isinstance(node, ast.Await) else None
-    if not isinstance(call, ast.Call):
-        return None
-    if isinstance(call.func, ast.Name):
-        return call.func.id
-    return call.func.attr if isinstance(call.func, ast.Attribute) else None
+def _sends(node: ast.AST, answering: Collection[str]) -> bool:
+    """Whether ``node`` awaits one of ``answering``, or a public method of an
+    object named ``*client*``."""
+    match node:
+        case ast.Await(value=ast.Call(func=ast.Name(id=name))):
+            return name in answering
+        case ast.Await(value=ast.Call(func=ast.Attribute(value=owner, attr=method))):
+            if method in NO_ANSWER or method in answering:
+                return method not in NO_ANSWER
+            match owner:
+                case ast.Name(id=name) | ast.Attribute(attr=name):
+                    return "client" in name.lower() and not method.startswith("_")
+    return False
 
 
-def _names(node: ast.AST) -> set[str]:
-    """Every name ``node`` reads or binds, a ``match`` capture included."""
-    parts = list(ast.walk(node))
-    return {part.id for part in parts if isinstance(part, ast.Name)} | {
-        part.name for part in parts if isinstance(part, ast.MatchAs) and part.name
-    }
+def _holders(node: ast.AST) -> list[ast.AST]:
+    """The parts of ``node`` whose value it is or holds as it is: of ``x["k"]``
+    and ``x.get("k")`` x, of ``{**x, "k": y}``, a tuple or ``a if c else b``
+    each. What a function makes of a value (``bool(x)``) is another value."""
+    match node:
+        case ast.Subscript(value=value):
+            return _holders(value)
+        case ast.Call(func=ast.Attribute(attr="get", value=value)):
+            return _holders(value)
+        case (
+            ast.Dict(values=parts) | ast.Tuple(elts=parts) | ast.BoolOp(values=parts)
+        ):
+            return [part for value in parts for part in _holders(value)]
+        case ast.IfExp(body=body, orelse=orelse):
+            return _holders(body) + _holders(orelse)
+    return [node]
 
 
 def _returns_an_answer(function: ast.AsyncFunctionDef, answering: set[str]) -> bool:
-    """Whether a ``return`` of ``function`` holds the answer of an ``answering``
-    call: the call itself, or a name it was assigned to or unpacked into."""
+    """Whether ``function`` returns the answer of an ``answering`` call: the call
+    itself, or a name it was assigned to or a ``match`` took from it."""
 
-    def holds(node: ast.AST) -> bool:
-        return bool(_names(node) & kept) or any(
-            _awaited(part) in answering for part in ast.walk(node)
+    def holds(value: ast.AST) -> bool:
+        return any(
+            _sends(part, answering) or (isinstance(part, ast.Name) and part.id in kept)
+            for part in _holders(value)
         )
 
     nodes = list(ast.walk(function))
-    given = [
-        (node.value, targets)
-        for node in nodes
-        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
-        for targets in [node.targets if isinstance(node, ast.Assign) else [node.target]]
-    ] + [
-        (node.subject, [case.pattern for case in node.cases])
-        for node in nodes
-        if isinstance(node, ast.Match)
-    ]
     kept: set[str] = set()
-    while (
-        found := {
+    while True:
+        found = {
             name
-            for value, targets in given
-            if holds(value)
-            for target in targets
-            if not isinstance(target, (ast.Attribute, ast.Subscript))
-            for name in _names(target)
+            for node in nodes
+            if isinstance(node, (ast.Assign, ast.AnnAssign))
+            and node.value is not None
+            and holds(node.value)
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            )
+            if isinstance(target, ast.Name)
+            for name in [target.id]
+        } | {
+            part.name
+            for node in nodes
+            if isinstance(node, ast.Match) and holds(node.subject)
+            for case in node.cases
+            for part in ast.walk(case.pattern)
+            if isinstance(part, ast.MatchAs) and part.name
         }
-        - kept
-    ):
+        if found <= kept:
+            break
         kept |= found
     return any(
         holds(node.value)
@@ -102,20 +119,5 @@ def answering_helpers(trees: Iterable[ast.Module]) -> frozenset[str]:
 
 
 def discarded_reply(statement: ast.Expr, answering: frozenset[str] = SENDS) -> bool:
-    """Whether ``statement`` awaits one of ``answering``, or a public method of an
-    object named ``*client*``, and keeps no answer."""
-    method = _awaited(statement.value)
-    if method is None or method in NO_ANSWER:
-        return False
-    if method in answering:
-        return True
-    call = statement.value.value if isinstance(statement.value, ast.Await) else None
-    owner = (
-        call.func.value
-        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
-        else None
-    )
-    if not isinstance(owner, (ast.Name, ast.Attribute)) or method.startswith("_"):
-        return False
-    name = owner.attr if isinstance(owner, ast.Attribute) else owner.id
-    return "client" in name.lower()
+    """Whether ``statement`` awaits an answer and keeps none."""
+    return _sends(statement.value, answering)
