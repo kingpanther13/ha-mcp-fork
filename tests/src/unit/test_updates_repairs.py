@@ -74,6 +74,7 @@ async def test_sets_ignored_flag_on_listed_issue(
             "success": True,
             "domain": "sun",
             "issue_id": "abc",
+            "result": None,
             "ignored": end_dismissed,
         }
     ]
@@ -110,7 +111,10 @@ async def test_an_issue_home_assistant_does_not_hold_is_not_found_per_item(
     assert error["ha_error_code"] == "unknown_issue"
     assert ir.async_get(hass).async_get_issue("sun", "missing") is None
     assert _dismissed(hass, "sun", "abc") is (action == "ignore_repair")
-    assert sent.await_count == 2
+    assert [call.args[0].get("issue_id") for call in sent.await_args_list][:2] == [
+        "missing",
+        "abc",
+    ]
 
 
 @pytest.mark.unit

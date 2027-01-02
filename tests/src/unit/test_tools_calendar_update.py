@@ -129,7 +129,8 @@ async def test_an_update_rewrites_the_event_in_place(
     assert (updated["description"], updated["location"]) == ("", "")
     assert result["success"] is True
     assert result["uid"] == event["uid"]
-    assert "updated" in result["message"]
+    assert result["result"] is None
+    assert "ha_config_get_calendar_events()" in result["hint"]
 
 
 async def test_an_update_from_one_occurrence_onwards_leaves_earlier_ones(

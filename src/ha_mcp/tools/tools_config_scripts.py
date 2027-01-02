@@ -1046,11 +1046,16 @@ class ConfigScriptTools:
                 self._client, script_id, key, unverified, "Deletion not verified"
             )
             deleted = await delete_stored(self._client, "script", key, config_hash)
-            result: dict[str, Any] = (
-                {"script_id": key, "deleted_config": deleted}
-                if deleted is not None
-                else await self._client.delete_script_config(key)
-            )
+            if deleted is not None:
+                result: dict[str, Any] = {"script_id": key}
+            else:
+                if config_hash is not None:
+                    deleted, key = await self._fetch_and_verify_hash(
+                        script_id, config_hash, "delete"
+                    )
+                result = await self._client.delete_script_config(key)
+            if deleted is not None:
+                result["deleted_config"] = deleted
             if entity_id:
                 await verify_entity_removed(self._client, entity_id, result)
             if unverified:

@@ -620,10 +620,7 @@ class HomeAssistantWebSocketClient(CommandCollectingMixin):
             )
             return
         try:
-            reply = await self.send_command(
-                "unsubscribe_events", subscription=subscription_id
-            )
-            logger.debug("unsubscribe_events(%s): %s", subscription_id, reply)
+            await self.send_command("unsubscribe_events", subscription=subscription_id)
         except (OSError, ConnectionClosed, HomeAssistantConnectionError) as e:
             logger.debug(
                 "unsubscribe_events(%s): transport lost during cleanup: %s",
@@ -748,10 +745,7 @@ class HomeAssistantWebSocketClient(CommandCollectingMixin):
             )
             return None
         try:
-            reply = await self.send_command(
-                "unsubscribe_events", subscription=message_id
-            )
-            logger.debug("release subscription(%s): %s", message_id, reply)
+            await self.send_command("unsubscribe_events", subscription=message_id)
         except OSError as e:
             logger.debug(
                 "release subscription(%s): transport lost before cleanup: %s",

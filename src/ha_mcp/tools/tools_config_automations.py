@@ -1308,11 +1308,18 @@ class AutomationConfigTools:
                 deleted = await delete_stored(
                     self._client, "automation", target.config_id, config_hash
                 )
-                result: dict[str, Any] = (
-                    {"unique_id": target.config_id, "deleted_config": deleted}
-                    if deleted is not None
-                    else await self._client.delete_automation_config(target.config_id)
-                )
+                if deleted is not None:
+                    result: dict[str, Any] = {"unique_id": target.config_id}
+                else:
+                    if config_hash is not None:
+                        deleted, *_ = await self._get_automation_config_internal(
+                            entity_id, config_hash, "delete"
+                        )
+                    result = await self._client.delete_automation_config(
+                        target.config_id
+                    )
+                if deleted is not None:
+                    result["deleted_config"] = deleted
             except HomeAssistantAPIError as e:
                 if e.status_code == 404:
                     await self._raise_automation_not_found(entity_id, target)

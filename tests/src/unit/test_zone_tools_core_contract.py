@@ -342,7 +342,8 @@ class TestRemoveWait:
         tools = ZoneTools(office_client)
 
         if deleted:
-            message = (await tools.ha_remove_zone(zone_id="office"))["message"]
+            result = await tools.ha_remove_zone(zone_id="office")
+            message = f"{result['zone_id']}: {result['hint']}"
         else:
             with (
                 _deleted_at_receipt(hass, "office"),

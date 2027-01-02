@@ -53,13 +53,12 @@ async def abort_probe_flow(
 ) -> None:
     """Abort a flow opened only to read it, shielded: a cancelled read still
     closes it. A failure logs at warning, at debug when ``quiet``."""
-    answer = await shielded_abort(
+    await shielded_abort(
         abort,
         flow_id,
         failure=f"flow {flow_id} abort failed",
         level=logging.DEBUG if quiet else logging.WARNING,
     )
-    logger.debug("flow %s abort answered: %s", flow_id, answer)
 
 
 async def abort_failed_flow(

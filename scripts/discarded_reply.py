@@ -18,7 +18,8 @@ from collections.abc import Collection, Iterable
 
 # The methods that send a command, whatever the object is called (``ws``, ``self``).
 SENDS = frozenset({"call_service", "run_ws_command", "send_command"})
-# The client's calls that close or release its own connection or subscription.
+# The client's calls, and the command, that close or release its own connection or
+# subscription.
 NO_ANSWER = frozenset(
     {"aclose", "close", "disconnect", "release_subscription", "unsubscribe_events"}
 )
@@ -28,6 +29,10 @@ def _sends(node: ast.AST, answering: Collection[str]) -> bool:
     """Whether ``node`` awaits one of ``answering``, or a public method of an
     object named ``*client``."""
     match node:
+        case ast.Await(value=ast.Call(args=[ast.Constant(value=sent), *_])) if (
+            sent in NO_ANSWER
+        ):
+            return False
         case ast.Await(value=ast.Call(func=ast.Name(id=name))):
             return name in answering
         case ast.Await(value=ast.Call(func=ast.Attribute(value=owner, attr=method))):
@@ -127,6 +132,45 @@ def answering_helpers(trees: Iterable[ast.Module]) -> frozenset[str]:
     return frozenset(answering)
 
 
-def discarded_reply(statement: ast.Expr, answering: frozenset[str] = SENDS) -> bool:
-    """Whether ``statement`` awaits an answer and keeps none."""
-    return _sends(statement.value, answering)
+def _only_logged(nodes: list[ast.AST], answering: frozenset[str]) -> set[int]:
+    """The answers one function's ``nodes`` keep under a name that nothing but a
+    log line reads."""
+    logged = {
+        id(part)
+        for node in nodes
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id in {"logger", "_LOGGER"}
+        for part in ast.walk(node)
+    }
+    read = {
+        node.id
+        for node in nodes
+        if isinstance(node, ast.Name)
+        and isinstance(node.ctx, ast.Load)
+        and id(node) not in logged
+    }
+    return {
+        id(node.value)
+        for node in nodes
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+        and node.value is not None
+        and _sends(node.value, answering)
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target])
+        if isinstance(target, ast.Name) and target.id not in read
+    }
+
+
+def discarded_replies(tree: ast.Module, answering: frozenset[str]) -> set[int]:
+    """The calls in ``tree``, by ``id``, whose answer nobody gets: the call is a
+    statement of its own, or only a log line has the answer."""
+    found = {
+        id(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Expr) and _sends(node.value, answering)
+    }
+    for function in ast.walk(tree):
+        if isinstance(function, ast.AsyncFunctionDef):
+            found |= _only_logged(list(ast.walk(function)), answering)
+    return found

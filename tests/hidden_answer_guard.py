@@ -37,7 +37,7 @@ class _Call:
 
 _CALL: ContextVar[_Call | None] = ContextVar("call", default=None)
 _EXPECTED: ContextVar[frozenset[str]] = ContextVar("expected", default=frozenset())
-# The id and type of the command Core is handling, and of the last one answered.
+# The id and type of the command Core is handling, and the id of the last answer.
 _HANDLED: ContextVar[tuple[int, str] | None] = ContextVar("handled", default=None)
 _REPLIED: ContextVar[int] = ContextVar("replied", default=0)
 # How Core says something does not exist, over WebSocket and REST. To a call that
@@ -147,17 +147,6 @@ def _checked(log_tool_usage: Callable[[Any], Any]) -> Callable[[Any], Any]:
     return decorate
 
 
-def _noted(write: Callable[..., Any]) -> Callable[..., Any]:
-    """Core's ``write``, noting the command it runs for."""
-
-    @functools.wraps(write)
-    def noted(*args: Any, **kwargs: Any) -> Any:
-        _wrote.add(_HANDLED.get())
-        return write(*args, **kwargs)
-
-    return noted
-
-
 def _answered(command: str, answer: Any) -> None:
     if (call := _CALL.get()) is not None:
         call.answers.append((command, answer))
@@ -168,105 +157,119 @@ def _refused(command: str, code: str | int | None, message: str) -> None:
         call.refusals.append((command, message, code in _ABSENT))
 
 
-def pytest_configure(config: pytest.Config) -> None:
-    """Wrap Core's two ways to write and the server's ways to ask. Before any
-    tool module is imported: each takes ``log_tool_usage`` then."""
-    from homeassistant.components.websocket_api import ActiveConnection
-    from homeassistant.core import ServiceRegistry
-    from homeassistant.helpers.storage import Store
+# Around Core: which command writes.
 
-    from ha_mcp.client import websocket_client
-    from ha_mcp.client.rest_client import (
-        HomeAssistantAPIError,
-        HomeAssistantClient,
-        HomeAssistantCommandError,
-    )
-    from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
-    from ha_mcp.tools import app_supervisor_calls, helpers
 
-    for owner, name in (
-        (Store, "async_save"),
-        (Store, "async_delay_save"),
-        (ServiceRegistry, "async_call"),
-    ):
-        setattr(owner, name, _noted(getattr(owner, name)))
+def _noted(write: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(write)
+    def noted(*args: Any, **kwargs: Any) -> Any:
+        _wrote.add(_HANDLED.get())
+        return write(*args, **kwargs)
 
-    handle = ActiveConnection.async_handle
+    return noted
 
-    @functools.wraps(handle)
-    def async_handle(self: Any, msg: Any) -> None:
+
+def _handled(async_handle: Callable[..., None]) -> Callable[..., None]:
+    @functools.wraps(async_handle)
+    def handled(connection: Any, msg: Any) -> None:
         token = _HANDLED.set((msg.get("id"), msg.get("type")))
         try:
-            handle(self, msg)
+            async_handle(connection, msg)
         finally:
             _HANDLED.reset(token)
 
-    to_result = websocket_client.command_reply
+    return handled
 
-    @functools.wraps(to_result)
-    def command_reply(response: dict[str, Any]) -> dict[str, Any]:
+
+# Around the server's client: what was answered.
+
+
+def _replied(command_reply: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(command_reply)
+    def replied(response: dict[str, Any]) -> Any:
         _REPLIED.set(response.get("id", 0))
-        return to_result(response)
+        return command_reply(response)
 
-    send = HomeAssistantWebSocketClient.send_command
+    return replied
 
-    @functools.wraps(send)
-    async def send_command(self: Any, command_type: str, /, **kwargs: Any) -> Any:
+
+def _sent(send_command: Callable[..., Any]) -> Callable[..., Any]:
+    from ha_mcp.client.exceptions import HomeAssistantCommandError
+
+    @functools.wraps(send_command)
+    async def sent(client: Any, command: str, /, **kwargs: Any) -> Any:
         try:
-            reply = await send(self, command_type, **kwargs)
+            reply = await send_command(client, command, **kwargs)
         except HomeAssistantCommandError as refusal:
-            if command_type != _HANDSHAKE:
-                _refused(command_type, refusal.code, str(refusal))
+            if command != _HANDSHAKE:
+                _refused(command, refusal.code, str(refusal))
             raise
-        # Supervisor's own writes are recorded below, by their HTTP method.
-        if (
-            _REPLIED.get(),
-            command_type,
-        ) in _wrote and command_type != "supervisor/api":
-            _answered(command_type, reply.get("result"))
+        # A Supervisor request is recorded by its HTTP method instead.
+        if (_REPLIED.get(), command) in _wrote and command != "supervisor/api":
+            _answered(command, reply.get("result"))
         return reply
 
-    run = HomeAssistantClient.run_ws_command
+    return sent
 
-    @functools.wraps(run)
-    async def run_ws_command(self: Any, message: dict[str, Any], **kwargs: Any) -> Any:
+
+def _expecting(run_ws_command: Callable[..., Any]) -> Callable[..., Any]:
+    @functools.wraps(run_ws_command)
+    async def expecting(client: Any, message: dict[str, Any], **kwargs: Any) -> Any:
         token = _EXPECTED.set(kwargs.get("expected_error_codes", frozenset()))
         try:
-            return await run(self, message, **kwargs)
+            return await run_ws_command(client, message, **kwargs)
         finally:
             _EXPECTED.reset(token)
 
-    request = HomeAssistantClient._request
+    return expecting
+
+
+def _requested(request: Callable[..., Any]) -> Callable[..., Any]:
+    """Core's REST API and Supervisor's: both take the method and the endpoint."""
+    from ha_mcp.client.exceptions import HomeAssistantAPIError
 
     @functools.wraps(request)
-    async def _request(self: Any, method: str, endpoint: str, **kwargs: Any) -> Any:
+    async def requested(client: Any, *args: Any, **kwargs: Any) -> Any:
+        # ``_request`` names the method first, the Supervisor call the endpoint.
+        method, endpoint = sorted(args[:2], key=lambda part: part.startswith("/"))
         try:
-            reply = await request(self, method, endpoint, **kwargs)
+            reply = await request(client, *args, **kwargs)
         except HomeAssistantAPIError as refusal:
             said = (refusal.response_data or {}).get("message")
             if isinstance(said, str) and said:
                 _refused(f"{method} {endpoint}", refusal.status_code, said)
             raise
-        if method != "GET":
-            _answered(f"{method} {endpoint}", reply)
-        return reply
-
-    once = app_supervisor_calls._supervisor_api_call_once
-
-    @functools.wraps(once)
-    async def supervisor(client: Any, endpoint: str, method: str, *rest: Any) -> Any:
-        reply = await once(client, endpoint, method, *rest)
         if method.upper() != "GET":
             _answered(f"{method} {endpoint}", reply)
         return reply
 
-    setattr(ActiveConnection, "async_handle", async_handle)
-    setattr(websocket_client, "command_reply", command_reply)
-    setattr(HomeAssistantWebSocketClient, "send_command", send_command)
-    setattr(HomeAssistantClient, "run_ws_command", run_ws_command)
-    setattr(HomeAssistantClient, "_request", _request)
-    setattr(app_supervisor_calls, "_supervisor_api_call_once", supervisor)
-    setattr(helpers, "log_tool_usage", _checked(helpers.log_tool_usage))
+    return requested
+
+
+def pytest_configure(config: pytest.Config) -> None:
+    """Before any tool module is imported: each takes ``log_tool_usage`` then."""
+    from homeassistant.components.websocket_api import ActiveConnection
+    from homeassistant.core import ServiceRegistry
+    from homeassistant.helpers.storage import Store
+
+    from ha_mcp.client import websocket_client
+    from ha_mcp.client.rest_client import HomeAssistantClient
+    from ha_mcp.client.websocket_client import HomeAssistantWebSocketClient
+    from ha_mcp.tools import app_supervisor_calls, helpers
+
+    for owner, name, wrap in (
+        (Store, "async_save", _noted),
+        (Store, "async_delay_save", _noted),
+        (ServiceRegistry, "async_call", _noted),
+        (ActiveConnection, "async_handle", _handled),
+        (websocket_client, "command_reply", _replied),
+        (HomeAssistantWebSocketClient, "send_command", _sent),
+        (HomeAssistantClient, "run_ws_command", _expecting),
+        (HomeAssistantClient, "_request", _requested),
+        (app_supervisor_calls, "_supervisor_api_call_once", _requested),
+        (helpers, "log_tool_usage", _checked),
+    ):
+        setattr(owner, name, wrap(getattr(owner, name)))
 
 
 @pytest.hookimpl(wrapper=True)

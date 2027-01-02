@@ -1122,10 +1122,13 @@ class ConfigSceneTools(SceneEntityResolutionMixin):
             raise
         if deleted is not None:
             return {"scene_id": key, "deleted_config": deleted}
-        return cast(
-            dict[str, Any],
-            await self._client.delete_scene_config(scene_id, resolution=target),
-        )
+        held: dict[str, Any] = {}
+        if config_hash is not None:
+            held["deleted_config"], _ = await self._fetch_and_verify_hash(
+                scene_id, config_hash, "delete"
+            )
+        answer = await self._client.delete_scene_config(scene_id, resolution=target)
+        return {**answer, **held}
 
     async def _delete_scene(
         self,

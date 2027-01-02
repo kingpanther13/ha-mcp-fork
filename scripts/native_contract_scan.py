@@ -39,8 +39,8 @@ them fail.
   private ``._member``. Either breaks with the next frontend release. It is
   keyed by the call, or by the private member.
 - ``discarded-reply``: an awaited command, call on an object named ``*client`` or
-  helper that returns Home Assistant's answer, that keeps no answer. It covers
-  both production trees (``scripts/discarded_reply.py``).
+  helper that returns Home Assistant's answer, that keeps no answer or only logs
+  it. It covers both production trees (``scripts/discarded_reply.py``).
 
 Code inside a function marked ``no_component_only`` is scanned too, and its
 findings are marked ``frozen``: the routes for installations without the
@@ -66,7 +66,7 @@ from dataclasses import dataclass
 from enum import Enum
 from typing import Any, Literal, NamedTuple
 
-from discarded_reply import answering_helpers, discarded_reply  # type: ignore[import-not-found]
+from discarded_reply import answering_helpers, discarded_replies  # type: ignore[import-not-found]
 from script_names import (  # type: ignore[import-not-found]
     ScriptNames,
     outer_parts,
@@ -537,9 +537,9 @@ class _Scanner(ast.NodeVisitor):
     """Walk one file, tracking the definition each node sits in."""
 
     def __init__(
-        self, path: str, vocabularies: Vocabularies, answering: frozenset[str]
+        self, path: str, vocabularies: Vocabularies, discarded: set[int]
     ) -> None:
-        self.path, self.answering = path, answering
+        self.path, self.discarded = path, discarded
         self.enums = vocabularies.enums
         self.fields = vocabularies.fields
         self.stack: list[str] = []
@@ -722,9 +722,9 @@ class _Scanner(ast.NodeVisitor):
                     break
         self.generic_visit(node)
 
-    def visit_Expr(self, node: ast.Expr) -> None:
-        if discarded_reply(node, self.answering):
-            self._add(DISCARDED_REPLY, node.value)
+    def visit_Await(self, node: ast.Await) -> None:
+        if id(node) in self.discarded:
+            self._add(DISCARDED_REPLY, node)
         self.generic_visit(node)
 
     # judged-read, refusal and result-prose
@@ -983,7 +983,7 @@ def scan(
     answering = answering_helpers(trees.values())
     findings: list[Finding] = []
     for path, tree in trees.items():
-        scanner = _Scanner(path, vocabularies, answering)
+        scanner = _Scanner(path, vocabularies, discarded_replies(tree, answering))
         scanner.docstrings = {
             id(statement.value)
             for statement in ast.walk(tree)

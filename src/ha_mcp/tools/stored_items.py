@@ -22,7 +22,7 @@ from ..client.rest_client import HomeAssistantAPIError, HomeAssistantError
 from ..errors import ErrorCode, create_error_response
 from ..utils.config_hash import compute_config_hash
 from .component_advice import raise_component_unusable
-from .component_api import ask_component, write_through_component
+from .component_api import ask_component, component_serves, write_through_component
 from .core_refusals import failure_warning
 from .helpers import raise_tool_error
 
@@ -150,8 +150,8 @@ async def delete_stored(
     """Delete the item through Core's editor, only at ``version`` when one is
     given, and return its config; a 404 when nothing is stored under ``key``,
     with or without a version. None when there is no editor: nothing was
-    deleted. Nothing else can compare a ``version``, so then a delete with one
-    is refused."""
+    deleted, and ``version`` is the caller's to compare. Without the component
+    nothing can compare a ``version``, and the delete is refused."""
     reply = await _edit(client, domain, key, version, action="delete")
     if reply is not None:
         deleted: dict[str, Any] | None = reply["deleted"]
@@ -160,6 +160,6 @@ async def delete_stored(
                 f"{domain.capitalize()} not found: {key}", status_code=404
             )
         return deleted
-    if version is not None:
+    if version is not None and not await component_serves(client):
         raise_component_unusable(None, "config_hash cannot be checked on a delete")
     return None

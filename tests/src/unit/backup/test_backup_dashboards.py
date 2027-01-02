@@ -404,8 +404,11 @@ async def test_a_set_up_default_dashboard_gets_its_body_back(
     held: Any = await handler.fetch(core_client, name)
     await ws_ok(core_client, {"type": "lovelace/config/save", "config": {"views": []}})
 
-    assert await handler.restore(core_client, name, held) is None
+    restored = await handler.restore(core_client, name, held)
 
+    # Core answers the body's save with null, and its settings with the row.
+    assert restored["result"] is None
+    assert restored["dashboard"]["url_path"] == "lovelace"
     assert await stored_config(core_client, "lovelace") == BODY
     assert await dashboard_paths(core_client) == ["lovelace"]
 

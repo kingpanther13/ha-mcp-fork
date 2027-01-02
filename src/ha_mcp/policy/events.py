@@ -166,7 +166,7 @@ async def emit_approval_result(
     """
     try:
         with anyio.move_on_after(EMIT_TIMEOUT_SECONDS) as scope:
-            answer = await client.fire_event(
+            await client.fire_event(
                 APPROVAL_RESULT_EVENT,
                 build_result_payload(
                     token,
@@ -176,7 +176,6 @@ async def emit_approval_result(
                     tool_name=tool_name,
                 ),
             )
-            logger.debug("policy events: %s", answer)
         if scope.cancelled_caught:
             logger.warning(
                 "policy events: firing %s for token=%s timed out after %.0fs; "
@@ -222,11 +221,10 @@ async def emit_approval_requested(
     """
     try:
         with anyio.move_on_after(EMIT_TIMEOUT_SECONDS) as scope:
-            answer = await client.fire_event(
+            await client.fire_event(
                 APPROVAL_REQUESTED_EVENT,
                 build_requested_payload(entry, rule, single_use=single_use),
             )
-            logger.debug("policy events: %s", answer)
         if scope.cancelled_caught:
             logger.warning(
                 "policy events: firing %s for tool=%s timed out after %.0fs; "

@@ -8,7 +8,6 @@ succeeded.
 
 from __future__ import annotations
 
-import logging
 from typing import Any, NoReturn
 
 from ..client.exceptions import HomeAssistantCommandNotSent
@@ -16,8 +15,6 @@ from ..client.rest_client import HomeAssistantCommandError
 from ..client_error_responses import core_error_code
 from ..errors import ErrorCode, create_error_response
 from .helpers import raise_tool_error
-
-logger = logging.getLogger(__name__)
 
 
 def core_refusal_fields(refusal: HomeAssistantCommandError) -> dict[str, Any]:
@@ -39,13 +36,9 @@ async def core_verdict(
     Core can answer and answers by refusing. Not for a write or a read, whose
     answer the caller returns."""
     try:
-        answer = await client.run_ws_command(
-            message, expected_error_codes=expected_error_codes
-        )
+        await client.run_ws_command(message, expected_error_codes=expected_error_codes)
     except HomeAssistantCommandError as refusal:
         return refusal
-    # Not the answer itself: a rendered config can hold secrets.
-    logger.debug("Home Assistant took %s (%s)", message["type"], type(answer).__name__)
     return None
 
 

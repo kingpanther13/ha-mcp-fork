@@ -16,6 +16,7 @@ from ha_mcp._vendor.fastmcp import Context
 from ha_mcp._vendor.fastmcp.exceptions import ToolError
 from ha_mcp._vendor.websockets.exceptions import ConnectionClosed
 
+from .._version import is_running_in_addon
 from ..client.rest_client import (
     HomeAssistantClient,
     HomeAssistantCommandError,
@@ -26,7 +27,8 @@ from ..client.rest_client import (
 from ..client.websocket_client import HomeAssistantWebSocketClient
 from ..config import get_global_settings
 from ..errors import ErrorCode, create_error_response
-from .component_api import ask_component, component_failed
+from .component_api import UNKNOWN_COMMAND_CODE, ask_component, component_failed
+from .core_refusals import core_verdict, raise_core_refusal
 from .helpers import (
     exception_to_structured_error,
     get_connected_ws_client,
@@ -97,7 +99,24 @@ async def _automatic_backup_settings(
     """
     info = await ws_client.send_command("backup/config/info")
     create = cast(dict[str, Any], info["result"]["config"]["create_backup"])
-    return create, await client._is_supervised_install()
+    return create, await has_supervisor(client)
+
+
+async def has_supervisor(client: HomeAssistantClient) -> bool:
+    """Whether a Supervisor answers ``supervisor/api`` (an app reaches it
+    directly); Core refuses the command as unknown where it serves none. Any
+    other failure raises: a Supervisor install read as Core would pick
+    backup.local, which it does not have."""
+    if is_running_in_addon():
+        return True
+    refusal = await core_verdict(
+        client,
+        {"type": "supervisor/api", "endpoint": "/mounts", "method": "get"},
+        frozenset({UNKNOWN_COMMAND_CODE}),
+    )
+    if refusal is not None and refusal.code != UNKNOWN_COMMAND_CODE:
+        raise_core_refusal("supervisor/api", refusal)
+    return refusal is None
 
 
 def _require_password(create: dict[str, Any]) -> str:
