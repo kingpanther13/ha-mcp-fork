@@ -1651,16 +1651,6 @@ exceptions:
   symbol: _get_entities_for_config_entry
   expr: 'warnings.append(f''registry_lookup failed for config_entry_id={entry_id}: {reason}'')'
   reason: 'Discloses a read or write that did not complete, passing on the error Home Assistant gave (native-core-contracts.md: say what went unchecked).'
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _process_cat_apply_result
-  expr: 'warnings.append(f''{entity_id}: category apply raised: {cat_result}'')'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
-- path: src/ha_mcp/tools/config_helpers/registry.py
-  rule: result-prose
-  symbol: _process_reg_update_result
-  expr: 'warnings.append(f''{entity_id}: entity registry update raised: {reg_result}'')'
-  reason: HA-MCP's own message about its own operation (its tools, files, cursors, settings or result), not a statement of Home Assistant's rules.
 - path: src/ha_mcp/tools/config_helpers/schemas.py
   rule: string-list
   symbol: <module>
