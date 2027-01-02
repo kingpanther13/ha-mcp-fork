@@ -292,7 +292,7 @@ async def turn_on_scene(
         if tool_error_code(refused) == ErrorCode.ENTITY_UNAVAILABLE:
             raise await _with_next_step(client, entity_id, refused) from None
         raise
-    answer = {**seen["answer"], "context_id": seen["context_id"]}
+    answer = {**seen["answer"], "context": {"id": seen["context_id"]}}
     if not seen["unconfirmed"]:
         return answer, []
     warning = (

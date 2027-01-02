@@ -1440,7 +1440,7 @@ exceptions:
   rule: discarded-reply
   symbol: require_entry_domain
   expr: 'await client.run_ws_command({''type'': ''ha_mcp_tools/config_entry_lookup'', ''entry_id'': named})'
-  reason: 'Sent only to see whether Home Assistant refuses it: its not_found means the entry is not one of that integration.'
+  reason: 'Sent only to see whether Core''s entry lookup, which the component runs, refuses it: its not_found means the entry is not one of that integration.'
 - path: src/ha_mcp/tools/config_entry_flow_errors.py
   rule: refusal
   symbol: raise_not_opened
@@ -2095,7 +2095,7 @@ exceptions:
   rule: discarded-reply
   symbol: _require_entry
   expr: 'await client.run_ws_command({''type'': ''ha_mcp_tools/config_entry_lookup'', ''entry_id'': named})'
-  reason: 'Sent only to see whether Home Assistant refuses it: its not_found means the entry is not one of that integration.'
+  reason: 'Sent only to see whether Core''s entry lookup, which the component runs, refuses it: its not_found means the entry is not one of that integration.'
 - path: src/ha_mcp/tools/flow_steps_rest.py
   rule: string-list
   symbol: <module>
@@ -2246,11 +2246,6 @@ exceptions:
   symbol: <module>
   expr: _RETRY_IS_SAFE = ['GitHub may be slow; this is safe to retry']
   reason: HA-MCP's own suggestions.
-- path: src/ha_mcp/tools/hacs_writes.py
-  rule: discarded-reply
-  symbol: download
-  expr: 'await store_command(ws_client, ''marketplace/repository/info'', {**context, ''version'': version}, timeout=GITHUB_COMMAND_TIMEOUT, on_timeout=[''GitHub may be slow; reading is safe to retry''], repository_id=actual_id)'
-  reason: Sent so that the Marketplace reads the repository's files before the install; the repository as it is after the install is returned.
 - path: src/ha_mcp/tools/hacs_writes.py
   rule: discarded-reply
   symbol: download
@@ -5291,6 +5286,11 @@ exceptions:
   symbol: TodoTools._read_unavailable
   expr: '{''message'': f''Found {len(held)} item(s) in {entity_id}''}'
   reason: HA-MCP's own report of what the tool did.
+- path: src/ha_mcp/tools/tools_todo.py
+  rule: discarded-reply
+  symbol: TodoTools._move_item
+  expr: 'await self._write(''todo/item/move'', message, {''entity_id'': entity_id, ''item'': item})'
+  reason: Home Assistant answers todo/item/move with no result, so there is nothing to return.
 - path: src/ha_mcp/tools/tools_todo.py
   rule: result-prose
   symbol: TodoTools._read_unavailable

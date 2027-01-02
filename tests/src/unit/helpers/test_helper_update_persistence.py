@@ -15,6 +15,7 @@ import pytest
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import category_registry as cr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import label_registry as lr
 
@@ -164,18 +165,23 @@ async def test_area_labels_and_icon_reach_every_entity_of_a_flow_helper(
     tools: HelperConfigTools,
 ) -> None:
     """#967: a utility_meter with two tariffs has a select and two sensors; a
-    setting applied to one of them only leaves the others unplaced."""
+    setting applied to one of them only leaves the others unplaced. The result
+    is what Core stored: it keeps a label sent twice once."""
     await set_up(hass, "utility_meter")
     area_id = area_registry.async_create("Kitchen").id
     label_id = label_registry.async_create("Metered").label_id
+    category_id = (
+        cr.async_get(hass).async_create(scope="helpers", name="Power").category_id
+    )
 
     result = await tools.ha_config_set_helper(
         helper_type="utility_meter",
         name="Daily energy",
         config=dict(TARIFF_METER),
         area_id=area_id,
-        labels=[label_id],
+        labels=[label_id, label_id],
         icon="mdi:flash",
+        category=category_id,
     )
 
     entities = _entry_entities(entity_registry, result["entry_id"])
@@ -185,12 +191,16 @@ async def test_area_labels_and_icon_reach_every_entity_of_a_flow_helper(
         assert entity.area_id == area_id
         assert entity.labels == {label_id}
         assert entity.icon == "mdi:flash"
+        assert entity.categories == {"helpers": category_id}
     assert result["area_id"] == area_id
     assert result["labels"] == [label_id]
     assert result["icon"] == "mdi:flash"
-    assert {a["entity_entry"]["id"] for a in result["applied"]} == {
-        entity.id for entity in entities
-    }
+    assert result["category"] == category_id
+    # Each entry holds every field, whichever write Core answered last.
+    assert {
+        (row["id"], row["area_id"], row["categories"]["helpers"])
+        for row in (a["entity_entry"] for a in result["applied"])
+    } == {(entity.id, area_id, category_id) for entity in entities}
 
 
 async def test_a_flow_helper_update_runs_its_options_flow_and_applies_the_icon(

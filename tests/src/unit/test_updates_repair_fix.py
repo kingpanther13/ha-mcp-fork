@@ -200,7 +200,8 @@ async def test_abort_ends_the_open_fix_flow_and_keeps_the_issue(
     ended = await _fix(fix_tools, CONFIRM, flow_id=opened["flow_id"], abort=True)
 
     assert ended["aborted"] is True
-    assert ended["step"]
+    # Core's abort step with the component, its REST status message without it.
+    assert "abort" in (ended["step"].get("type") or ended["step"]["message"])
     assert open_fix_flows(hass) == {}
     assert issue_exists(hass, CONFIRM)
 

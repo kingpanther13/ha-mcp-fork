@@ -211,9 +211,8 @@ def diff_store_versions(
     to find, so both are reported and the null side says which it is:
     ``version_before: None`` is newly discovered, ``version_after: None``
     is gone from the store (its repository was removed or is unreachable).
-    That only holds when each snapshot is a real reading of the store,
-    which is why an unreadable one is ``None`` rather than ``{}`` and
-    skips the diff entirely.
+    That only holds when each snapshot is a real reading of the store, so
+    the caller skips the diff when it could not read one.
     """
     changed: list[dict[str, Any]] = []
     for slug in sorted(before.keys() | after.keys()):

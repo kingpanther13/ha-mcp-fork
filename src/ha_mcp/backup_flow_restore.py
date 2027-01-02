@@ -122,6 +122,12 @@ async def verify_readback(
     return "mismatched"
 
 
+def flow_answers(err: OptionsFlowError) -> dict[str, Any]:
+    """Core's abort that ended the failed flow, and its answer to ours."""
+    answers = {"flow_end": err.flow_end, "flow_abort": err.flow_abort}
+    return {key: answer for key, answer in answers.items() if answer}
+
+
 async def apply_and_verify(
     label: str,
     apply: Callable[[], Awaitable[Any]],
@@ -141,14 +147,13 @@ async def apply_and_verify(
             type(err.__cause__).__name__ if err.__cause__ else None,
         )
         if err.apply_status == "not_applied":
-            why: dict[str, Any] = {"flow_end": err.flow_end} if err.flow_end else {}
             raise BackupRestoreError(
                 str(err)
                 if err.reason
                 else f"{label} restore was refused; nothing was applied",
                 reason=err.reason,
                 fields=list(err.fields),
-                **why,
+                **flow_answers(err),
             ) from err
         raise BackupRestoreError(
             f"{label} restore did not complete normally; inspect it before retrying",

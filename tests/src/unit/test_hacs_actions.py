@@ -259,16 +259,19 @@ class TestDownload:
         self, tools: HacsTools, socket: HomeAssistantWebSocketClient
     ) -> None:
         """After a restart Core holds no file list for a repository that is
-        not installed, until the panel opens its page."""
+        not installed, until the panel opens its page. Its answer names the
+        repository, which an ID alone does not."""
         with sent_commands(socket) as spy:
-            await tools.ha_manage_hacs(
+            result = await tools.ha_manage_hacs(
                 action="download",
                 repository_id=YOUTUBE_ID,
                 version="main",
                 confirm_replace_built_in=True,
             )
         assert store_commands(spy) == [REPO_INFO, INSTALL, REPO_INFO]
-        assert (await _row(socket, YOUTUBE_ID))["installed"] is True
+        row = await _row(socket, YOUTUBE_ID)
+        assert row["installed"] is True
+        assert result["data"]["repository"] == row["full_name"]
 
     async def test_an_owner_repo_name_installs_the_listed_repository(
         self, tools: HacsTools, socket: HomeAssistantWebSocketClient

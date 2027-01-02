@@ -415,6 +415,7 @@ class TestRemoveTodoItem:
         shopping: dict[str, str],
     ) -> None:
         got = await tools.ha_remove_todo_item(LIST, remove_completed=True)
+        assert got["context"]["id"]
         assert [i["summary"] for i in got["removed"]] == ["Pay", "Bread"]
         assert [row["summary"] for row in await listed(core_client)] == ["Buy milk"]
 

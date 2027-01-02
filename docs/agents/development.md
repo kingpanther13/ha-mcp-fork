@@ -254,10 +254,11 @@ seven kinds:
   Home Assistant's answer is thrown away: `run_ws_command`, `send_command` or
   `call_service` on any object, another public method of an object whose
   name contains `client`, except its close and release calls, or one of the
-  tools' helpers that return the answer, which `ANSWERS` in
-  `scripts/discarded_reply.py` names; a new such helper is added there. It also matches a call Home Assistant answers
-  with nothing and one sent only to see whether it is refused; those have no
-  answer to return and may be exceptions. Only `src/ha_mcp/tools/`,
+  tools' helpers that return the answer, functions and methods alike, which
+  `ANSWERS` in `scripts/discarded_reply.py` names; a new such helper is added
+  there. It also matches a call Home Assistant answers with nothing and one
+  sent only to see whether it is refused; those have no answer to return and
+  may be exceptions. Only `src/ha_mcp/tools/`,
   `src/ha_mcp/client/` and the component are read, and an answer that is kept
   and then left out of the result is not found.
 

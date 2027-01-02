@@ -617,6 +617,7 @@ async def test_a_restore_refused_for_a_changed_name_says_which_field_and_changes
     assert payload["data"]["verification_status"] == "not_run"
     assert payload["data"]["reason"] == "identity_changed"
     assert payload["data"]["fields"] == ["name"]
+    assert payload["data"]["flow_abort"]
     assert "name" in payload["error"]["message"]
     assert "secret-marker" not in json.dumps(payload)
     assert entry.options["state"] == state_template("edited")

@@ -600,7 +600,7 @@ def registry_changes(
 async def update_registry_fields(
     client: Any, entity_id: str, changes: dict[str, Any]
 ) -> dict[str, Any]:
-    """Send ``changes`` to config/entity_registry/update. Returns Core's answer
+    """Send ``registry_changes`` to config/entity_registry/update. Returns Core's answer
     (``entity_entry``), with what it stored for each changed field beside it."""
     async with registry_update_lock("entity", entity_id):
         answer: dict[str, Any] = await client.run_ws_command(

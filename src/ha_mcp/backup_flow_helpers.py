@@ -35,6 +35,7 @@ from .backup_engine.handlers import DomainHandler
 from .backup_entity_ids import _restore_entity_ids, without_unrecorded_icon
 from .backup_flow_restore import (
     apply_and_verify,
+    flow_answers,
     flow_failure_reason,
     log_flow_failure,
     verify_readback,
@@ -411,6 +412,7 @@ async def _recreate_flow_helper(
             restore_mode="recreated",
             original_entry_id=entry_id,
             **identity,
+            **flow_answers(err),
         ) from err
     except _CAPTURE_TRANSIENT_ERRORS as err:
         log_flow_failure("create_entry", err)

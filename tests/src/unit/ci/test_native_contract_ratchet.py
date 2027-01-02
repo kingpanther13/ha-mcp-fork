@@ -191,6 +191,10 @@ _JUDGED_BY_CORE = (
             "discarded-reply",
             "async def f(ws):\n    await store_command(ws, 'marketplace/info', {})\n",
         ),
+        (
+            "discarded-reply",
+            "async def f(self):\n    await self._todo_service('add_item', {})\n",
+        ),
     ],
     ids=[
         "is-none",
@@ -239,6 +243,7 @@ _JUDGED_BY_CORE = (
         "command-on-any-object",
         "method-of-a-client",
         "helper-that-answers",
+        "method-that-answers",
     ],
 )
 def test_each_kind_of_copy_is_reported_under_its_rule(

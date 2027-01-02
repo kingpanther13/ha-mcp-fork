@@ -26,16 +26,17 @@ async def shielded_abort(
     *,
     failure: str,
     level: int = logging.WARNING,
-) -> None:
-    """Abort ``flow_id``.
+) -> dict[str, Any] | None:
+    """Abort ``flow_id``; Core's answer, None when the abort failed.
 
     Shielded: a cancellation arrives through an anyio cancel scope, which
     would cancel the abort itself at its first await. A failure is logged as
     ``failure`` at ``level``, at debug when the flow is already gone.
     """
+    answer: dict[str, Any] | None = None
     try:
         with anyio.CancelScope(shield=True):
-            await asyncio.wait_for(abort(flow_id), timeout=_ABORT_TIMEOUT_S)
+            answer = await asyncio.wait_for(abort(flow_id), timeout=_ABORT_TIMEOUT_S)
     except Exception as abort_err:
         logger.log(
             logging.DEBUG if _flow_gone(abort_err) else level,
@@ -44,6 +45,7 @@ async def shielded_abort(
             abort_err,
             exc_info=True,
         )
+    return answer
 
 
 async def abort_probe_flow(
@@ -61,26 +63,27 @@ async def abort_probe_flow(
 
 async def abort_failed_flow(
     abort: Callable[[str], Awaitable[Any]], flow_id: str, *, kind: str = "flow"
-) -> None:
-    """Abort a still-pending flow without hiding the original failure.
-    ``kind`` names the flow in the log."""
-    await shielded_abort(
+) -> dict[str, Any] | None:
+    """Abort a still-pending flow without hiding the original failure; Core's
+    answer, None when the abort failed. ``kind`` names the flow in the log."""
+    return await shielded_abort(
         abort, flow_id, failure=f"Failed to abort {kind} {flow_id} after error"
     )
 
 
 async def abort_failed_flow_type_only(
     abort: Callable[[str], Awaitable[Any]], flow_id: str, msg: str, *args: object
-) -> None:
-    """Abort a flow after a failed write.
+) -> dict[str, Any] | None:
+    """Abort a flow after a failed write; Core's answer, None when the abort failed.
 
     A failure logs ``msg % (*args, error_type)`` at warning, at debug when the
     flow is already gone: the error's type only, never its text, which may
     echo the values the flow carried.
     """
+    answer: dict[str, Any] | None = None
     try:
         with anyio.CancelScope(shield=True):  # see shielded_abort
-            await asyncio.wait_for(abort(flow_id), timeout=_ABORT_TIMEOUT_S)
+            answer = await asyncio.wait_for(abort(flow_id), timeout=_ABORT_TIMEOUT_S)
     except Exception as abort_err:  # noqa: BLE001
         logger.log(
             logging.DEBUG if _flow_gone(abort_err) else logging.WARNING,
@@ -88,6 +91,7 @@ async def abort_failed_flow_type_only(
             *args,
             type(abort_err).__name__,
         )
+    return answer
 
 
 class _FlowType(StrEnum):

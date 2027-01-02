@@ -222,6 +222,7 @@ async def test_complete_recreation_reports_native_outcomes_without_retry(
     assert caught.value.reason == reason
     assert "private" not in str(caught.value) + caplog.text
     assert abort.await_count == int(aborted)
+    assert bool(caught.value.flow_abort) is aborted
     assert submit.await_count <= 2
     entries = hass.config_entries.async_entries(DOMAIN)
     expected_identity = (

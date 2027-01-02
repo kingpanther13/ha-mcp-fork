@@ -562,7 +562,7 @@ async def _cleanup_snapshot_creation(
     if not progress.flow_id:
         return
     if failure.apply_status == "not_applied":
-        await abort_failed_flow_type_only(
+        failure.flow_abort = await abort_failed_flow_type_only(
             client.abort_config_flow,
             progress.flow_id,
             "Helper recreation flow %s cleanup failed (reason=%s, error_type=%s)",
@@ -779,17 +779,21 @@ async def _restore_config_entry_options(
         if result.get("type") != _FlowType.CREATE_ENTRY:
             raise progress.failure()
     except (Exception, asyncio.CancelledError) as flow_err:
+        known = flow_err if isinstance(flow_err, OptionsFlowError) else None
+        failure = known or progress.failure()
         if progress.apply_status == "not_applied":
-            await abort_failed_flow_type_only(
+            failure.flow_abort = await abort_failed_flow_type_only(
                 client.abort_options_flow,
                 flow_id,
                 "Failed to abort options flow %s for entry %s "
                 "(stage=abort_cleanup, reason=%s, error_type=%s)",
                 flow_id,
                 entry_id,
-                flow_err.reason if isinstance(flow_err, OptionsFlowError) else None,
+                failure.reason,
             )
-        raise
+        if known or isinstance(flow_err, asyncio.CancelledError):
+            raise
+        raise failure from flow_err
 
     return {
         "success": True,

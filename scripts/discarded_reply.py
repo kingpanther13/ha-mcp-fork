@@ -14,18 +14,30 @@ import ast
 
 # The methods that send a command, whatever the object is called (``ws``, ``self``).
 SENDS = frozenset({"call_service", "run_ws_command", "send_command"})
-# The tools' own helpers that return Home Assistant's answer. Add a new one here.
+# The tools' own helpers that return Home Assistant's answer, functions and
+# methods alike. Add a new one here.
 ANSWERS = frozenset(
     {
+        "_abort_unfinished",
+        "_call_group_service",
+        "_configure_default_mount",
         "_core",
         "_registry_ws",
+        "_save_protection",
+        "_send_restart",
         "_supervisor",
         "_supervisor_api_call",
+        "_todo_service",
+        "_write",
+        "_write_config",
+        "abort_failed_flow",
+        "abort_failed_flow_type_only",
         "ask_core_tool",
         "send_settings",
         "send_settings_write",
         "send_zone_write",
         "store_command",
+        "turn_on_scene",
         "update_registry_fields",
     }
 )
@@ -46,7 +58,7 @@ def discarded_reply(statement: ast.Expr) -> bool:
     if not isinstance(call.func, ast.Attribute):
         return False
     method, owner = call.func.attr, call.func.value
-    if method in SENDS:
+    if method in SENDS | ANSWERS:
         return True
     name = owner.attr if isinstance(owner, ast.Attribute) else ast.unparse(owner)
     return (

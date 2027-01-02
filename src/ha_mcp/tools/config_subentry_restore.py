@@ -106,7 +106,7 @@ async def _walk_snapshot(
     except (Exception, asyncio.CancelledError) as err:
         failure = err if isinstance(err, OptionsFlowError) else progress.failure()
         if failure.flow_id and failure.apply_status == "not_applied":
-            await abort_failed_flow(
+            failure.flow_abort = await abort_failed_flow(
                 client.abort_config_subentry_flow,
                 failure.flow_id,
                 kind="config subentry flow",
@@ -151,8 +151,9 @@ async def restore_config_subentry(
 
 
 async def _abort_unfinished(client: Any, flow_id: str) -> dict[str, Any] | None:
-    """Abort a failed create's flow; Core's answer, None when it was no longer
-    open. Core adds the subentry as it closes the flow, never for an aborted one."""
+    """Abort a failed create's flow; Core's answer, None when the abort failed
+    (usually because the flow had closed). Core adds the subentry as it closes
+    the flow, never for an aborted one."""
     try:
         answer: dict[str, Any] = await client.abort_config_subentry_flow(flow_id)
     except Exception:
@@ -179,12 +180,13 @@ async def recreate_config_subentry(
         try:
             await _walk_snapshot(client, progress, subentry_type, None, title)
         except SubentryRecreationError as err:
+            ended = None
             if err.apply_status == "unknown" and err.flow_id:
-                err.flow_abort = await _abort_unfinished(client, err.flow_id)
-            if err.flow_abort is not None:
+                ended = await _abort_unfinished(client, err.flow_id)
+            if ended is not None:
                 progress.apply_status = "not_applied"
                 unfinished = progress.failure()
-                unfinished.flow_abort = err.flow_abort
+                unfinished.flow_abort = ended
                 raise unfinished from err
             if err.apply_status != "not_applied":
                 # Under the lock, so not another create's subentry.

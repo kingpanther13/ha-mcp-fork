@@ -870,6 +870,7 @@ async def test_a_field_no_form_offers_must_still_hold_its_stored_value(
 
     assert refused.value.outcome["apply_status"] == "not_applied"
     assert refused.value.outcome["reason"] == "identity_changed"
+    assert refused.value.outcome["flow_abort"]
     assert _planes(hass)["s1"][1] == stored
     abort.assert_awaited_once()
 

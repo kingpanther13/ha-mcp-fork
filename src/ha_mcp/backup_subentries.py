@@ -26,6 +26,7 @@ from .backup_engine.handlers import (
 )
 from .backup_flow_restore import (
     apply_and_verify,
+    flow_answers,
     flow_failure_reason,
     log_flow_failure,
     verify_readback,
@@ -389,8 +390,6 @@ async def _recreate_config_subentry(
         outcome: dict[str, Any] = {}
         if err.subentry_id:
             outcome = await recreated_as(err.subentry_id)
-        if err.flow_abort is not None:
-            outcome["flow_abort"] = err.flow_abort
         raise BackupRestoreError(
             str(err)
             if err.reason or err.apply_status == "not_applied"
@@ -400,6 +399,7 @@ async def _recreate_config_subentry(
             reason=err.reason,
             fields=list(err.fields),
             **outcome,
+            **flow_answers(err),
         ) from err
     named = await recreated_as(result["subentry_id"])
     target = named["entity_id"]

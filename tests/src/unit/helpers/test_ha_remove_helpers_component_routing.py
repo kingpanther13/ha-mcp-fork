@@ -273,8 +273,8 @@ async def test_a_registered_entity_without_a_unique_id_is_never_deleted_by_guess
 async def test_a_registered_entity_with_no_state_or_unique_id_comes_with_its_entry(
     hass: HomeAssistant, client: HomeAssistantClient
 ) -> None:
-    """Nothing can be deleted by it; Core's entry tells the caller what is left,
-    such as who disabled it."""
+    """Without a unique ID nothing can be deleted; Core's entry tells the caller
+    what is left, such as who disabled it."""
     await _button(hass, client)
     entity = er.async_get(hass).async_get_or_create(
         "input_button", "flow_test", "", disabled_by=er.RegistryEntryDisabler.USER

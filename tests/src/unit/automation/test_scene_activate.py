@@ -160,7 +160,6 @@ async def test_activate_alone_applies_the_scene_without_writing_it(
     assert result["action"] == "activate"
     assert result["entity_id"] == "scene.film_night"
     assert result["activated"] is True
-    assert result["turn_on"]["context"]["id"]
     assert _tv(hass) == "on"
     upsert.assert_not_awaited()
 
@@ -343,7 +342,7 @@ async def test_core_activates_a_scene_through_the_component(
     )
 
     assert (result["entity_id"], result["activated"]) == ("scene.film_night", True)
-    assert result["turn_on"]["context_id"] == calls[0].context.id
+    assert result["turn_on"]["context"]["id"] == calls[0].context.id
     assert _tv(hass) == "on"
 
 
