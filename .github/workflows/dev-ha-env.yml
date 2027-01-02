@@ -226,6 +226,15 @@ jobs:
           echo "$CLOUDFLARED_SHA256  cloudflared" | sha256sum -c -
           chmod +x cloudflared
 
+      - name: Fake Core 2027.1.0 (docker)
+        if: inputs.platform == 'docker'
+        run: |
+          docker build -t ghcr.io/home-assistant/home-assistant:2027.1.0 - <<'DOCKERFILE'
+          FROM ghcr.io/home-assistant/home-assistant:2027.1.0b0
+          LABEL io.hass.version=2027.1.0
+          RUN sed -i 's/^PATCH_VERSION: Final = "0b0"/PATCH_VERSION: Final = "0"/' /usr/src/homeassistant/homeassistant/const.py && python3 -c 'from homeassistant.const import __version__ as v; assert v == "2027.1.0", v'
+          DOCKERFILE
+
       - name: Boot HA and open the tunnels
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -311,6 +320,10 @@ jobs:
           name: dev-ha-env-urls
           path: out/dev-ha-env-urls.enc
           retention-days: 1
+      - name: Fake Core 2027.1.0 (haos)
+        if: inputs.platform == 'haos'
+        working-directory: src
+        run: uv run --no-sync python ../devenv/.github/dev-ha-env/fake_haos.py
       - name: Start the radio emulators
         if: inputs.emulators && inputs.platform == 'docker'
         # In the background, and only now: building them takes nothing from the boot.
